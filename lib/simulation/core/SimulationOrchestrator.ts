@@ -1,0 +1,135 @@
+/**
+ * Simulation orchestrator.
+ *
+ * Binds the deterministic clock to a SimulationEngine:
+ *
+ * - Each fixed step produced by `clock.advance` is executed on the engine with
+ *   `engine.step(clock.fixedStepSeconds)`.
+ * - A manual single step (`stepOnce`) advances both clock and engine by one
+ *   fixed step.
+ * - `reset` resets the clock and re-initializes the engine from the initial
+ *   state.
+ * - Engine snapshots are pulled at most once per `snapshotIntervalMs` during
+ *   continuous advance, and immediately for explicit actions. This keeps React
+ *   readouts independent of the display frame rate.
+ *
+ * The clock is the authority for `simulationTimeSeconds`, `running`, and
+ * `timeAcceleration`. `getState()` overlays those fields onto engine state so
+ * consumers always see a consistent state.
+ *
+ * The orchestrator is pure TypeScript: no React, no Zustand, no browser APIs.
+ */
+
+import type { SimulationEvent, SimulationState } from "@/types/simulation";
+import { assertFiniteWithin } from "@/lib/simulation/shared/validation";
+import type { SimulationClock } from "./SimulationClock";
+import type { SimulationEngine, SimulationEventOutcome } from "./SimulationEngine";
+
+export interface SimulationOrchestratorOptions {
+  clock: SimulationClock;
+  engine: SimulationEngine;
+  /** Starting state passed to the engine. Also used when `reset` is called. */
+  initialState: SimulationState;
+  /** Minimum real-time interval between snapshots during `advance`. Milliseconds. */
+  snapshotIntervalMs?: number;
+  /** Real-time source for snapshot throttling. Injectable for tests. Milliseconds. */
+  now?: () => number;
+}
+
+export interface OrchestratorAdvanceResult {
+  /** Number of fixed steps executed by the clock and the engine. */
+  stepsExecuted: number;
+  /** Fresh state snapshot when a throttled snapshot was due, otherwise null. */
+  snapshot: SimulationState | null;
+}
+
+const DEFAULT_SNAPSHOT_INTERVAL_MS = 100;
+
+function defaultNow(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+export class SimulationOrchestrator {
+  readonly clock: SimulationClock;
+  readonly engine: SimulationEngine;
+
+  private readonly initialState: SimulationState;
+  private readonly snapshotIntervalMs: number;
+  private readonly now: () => number;
+  private lastSnapshotAtMs = Number.NEGATIVE_INFINITY;
+
+  constructor(options: SimulationOrchestratorOptions) {
+    const snapshotIntervalMs = options.snapshotIntervalMs ?? DEFAULT_SNAPSHOT_INTERVAL_MS;
+    assertFiniteWithin(snapshotIntervalMs, 0, 60_000, "snapshotIntervalMs");
+    this.clock = options.clock;
+    this.engine = options.engine;
+    this.initialState = options.initialState;
+    this.snapshotIntervalMs = snapshotIntervalMs;
+    this.now = options.now ?? defaultNow;
+    this.engine.initialize(this.initialState);
+  }
+
+  /**
+   * Feed a real-time delta into the clock, execute every fixed step it
+   * produces on the engine, and return a throttled snapshot when due.
+   */
+  advance(realDeltaSeconds: number): OrchestratorAdvanceResult {
+    const stepsExecuted = this.clock.advance(realDeltaSeconds);
+    if (stepsExecuted === 0) {
+      return { stepsExecuted: 0, snapshot: null };
+    }
+
+    for (let step = 0; step < stepsExecuted; step += 1) {
+      this.engine.step(this.clock.fixedStepSeconds);
+    }
+
+    const nowMs = this.now();
+    if (nowMs - this.lastSnapshotAtMs >= this.snapshotIntervalMs) {
+      this.lastSnapshotAtMs = nowMs;
+      return { stepsExecuted, snapshot: this.getState() };
+    }
+    return { stepsExecuted, snapshot: null };
+  }
+
+  /**
+   * Advance clock and engine by exactly one fixed step immediately (whether
+   * running or paused) and return the new state snapshot.
+   */
+  stepOnce(): SimulationState {
+    this.clock.stepOnce();
+    this.engine.step(this.clock.fixedStepSeconds);
+    this.lastSnapshotAtMs = this.now();
+    return this.getState();
+  }
+
+  /**
+   * Reset clock and engine to the initial state and pause. The clock keeps its
+   * selected speed multiplier.
+   */
+  reset(): SimulationState {
+    this.clock.reset();
+    this.engine.reset(this.initialState);
+    this.lastSnapshotAtMs = this.now();
+    return this.getState();
+  }
+
+  /**
+   * Submit one event to the engine. Accepted events change engine state
+   * immediately; rejected events leave state unchanged.
+   */
+  dispatchEvent(event: SimulationEvent): SimulationEventOutcome {
+    return this.engine.dispatchEvent(event);
+  }
+
+  /** Current state with clock-owned fields overlaid. */
+  getState(): SimulationState {
+    const state = this.engine.getState();
+    return {
+      ...state,
+      simulationTimeSeconds: this.clock.timeSeconds,
+      running: this.clock.running,
+      timeAcceleration: this.clock.speedMultiplier,
+    };
+  }
+}
+

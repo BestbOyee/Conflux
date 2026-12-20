@@ -1,0 +1,341 @@
+# Technical Decisions
+
+Significant technical decisions and their reasoning. New decisions append to this
+file. Format: context → decision → consequences.
+
+---
+
+## ADR-001 — Framework and tooling baseline
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context:** The project needs a deployable Next.js App Router application with
+strict TypeScript, Tailwind, Three.js, Zustand, and Vitest. The current
+`create-next-app` conventions for Next.js 16.5 differ from older versions
+(Turbopack CSS loader, Cache Components, partial prefetching, flat ESLint
+config).
+
+**Decision:** Start from the Next.js 16.5.3 scaffold: React 19.3, TypeScript
+5.9 (strict plus `noUncheckedIndexedAccess`), Tailwind CSS 4.3 with the
+`@tailwindcss/turbopack` loader, ESLint 10 flat config, and Turbopack build.
+Keep `cacheComponents` and `partialPrefetching` enabled. Set
+`devIndicators: false` for a clean workspace.
+
+**Consequences:** The app builds statically with no backend and deploys to
+Vercel as-is. Three.js is pinned to three 0.187; R3F 9.8 and Drei 10.7 match it.
+Recharts 3.11 is installed for Phase 5 analytics but unused in Phase 1.
+
+---
+
+## ADR-002 — Simulation engine independent of React, Zustand, and Three.js
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context:** The product must remain a real simulation platform. Putting
+formulas in components or stores makes correctness and testing hard.
+
+**Decision:** All simulation logic lives in `lib/simulation/**` as pure
+TypeScript. It imports only types and sibling simulation modules. Stores may
+import simulation modules; simulation modules never import stores, React, Next,
+or Three.js. Scene conversion returns plain `{x, y, z}` vectors.
+
+**Consequences:** Physics and network code is testable in Node without a
+browser. Three.js can be swapped or an engine moved to a worker later without
+touching the model layer. Components must obtain computed values through engine
+outputs and stores.
+
+---
+
+## ADR-003 — SI units with explicit field unit suffixes
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context:** Mixing kilometers and meters is a common source of orbital and
+geodesy bugs.
+
+**Decision:** Use SI internally (meters, seconds, radians, m/s) and put an
+explicit unit suffix on every physical field (`semiMajorAxisMeters`,
+`inclinationRad`, `latitudeRad`, `epochUnixSeconds`, `communicationRangeMeters`,
+`communicationCapacityMbps`, `powerCapacityWh`). Degrees are used only in
+display or test helpers via `degToRad`. Conversions are centralized in
+`lib/simulation/shared/units.ts`.
+
+**Consequences:** Field names are longer but self-documenting. Constants and
+test expectations make the unit of every number explicit.
+
+---
+
+## ADR-004 — Spherical Earth model in Phase 1
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context:** Geodetic transforms can use WGS84 flattening or a sphere. The
+rendered Earth is a sphere, and the later visibility and coverage models will
+use spherical Earth-obstruction geometry.
+
+**Decision:** Use a sphere with mean radius 6,371,000 m for geodetic ↔ ECEF
+conversion and scene scale. Document the ≈ 0.3% figure deviation from WGS84 as
+an acceptable teaching approximation.
+
+**Consequences:** Surface markers, the Earth mesh radius, and future visibility
+geometry agree exactly. WGS84 support can later be added behind the same
+function signatures without changing callers.
+
+---
+
+## ADR-005 — Inertial ECI scene; Earth rotates by GMST
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context:** Either the scene can be Earth-fixed (satellites move relative to a
+static Earth) or inertial (Earth rotates under inertial satellite positions).
+Inclined circular orbits are fixed curves in the inertial frame, and ground
+stations naturally move with Earth when it rotates.
+
+**Decision:** The scene frame is ECI mapped to Three.js Y-up with Earth radius
+= 1 scene unit. The Earth render group represents the Earth-fixed frame at
+GMST = 0 and is rotated about scene +Y by GMST(simulated UTC) every rendered
+frame. A test confirms this rotation matches `geodeticToEci` → `eciToScene`.
+
+**Consequences:** Future ground markers and satellites share one transform
+chain. Earth's orientation is real model output. The initial camera is inertial
+and does not follow Earth's rotation.
+
+---
+
+## ADR-006 — Deterministic fixed-step clock with accumulator and clamped deltas
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context:** Browser animation frames are irregular. Orbital and network updates
+must not depend on frame timing, and a backgrounded tab must not cause a huge
+burst of steps on return.
+
+**Decision:** `SimulationClock` converts real deltas to simulated time using
+`speed × clampedDelta`, spends whole fixed steps (default 1 s), and carries the
+remainder. Oversized deltas are clamped to 0.25 s. Per-call step execution is
+capped (default 1,000) with the remainder kept pending, so no simulated time is
+dropped. Pausing ignores real deltas. `reset()` zeroes time and pauses but
+keeps the selected speed and epoch. A 10⁻⁹ s tolerance absorbs floating-point
+error at exact step boundaries.
+
+**Consequences:** State changes happen in whole fixed steps; equivalent total
+real time split differently yields the same time and step count (tested).
+Wall-clock progress slows during long stalls rather than jumping ahead. UI
+speed choices are 1×, 10×, 60×, 300×, 1800×.
+
+---
+
+## ADR-007 — Separate definitions from derived runtime state
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context:** Satellites have configured parameters and derived kinematics
+(position, velocity, current power). Persisting derived values would make saved
+scenarios stale and non-deterministic.
+
+**Decision:** `SatelliteDefinition` holds initial conditions (orbit, range,
+capacity, power capacity). `Satellite` extends it with engine-owned status,
+current power, and ECI position/velocity. `SavedScenario` stores definitions and
+ground stations only.
+
+**Consequences:** The engine is the only producer of kinematic state. Scenario
+loading always recomputes from time zero.
+
+---
+
+## ADR-008 — Throttled store snapshots; direct clock reads in the render loop
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context:** Updating React state every animation frame rerenders readout
+components unnecessarily and couples UI cost to physics.
+
+**Decision:** `simulationStore.advance` publishes snapshots at most every
+100 ms while running; explicit actions publish immediately. R3F's `Earth`
+component reads `clock.timeSeconds` directly inside `useFrame` and sets mesh
+rotation without React state. Components subscribe to narrow store slices.
+
+**Consequences:** The 3D scene updates smoothly at display frame rate while text
+readouts update at 10 Hz. Future engine snapshots can use the same throttling.
+The timeline playhead animates its CSS `left` transition between 10 Hz updates.
+
+---
+
+## ADR-009 — No engine, orchestrator, or fake entities in Phase 1
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context:** The assignment requires a correct architecture first and explicitly
+forbids fake satellite movement or fake links. A placeholder engine or
+`SimulationOrchestrator` with nothing to orchestrate would add empty files and
+could encourage mock behavior.
+
+**Decision:** Implement the `SimulationEngine` contract, config/state/event
+modules, and the clock. Defer the space engine implementation and orchestrator
+to Phase 2. Do not create `Satellite.tsx`, `OrbitalPath.tsx`, etc. until their
+models exist. The 3D scene renders only the Earth and environment.
+
+**Consequences:** The workspace shows honest context (Earth, clock, controls,
+empty infrastructure counts, "no scenario loaded") rather than invented data.
+Phase 2 adds the missing layer without restructuring the scene or stores.
+
+---
+
+## ADR-010 — Local Earth textures from three.js examples with attribution
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context:** High-quality Earth rendering needs day, night, cloud, normal, and
+specular maps. Fetching from a CDN at runtime adds an external dependency, and
+procedural textures would not look recognizably like Earth.
+
+**Decision:** Store five textures locally under `public/assets/earth/`, copied
+from `mrdoob/three.js` `examples/textures/planets/` (day, night, clouds,
+normal, specular). Credit three.js (MIT) and NASA public-domain imagery in
+`public/assets/earth/ATTRIBUTION.md` and the README. Document scene lighting as
+illustrative.
+
+**Consequences:** The app runs offline and on Vercel with no image host or
+remote image configuration. Total texture payload is about 1.6 MB and loads
+lazily with the 3D scene.
+
+---
+
+## ADR-011 — Persistence behind a StorageAdapter with versioned envelopes
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context:** LocalStorage is required initially, but a database may replace it
+later. Browser storage can be unavailable, blocked, full, or contain corrupt
+data.
+
+**Decision:** Define `StorageAdapter` (`getItem`, `setItem`, `removeItem`).
+`LocalStorageAdapter` never throws and reports failure by `false`/`null`;
+`MemoryStorageAdapter` is the SSR/test fallback. `scenarioStorage` persists
+`{ version: 1, scenarios: [...] }` under `conflux.scenarios.v1`, filters
+malformed records, and treats corrupt data as empty.
+
+**Consequences:** `scenarioStore` and future UI are isolated from storage
+details. A future backend adapter can replace the storage layer without
+touching scenarios. Storage is covered by unit tests; no scenario UI uses it
+yet because scenario definitions arrive in Phase 5.
+
+---
+
+## ADR-012 — Scheduled sections show honest notices, not placeholders
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context:** The shell needs Scenario Lab and Analytics navigation entries, but
+those features depend on engines planned for Phases 3–5.
+
+**Decision:** Keep `/experiments` and `/analytics` routes in the shell and mark
+them "Soon". Each renders `ModuleNotice` listing planned capabilities and the
+phase that delivers them. No charts, metrics, or experiment controls are shown.
+The workspace's right panel explains the same boundary.
+
+**Consequences:** Students are not misled by fake data, and the navigation
+structure and design language are already in place for later phases.
+
+---
+
+## ADR-013 — Analytic circular two-body propagation for Phase 2
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context:** Satellites need real orbital motion before rendering, and the
+project requires deterministic, testable behavior. A numerical integrator adds
+timestep sensitivity and drift; the element model already carries eccentricity
+and argument of periapsis.
+
+**Decision:** Implement circular two-body propagation analytically in
+`lib/simulation/space/orbitalMechanics.ts`: `n = sqrt(μ/r³)`, `T = 2π/n`,
+`v = sqrt(μ/r)`, argument of latitude `u = argumentOfPeriapsis + M0 + nΔt`,
+rotated by `Rx(i)` then `Rz(RAAN)`. Position and velocity are pure functions of
+absolute simulated Unix time. Only `eccentricity === 0` is accepted; elliptical
+orbits throw `RangeError` with a clear message. `propagateOrbit` is the single
+entry point so a Kepler solver can be added later without changing callers.
+
+**Consequences:** Motion is exactly repeatable for identical simulated time and
+does not depend on frame rate or step slicing. Periodicity checks are limited
+only by floating-point resolution of Unix time (~0.24 µs at the 2026 epoch,
+sub-millimeter position effect). Physical fidelity is educational: no drag, J2,
+third-body, radiation pressure, or maneuvers.
+
+---
+
+## ADR-014 — Engine owns state; orchestrator binds clock steps; store stays thin
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context:** Phase 1 defined the clock and engine contract but no engine. The UI
+must never compute orbital state, and React snapshots must stay decoupled from
+fixed-step updates.
+
+**Decision:** `SpaceSimulationEngine` implements `SimulationEngine`, initializes
+from `createSpaceInitialState(input, config)`, recomputes kinematics from
+orbital elements in `initialize`/`reset`/`step`, and returns new immutable state
+objects. Events change only engine state and reject invalid transitions with
+`{ accepted: false, reason }` without changing state. `SimulationOrchestrator`
+in `lib/simulation/core` runs one `engine.step(fixedStepSeconds)` per fixed step
+from `SimulationClock.advance`, throttles snapshots to `snapshotIntervalMs`
+(default 100 ms), and overlays clock-owned fields (`simulationTimeSeconds`,
+`running`, `timeAcceleration`) onto `getState()`. `simulationStore` creates the
+demo scenario and config, owns clock/engine/orchestrator, publishes snapshots,
+and generates deterministic event ids (`evt-0001`, reset with the run).
+
+**Consequences:** Engine logic is testable without React or a browser.
+Orchestration and throttling are tested independently. The UI gets consistent
+snapshots at 10 Hz and immediately after explicit actions.
+
+---
+
+## ADR-015 — Seeded demonstration constellation, separate from experiments
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context:** The workspace needs satellites and orbital tracks to exercise the
+engine and 3D scene, but Phase 5 defines the three graded experiments. Hardcoded
+entity arrays in components would violate the architecture and determinism
+rules.
+
+**Decision:** Add `lib/scenarios/demonstrationConstellation.ts` with
+`createDemonstrationScenario({ epochUnixSeconds?, seed? })`. It builds 12
+communication satellites in 3 planes (4 per plane, 1,200 km altitude, 53°
+inclination, RAAN 15°/75°/135°) from an explicit seed (default `20260101`,
+mulberry32). The seed controls per-plane phase offsets and small per-satellite
+phase jitter; geometry stays fixed. The scenario is named and described as a
+demonstration, not an experiment, and uses `ScenarioDefinition` in
+`types/scenarios.ts`.
+
+**Consequences:** The workspace has realistic multi-plane motion with
+reproducible initial conditions. Phase 5 can add a separate scenario registry
+and experiment definitions without reusing this id. Ground stations are
+intentionally empty until Phase 3.
+
+---
+
+## ADR-016 — Per-frame analytic satellite rendering and deduplicated orbit tracks
+
+**Date:** 2026-12-18 · **Status:** Accepted
+
+**Context:** React state updates at 10 Hz would make satellite markers visibly
+step at 60 fps, while updating React at frame rate would be wasteful. Orbital
+tracks must show the actual model path, not hand-drawn circles.
+
+**Decision:** `Satellite` reads `simulationStore.clock` directly inside
+`useFrame`, calls the same `propagateOrbit` function as the engine at
+`epoch + clock.timeSeconds`, and maps the ECI result with `eciToScene`. Orbit
+tracks are built with `sampleCircularOrbitEci` and deduplicated by
+`getCircularOrbitPlaneKey` (radius, inclination, RAAN; phase excluded), so four
+phase-offset satellites in one plane share one ring. React subscribes to
+10 Hz snapshots for status/selection and list data. Disabled satellites remain
+on orbit but render dimmed; selection adds a halo; colours are presentation
+only.
+
+**Consequences:** Rendering is smooth at display frame rate without React
+re-renders, and remains a pure function of simulated time (no synthetic
+animation). Engine and renderer share one propagation implementation.
+Selected-plane highlighting is available for free. Marker size and styling are
+illustrative, not physical.

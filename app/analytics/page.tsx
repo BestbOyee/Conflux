@@ -13,13 +13,13 @@ export default function AnalyticsPage() {
       icon={ChartNoAxesCombined}
       eyebrow="Analytics"
       phase="Phase 5"
-      title="Analytics are scheduled for Phase 5"
-      description="Live network metrics are available in the simulation workspace. Coverage, resilience, bottleneck analytics, and comparison charts are computed in Phase 5, so this section shows no placeholder values."
+      title="Advanced analytics are scheduled for Phase 5"
+      description="Live network metrics, event history, before-and-after comparisons, and hypothetical node-removal impact are available in the simulation workspace. Coverage, bottleneck analysis, and resilience scoring are computed in Phase 5, so this section shows no placeholder values."
       items={[
         "Geographic coverage and coverage gap detection.",
-        "Connected components, reachability, and active communication links.",
         "Bottleneck detection and a transparently derived resilience score.",
-        "Before-and-after comparisons for disruption experiments.",
+        "Resilience optimization and recovery strategies across disruptions.",
+        "Longitudinal analysis across scenarios and experiment runs.",
       ]}
     />
   );

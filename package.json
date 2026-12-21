@@ -1,6 +1,6 @@
 {
   "name": "conflux",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "CONFLUX — interactive complex-systems simulation platform.",
   "scripts": {

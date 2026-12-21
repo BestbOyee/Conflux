@@ -19,7 +19,12 @@
  * satellite (the orbit geometry stays fixed).
  */
 
-import { DEFAULT_SIMULATION_EPOCH_UNIX_SECONDS } from "@/lib/simulation/shared/constants";
+import {
+  DEFAULT_SATELLITE_OPERATIONAL_POWER_THRESHOLD_WH,
+  DEFAULT_SATELLITE_POWER_CONSUMPTION_WATTS,
+  DEFAULT_SATELLITE_POWER_GENERATION_WATTS,
+  DEFAULT_SIMULATION_EPOCH_UNIX_SECONDS,
+} from "@/lib/simulation/shared/constants";
 import { createSeededRandom } from "@/lib/simulation/shared/random";
 import { degToRad, kmToMeters, normalizeAngleRad } from "@/lib/simulation/shared/units";
 import { altitudeToOrbitalRadiusMeters } from "@/lib/simulation/space/orbitalMechanics";
@@ -129,6 +134,9 @@ export function createDemonstrationScenario(
         communicationRangeMeters: SAT_COMMUNICATION_RANGE_METERS,
         communicationCapacityMbps: SAT_COMMUNICATION_CAPACITY_MBPS,
         powerCapacityWh: SAT_POWER_CAPACITY_WH,
+        powerConsumptionRateWatts: DEFAULT_SATELLITE_POWER_CONSUMPTION_WATTS,
+        powerGenerationRateWatts: DEFAULT_SATELLITE_POWER_GENERATION_WATTS,
+        operationalPowerThresholdWh: DEFAULT_SATELLITE_OPERATIONAL_POWER_THRESHOLD_WH,
       });
     }
   }

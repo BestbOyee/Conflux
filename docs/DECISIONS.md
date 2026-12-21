@@ -484,3 +484,118 @@ disabling removes links but keeps the station listed. The UI has no scenario-
 specific visualization logic, and future scenarios can reuse the same station,
 visibility, and graph modules. Coordinates and capacity bounds remain documented
 approximations, and scenario persistence UI is still deferred.
+
+---
+
+## ADR-022 — Central typed event and cascade pipeline in the space engine
+
+**Date:** 2026-12-20 · **Status:** Accepted
+
+**Context:** Phase 4 needs link failures, power depletion, demand changes, and
+really grounded cascading consequences without scattering state edits across UI
+components or coupling simulation logic to React/Three.js.
+
+**Decision:** Keep one discriminated `SimulationEvent` union with source,
+description, target payload, simulation timestamp, and caller-assigned unique
+id. `failures/eventValidation.ts` validates payloads centrally; the engine's
+`processEventSequence` validates/applies each event, rebuilds the network
+immediately, evaluates indirect consequences from before/after graph snapshots
+(`failures/impact.ts`), appends a chronological `SimulationEventRecord`, and
+enqueues only legitimate automatic follow-ups (`POWER_DEPLETED` /`POWER_RESTORED`).
+It repeats to an empty queue or `MAX_CASCADE_ITERATIONS = 16`. Duplicate ids and
+invalid transitions are rejected without committing state. Consequence records
+carry `causeEventId`, automatic events carry `causedByEventId`, and automatic
+ids are deterministic.
+
+**Consequences:** Every disruption goes through the same pure, testable path;
+history ordering uses simulation time; repeated processing cannot duplicate an
+event. Only power depletion is an automatic secondary failure. Disconnected
+nodes remain operational and are described as indirect consequences. Event
+replay from history is not yet implemented; history is recorded in a form that
+can support it later.
+
+---
+
+## ADR-023 — Failed links persist separately from geometric visibility
+
+**Date:** 2026-12-20 · **Status:** Accepted
+
+**Context:** Visibility rebuilds happen every step, so a manually failed link
+would otherwise reappear as soon as the next visibility pass found it visible.
+Users also need to distinguish geometric unavailability from operational
+failure and endpoint failure.
+
+**Decision:** Store manually failed link ids in `SimulationState.failedLinkIds`.
+`computeNetwork` still evaluates visibility, but a visible link whose id is in
+`failedLinkIds` is emitted with status `failed` (only while geometry and both
+endpoints permit it), is excluded from graph edges, allocations, active counts,
+components, and reachability, and shows a failure reason. `COMMUNICATION_RESTORED`
+removes the id and rebuilds from current visibility; it does not force a link
+active. Failed links are clickable in the scene/network list and can be restored
+from `LinkInspector`. `COMMUNICATION_FAILURE` requires an active link.
+
+**Consequences:** Manual failure survives scheduled visibility rebuilds and
+restoration respects current orbital geometry and endpoint status. A link whose
+endpoints go offline may disappear from the link list while its failure mark
+persists; restoring the endpoints does not clear the mark. Removing a station
+clears incident marks and disruptions. Distinguishing visibility from
+operational availability is explicit in state and UI.
+
+---
+
+## ADR-024 — Simplified deterministic power model and local demand allocation
+
+**Date:** 2026-12-20 · **Status:** Accepted
+
+**Context:** Phase 4 needs resource constraints and power-driven failure without
+claiming detailed spacecraft engineering or real telecommunications routing.
+
+**Decision:** Each satellite carries capacity, current Wh, consumption and
+generation Watts, and a threshold. Available satellites change energy by
+`(generation − consumption) × dt / 3600` clamped to `[0, capacity]`; offline
+satellites do not drain or generate. Strictly falling below the threshold queues
+automatic `POWER_DEPLETED` (status offline, battery 0). Manual power changes
+below/above threshold queue depletion/restoration. Demand is expressed in Mbps:
+explicit node overrides (or scenario initial demand map) take precedence over
+default link demand via `max(explicit endpoint demand)`, with explicit 0
+respected. Links allocate locally in deterministic link-id order subject to link
+and endpoint remaining capacity. Unserved demand, overloaded links/nodes, and
+remaining capacity are reported; overload never auto-fails infrastructure.
+
+**Consequences:** Power depletion and demand outcomes are deterministic for the
+same state, time, and event sequence. Power assumptions (240 W consumption,
+150 W generation, 500 Wh threshold defaults; 5,000 Wh demo capacity) are
+modeled defaults, not measured spacecraft values. Local allocation means demand
+is not routed across alternate paths, and overload has no secondary failure
+rule. These are documented Phase 4 limitations for Phase 5 resilience work.
+
+---
+
+## ADR-025 — Baseline comparison, hypothetical removal, and registered experiments
+
+**Date:** 2026-12-20 · **Status:** Accepted
+
+**Context:** Users must compare before/after network state without fabricated
+baselines, understand structural impact without mutating the simulation, and
+run predefined experiments that use the general event system rather than UI
+scripts.
+
+**Decision:** Capture `baselineMetrics` only at engine initialize/reset and never
+mutate it during a run. `buildDisruptionComparison` computes absolute and
+percentage change for operational satellites/stations, active links, components,
+isolated nodes, ground-reachable satellites, available capacity, unserved
+demand, and overload counts; percentage change is `null`/“—” when baseline is
+zero. Reset restores the scenario initial state and baseline. Hypothetical node
+removal (`analyzeNodeRemovalImpact`) runs on a copied graph, records no event,
+and never changes simulation state. Three experiments (A Missing Satellite, B
+Ground Network Blackout, C Capacity Crisis) are registered in
+`lib/scenarios/disruptionExperiments.ts` using the Global Ground Network and the
+same event engine; their objective, completion criteria, concepts, and prompts
+are displayed from the scenario registry. Experiment C uses 400 Mbps stations
+and 200 Mbps initial demand on the initially linked satellites.
+
+**Consequences:** Comparisons are always tied to the actual scenario baseline;
+zero denominators are handled honestly. Hypothetical analysis cannot be confused
+with failure events. Experiment outcomes emerge from simulation rules, and the
+same experiment definitions are reusable by future Scenario Lab UI. Completion
+criteria are guidance, not automatically graded conditions.

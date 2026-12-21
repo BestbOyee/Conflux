@@ -4,7 +4,7 @@ import { ModuleNotice } from "@/components/layout/ModuleNotice";
 
 export const metadata: Metadata = {
   title: "Scenario Lab",
-  description: "Predefined experiments and disruptions. Scheduled for Phase 5.",
+  description: "Predefined disruption experiments available in the simulation workspace.",
 };
 
 export default function ExperimentsPage() {
@@ -12,14 +12,14 @@ export default function ExperimentsPage() {
     <ModuleNotice
       icon={FlaskConical}
       eyebrow="Scenario Lab"
-      phase="Phase 5"
-      title="Experiments are scheduled for Phase 5"
-      description="The Scenario Lab needs the coverage and failure engines before it can run guided experiments. Phase 3 adds ground stations, visibility, and the dynamic communication graph in the workspace; the experiment scenarios arrive in Phase 5."
+      phase="Phase 4"
+      title="Disruption experiments run in the workspace"
+      description="Three guided disruption experiments are registered in the scenario system and run with the same event engine as the main workspace. Open the workspace, choose an experiment from the scenario selector, and use the Experiment guide and Disruption controls to run it. Outcomes are calculated by the simulation, not scripted."
       items={[
-        "Experiment 01 — The Broken Constellation: disable satellites and measure the network consequence.",
-        "Experiment 02 — The Coverage Challenge: design a constellation under a satellite budget.",
-        "Experiment 03 — The Communication Blackout: disable ground stations and evaluate alternatives.",
-        "A shared scenario registry with explicit seeds, instructions, and measurable results.",
+        "Experiment A — The Missing Satellite: disable a satellite and trace redundancy and lost paths.",
+        "Experiment B — The Ground Network Blackout: disable ground stations and identify satellites that lose ground access.",
+        "Experiment C — The Capacity Crisis: increase demand, find overloaded resources, and measure unserved demand.",
+        "Each experiment includes initial conditions, an objective, completion criteria, and the concepts it demonstrates.",
       ]}
     />
   );

@@ -1,0 +1,207 @@
+"use client";
+
+import { useMemo } from "react";
+import { Scale } from "lucide-react";
+import { formatMegabitsPerSecond, formatPercent } from "@/lib/format/geo";
+import {
+  buildDisruptionComparison,
+  formatSignedNumber,
+  type DisruptionComparisonRow,
+} from "@/lib/simulation/failures/comparison";
+import { analyzeNodeRemovalImpact } from "@/lib/simulation/failures/impact";
+import { useInterfaceStore } from "@/store/interfaceStore";
+import { useSimulationStore } from "@/store/simulationStore";
+
+const SECTION_LABEL_CLASS =
+  "text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-faint";
+
+function formatMetricValue(row: DisruptionComparisonRow, value: number): string {
+  return row.unit === "Mbps" ? formatMegabitsPerSecond(value) : String(value);
+}
+
+function formatChange(row: DisruptionComparisonRow): string {
+  const absolute =
+    row.unit === "Mbps"
+      ? `${formatSignedNumber(row.absoluteChange, 1)} Mbps`
+      : formatSignedNumber(row.absoluteChange);
+  const percent = row.percentChange === null ? "—" : formatPercent(row.percentChange, 1);
+  return `${absolute} · ${percent}`;
+}
+
+/**
+ * Before-and-after disruption analysis. Baseline metrics are captured when the
+ * scenario is initialized or reset and never change during a run. Also shows a
+ * pure hypothetical single-node removal calculation for the selected node.
+ */
+export function DisruptionAnalysis() {
+  const baseline = useSimulationStore((state) => state.simulationState.baselineMetrics);
+  const current = useSimulationStore((state) => state.simulationState.metrics);
+  const satellites = useSimulationStore((state) => state.simulationState.satellites);
+  const groundStations = useSimulationStore((state) => state.simulationState.groundStations);
+  const links = useSimulationStore((state) => state.simulationState.links);
+  const activeDisruptions = useSimulationStore((state) => state.simulationState.activeDisruptions);
+  const selectedEntity = useInterfaceStore((state) => state.selectedEntity);
+
+  const rows = useMemo(
+    () => (baseline !== null && current !== null ? buildDisruptionComparison(baseline, current) : null),
+    [baseline, current],
+  );
+
+  const selectedNodeRef = useMemo(
+    () =>
+      selectedEntity !== null &&
+      (selectedEntity.kind === "satellite" || selectedEntity.kind === "ground-station")
+        ? { kind: selectedEntity.kind, id: selectedEntity.id }
+        : null,
+    [selectedEntity],
+  );
+
+  const impact = useMemo(
+    () =>
+      selectedNodeRef === null
+        ? null
+        : analyzeNodeRemovalImpact(satellites, groundStations, links, selectedNodeRef),
+    [satellites, groundStations, links, selectedNodeRef],
+  );
+
+  const nameByNodeKey = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const satellite of satellites) {
+      names.set(`satellite:${satellite.id}`, satellite.name);
+    }
+    for (const station of groundStations) {
+      names.set(`ground-station:${station.id}`, station.name);
+    }
+    return names;
+  }, [satellites, groundStations]);
+
+  return (
+    <section className="border-b border-line px-4 py-4" aria-label="Before-and-after analysis">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className={SECTION_LABEL_CLASS}>Before / after</h3>
+        <span className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-faint">
+          <Scale aria-hidden="true" className="h-3 w-3" strokeWidth={1.75} />
+          Baseline vs current
+        </span>
+      </div>
+
+      {rows === null ? (
+        <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
+          No baseline and current metrics are available for this state.
+        </p>
+      ) : (
+        <>
+          <div className="mt-2 overflow-hidden rounded-md border border-line/70">
+            <div className="grid grid-cols-[1.4fr_0.65fr_0.65fr_1fr] gap-1 border-b border-line/70 bg-void/40 px-2 py-1.5 text-[9px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+              <span>Metric</span>
+              <span className="text-right">Base</span>
+              <span className="text-right">Now</span>
+              <span className="text-right">Δ · %</span>
+            </div>
+            <ul className="divide-y divide-line/50">
+              {rows.map((row) => (
+                <li
+                  key={row.key}
+                  className="grid grid-cols-[1.4fr_0.65fr_0.65fr_1fr] items-baseline gap-1 px-2 py-1 text-[10px]"
+                >
+                  <span className="min-w-0 truncate text-ink-muted" title={row.label}>
+                    {row.label}
+                  </span>
+                  <span className="text-right font-mono text-[9px] tabular-nums text-ink-faint">
+                    {formatMetricValue(row, row.baseline)}
+                  </span>
+                  <span className="text-right font-mono text-[9px] tabular-nums text-ink">
+                    {formatMetricValue(row, row.current)}
+                  </span>
+                  <span
+                    className={`text-right font-mono text-[9px] tabular-nums ${
+                      row.absoluteChange === 0
+                        ? "text-ink-faint"
+                        : row.direction === "higher-better"
+                          ? row.absoluteChange > 0
+                            ? "text-signal"
+                            : "text-danger"
+                          : row.direction === "higher-worse"
+                            ? row.absoluteChange > 0
+                              ? "text-danger"
+                              : "text-signal"
+                            : "text-ink-muted"
+                    }`}
+                  >
+                    {formatChange(row)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
+            Baseline is captured at scenario load or reset. Percent change is shown as “—” when
+            the baseline is zero. “Reset experiment” in Disruption controls restores both baseline
+            and state. Active disruptions: {activeDisruptions.length}.
+          </p>
+        </>
+      )}
+
+      <div className="mt-3 border-t border-line/70 pt-2.5">
+        <h4 className={SECTION_LABEL_CLASS}>Hypothetical node removal</h4>
+        {impact === null || selectedNodeRef === null ? (
+          <p className="mt-1.5 text-[10px] leading-relaxed text-ink-faint">
+            Select a satellite or ground station to calculate how removing it would change
+            connectivity. This calculation never changes the simulation.
+          </p>
+        ) : (
+          <div className="mt-1.5 rounded-md border border-line/70 bg-void/30 px-2.5 py-2 text-[10px]">
+            <div className="font-mono text-[10px] text-ink">
+              {nameByNodeKey.get(`${selectedNodeRef.kind}:${selectedNodeRef.id}`) ?? selectedNodeRef.id}
+            </div>
+            <dl className="mt-1.5 space-y-1 text-ink-muted">
+              <div className="flex justify-between gap-2">
+                <dt className="text-ink-faint">Ground-reachable satellites</dt>
+                <dd className="font-mono tabular-nums">
+                  {impact.baseline.groundReachableSatellites} → {impact.withoutNode.groundReachableSatellites}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-ink-faint">Connected components</dt>
+                <dd className="font-mono tabular-nums">
+                  {impact.baseline.connectedComponents} → {impact.withoutNode.connectedComponents}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-ink-faint">Isolated nodes</dt>
+                <dd className="font-mono tabular-nums">
+                  {impact.baseline.isolatedNodes} → {impact.withoutNode.isolatedNodes}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-ink-faint">Satellites losing ground access</dt>
+                <dd className="font-mono tabular-nums">
+                  {impact.satellitesLosingGroundAccessIds.length}
+                </dd>
+              </div>
+            </dl>
+            {impact.satellitesLosingGroundAccessIds.length > 0 ? (
+              <p className="mt-1.5 text-[9px] leading-relaxed text-warn">
+                Losing ground access:{" "}
+                {impact.satellitesLosingGroundAccessIds
+                  .map((id) => nameByNodeKey.get(`satellite:${id}`) ?? id)
+                  .join(", ")}
+              </p>
+            ) : null}
+            {impact.newlyIsolatedNodeKeys.length > 0 ? (
+              <p className="mt-1 text-[9px] leading-relaxed text-ink-faint">
+                Newly isolated:{" "}
+                {impact.newlyIsolatedNodeKeys.map((key) => nameByNodeKey.get(key) ?? key).join(", ")}
+              </p>
+            ) : null}
+            {!impact.currentlyPresent ? (
+              <p className="mt-1 text-[9px] leading-relaxed text-ink-faint">
+                This node is not present in the current graph.
+              </p>
+            ) : null}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -24,9 +24,10 @@ export type SatelliteCategory =
 /**
  * Runtime health of a satellite or ground station.
  *
- * - `operational`: available to the network.
+ * - `operational`: healthy and available to the network.
  * - `degraded`: still available, but with reduced capability.
- * - `offline`: disabled, failed, or without power. It takes no part in links.
+ * - `offline`: failed, disabled, or without operational power. It takes no
+ *   part in links. The event history records the cause.
  */
 export type OperationalStatus = "operational" | "degraded" | "offline";
 
@@ -73,6 +74,12 @@ export interface SatelliteDefinition {
   communicationCapacityMbps: number;
   /** Usable battery energy capacity. Watt-hours. Simplified energy budget. */
   powerCapacityWh: number;
+  /** Continuous power draw while the satellite is available. Watts. */
+  powerConsumptionRateWatts: number;
+  /** Continuous power generation assumption (for example solar input). Watts. */
+  powerGenerationRateWatts: number;
+  /** Power level below which the satellite becomes unavailable. Watt-hours. */
+  operationalPowerThresholdWh: number;
 }
 
 /**

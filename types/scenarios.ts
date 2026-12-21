@@ -23,6 +23,16 @@ export interface ScenarioDefinition {
   network?: NetworkConfiguration;
   /** Optional investigation prompts shown with the scenario. */
   investigationQuestions?: string[];
+  /** Optional short objective shown for disruption experiments. */
+  objective?: string;
+  /** Optional completion criteria shown for disruption experiments. */
+  completionCriteria?: string[];
+  /** Optional concept summary shown for disruption experiments. */
+  concepts?: string;
+  /** Optional initial node demand overrides, keyed by `kind:id`. Mbps. */
+  initialDemandByNodeKey?: Record<string, number>;
+  /** Optional link ids that start manually failed. */
+  initialFailedLinkIds?: string[];
   /** Optional simulation config overrides for this scenario. */
   simulationConfigOverrides?: Partial<SimulationConfig>;
 }

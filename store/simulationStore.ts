@@ -25,6 +25,7 @@ import type { SimulationEventOutcome } from "@/lib/simulation/core/SimulationEng
 import { createSpaceInitialState, SpaceSimulationEngine } from "@/lib/simulation/space/SpaceSimulationEngine";
 import { createScenarioById, DEFAULT_SCENARIO_ID } from "@/lib/scenarios/scenarioRegistry";
 import type { SimulationEvent, SimulationState } from "@/types/simulation";
+import type { NetworkNodeRef } from "@/types/network";
 import type { GroundStation, GroundStationChanges, OrbitalElements } from "@/types/space";
 
 /** UI clock readouts refresh at 10 Hz; the clock and engine advance every frame. */
@@ -63,6 +64,16 @@ export interface SimulationStore {
   disableSatellite(satelliteId: string, reason?: string): SimulationEventOutcome;
   /** Return a disabled satellite to operational status. */
   enableSatellite(satelliteId: string): SimulationEventOutcome;
+  /** Set a satellite's battery energy in Wh. Low values trigger automatic depletion. */
+  setSatellitePower(satelliteId: string, powerWh: number): SimulationEventOutcome;
+  /** Restore power and recover a power-depleted satellite when its battery is sufficient. */
+  restoreSatellitePower(satelliteId: string, powerWh?: number): SimulationEventOutcome;
+  /** Interrupt an active communication link. It stays failed until restored. */
+  failCommunicationLink(linkId: string, reason?: string): SimulationEventOutcome;
+  /** Restore a failed communication link; current visibility decides if it reconnects. */
+  restoreCommunicationLink(linkId: string): SimulationEventOutcome;
+  /** Set explicit communication demand on a node in Mbps. */
+  setDemand(node: NetworkNodeRef, demandMbps: number): SimulationEventOutcome;
   /** Replace a satellite's circular orbit with validated orbital elements. */
   modifyOrbit(satelliteId: string, orbit: OrbitalElements): SimulationEventOutcome;
   /** Disable a ground station now. Its links are removed immediately. */
@@ -113,6 +124,8 @@ function createScenarioRuntime(scenarioId: string): ScenarioRuntime {
       id: scenario.id,
       satellites: scenario.satellites,
       groundStations: scenario.groundStations,
+      demandByNodeKey: scenario.initialDemandByNodeKey,
+      failedLinkIds: scenario.initialFailedLinkIds,
     },
     config,
   );
@@ -238,7 +251,12 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
       const event = createSimulationEvent(
         "SATELLITE_DISABLED",
         { satelliteId, reason },
-        { id: nextEventId(), occurredAtSimSeconds: runtime.clock.timeSeconds },
+        {
+          id: nextEventId(),
+          occurredAtSimSeconds: runtime.clock.timeSeconds,
+          source: "user",
+          description: reason ?? "Satellite disabled by operator.",
+        },
       );
       return dispatch(event);
     },
@@ -247,7 +265,82 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
       const event = createSimulationEvent(
         "SATELLITE_ENABLED",
         { satelliteId },
-        { id: nextEventId(), occurredAtSimSeconds: runtime.clock.timeSeconds },
+        {
+          id: nextEventId(),
+          occurredAtSimSeconds: runtime.clock.timeSeconds,
+          source: "user",
+          description: "Satellite restored by operator.",
+        },
+      );
+      return dispatch(event);
+    },
+
+    setSatellitePower(satelliteId, powerWh) {
+      const event = createSimulationEvent(
+        "SATELLITE_POWER_CHANGED",
+        { satelliteId, powerWh },
+        {
+          id: nextEventId(),
+          occurredAtSimSeconds: runtime.clock.timeSeconds,
+          source: "user",
+          description: `Battery reserve changed to ${powerWh.toFixed(1)} Wh by operator.`,
+        },
+      );
+      return dispatch(event);
+    },
+
+    restoreSatellitePower(satelliteId, powerWh) {
+      const event = createSimulationEvent(
+        "POWER_RESTORED",
+        { satelliteId, powerWh },
+        {
+          id: nextEventId(),
+          occurredAtSimSeconds: runtime.clock.timeSeconds,
+          source: "user",
+          description: "Satellite power restored by operator.",
+        },
+      );
+      return dispatch(event);
+    },
+
+    failCommunicationLink(linkId, reason) {
+      const event = createSimulationEvent(
+        "COMMUNICATION_FAILURE",
+        { linkId, reason },
+        {
+          id: nextEventId(),
+          occurredAtSimSeconds: runtime.clock.timeSeconds,
+          source: "user",
+          description: reason ?? "Communication link interrupted by operator.",
+        },
+      );
+      return dispatch(event);
+    },
+
+    restoreCommunicationLink(linkId) {
+      const event = createSimulationEvent(
+        "COMMUNICATION_RESTORED",
+        { linkId },
+        {
+          id: nextEventId(),
+          occurredAtSimSeconds: runtime.clock.timeSeconds,
+          source: "user",
+          description: "Communication link restored by operator.",
+        },
+      );
+      return dispatch(event);
+    },
+
+    setDemand(node, demandMbps) {
+      const event = createSimulationEvent(
+        "DEMAND_CHANGED",
+        { node, demandMbps },
+        {
+          id: nextEventId(),
+          occurredAtSimSeconds: runtime.clock.timeSeconds,
+          source: "user",
+          description: `Demand on ${node.kind} ${node.id} set to ${demandMbps.toFixed(1)} Mbps by operator.`,
+        },
       );
       return dispatch(event);
     },
@@ -265,7 +358,12 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
       const event = createSimulationEvent(
         "GROUND_STATION_DISABLED",
         { groundStationId, reason },
-        { id: nextEventId(), occurredAtSimSeconds: runtime.clock.timeSeconds },
+        {
+          id: nextEventId(),
+          occurredAtSimSeconds: runtime.clock.timeSeconds,
+          source: "user",
+          description: reason ?? "Ground station disabled by operator.",
+        },
       );
       return dispatch(event);
     },
@@ -274,7 +372,12 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
       const event = createSimulationEvent(
         "GROUND_STATION_ENABLED",
         { groundStationId },
-        { id: nextEventId(), occurredAtSimSeconds: runtime.clock.timeSeconds },
+        {
+          id: nextEventId(),
+          occurredAtSimSeconds: runtime.clock.timeSeconds,
+          source: "user",
+          description: "Ground station restored by operator.",
+        },
       );
       return dispatch(event);
     },

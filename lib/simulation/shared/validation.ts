@@ -106,14 +106,21 @@ export function isValidSatelliteDefinition(definition: SatelliteDefinition): boo
     Number.isFinite(definition.communicationCapacityMbps) &&
     definition.communicationCapacityMbps > 0 &&
     Number.isFinite(definition.powerCapacityWh) &&
-    definition.powerCapacityWh > 0
+    definition.powerCapacityWh > 0 &&
+    Number.isFinite(definition.powerConsumptionRateWatts) &&
+    definition.powerConsumptionRateWatts > 0 &&
+    Number.isFinite(definition.powerGenerationRateWatts) &&
+    definition.powerGenerationRateWatts >= 0 &&
+    Number.isFinite(definition.operationalPowerThresholdWh) &&
+    definition.operationalPowerThresholdWh >= 0 &&
+    definition.operationalPowerThresholdWh < definition.powerCapacityWh
   );
 }
 
 export function assertValidSatelliteDefinition(definition: SatelliteDefinition): void {
   if (!isValidSatelliteDefinition(definition)) {
     throw new RangeError(
-      `Satellite "${String(definition.id)}" is invalid. Require a non-empty id and name, a known category, valid orbital elements, and positive range, capacity, and power values.`,
+      `Satellite "${String(definition.id)}" is invalid. Require a non-empty id and name, a known category, valid orbital elements, positive range, capacity, and consumption, non-negative generation, and an operational power threshold below capacity.`,
     );
   }
 }

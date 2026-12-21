@@ -8,10 +8,10 @@ export interface EntitySelection {
 }
 
 /**
- * Phase 3 network metrics. All values are computed by
- * `lib/simulation/network/networkModel.ts` from the active graph and visibility
- * results. Coverage, routing/flow, and resilience metrics belong to Phase 5.
- * Empty state created before any engine exists keeps `metrics: null`.
+ * Network and disruption metrics. All values are computed by
+ * `lib/simulation/network/networkModel.ts` from the active graph, visibility,
+ * capacity allocation, and demand. Coverage and resilience metrics belong to
+ * Phase 5. Empty state created before any engine exists keeps `metrics: null`.
  */
 export interface SimulationMetrics {
   /** Total satellites in the scenario, including offline ones. */
@@ -24,6 +24,8 @@ export interface SimulationMetrics {
   operationalGroundStations: number;
   /** Links with status `active`. */
   activeLinks: number;
+  /** Links with status `failed` (manually interrupted while geometrically valid). */
+  failedLinks: number;
   /** Active satellite-to-ground links. */
   satelliteGroundLinks: number;
   /** Active satellite-to-satellite links. */
@@ -34,6 +36,8 @@ export interface SimulationMetrics {
   isolatedNodes: number;
   /** Satellites with no active path to any operational ground station. */
   satellitesWithoutGroundConnection: number;
+  /** Operational satellites with an active path to an operational ground station. */
+  groundReachableSatellites: number;
   /** Operational ground stations reachable from at least one operational satellite. */
   reachableOperationalGroundStations: number;
   /**
@@ -49,6 +53,16 @@ export interface SimulationMetrics {
   largestComponentSize: number;
   /** Mean utilization over active links, in [0, 1]. Zero when there are no links. */
   averageLinkUtilization: number;
+  /** Sum of capacity over active links. Megabits per second. */
+  availableLinkCapacityMbps: number;
+  /** Sum of allocated demand over active links. Megabits per second. */
+  totalAllocatedDemandMbps: number;
+  /** Sum of unserved demand over active links and unconnected demand nodes. Megabits per second. */
+  unservedDemandMbps: number;
+  /** Active links with unserved demand or offered demand above capacity. */
+  overloadedLinkCount: number;
+  /** Nodes whose incident offered demand (or explicit demand) exceeds their capacity. */
+  overloadedNodeCount: number;
 }
 
 export type DisruptionKind =
@@ -66,6 +80,50 @@ export interface ActiveDisruption {
   /** Simulation time (seconds since epoch) at which the disruption started. */
   startedAtSimSeconds: number;
   description?: string;
+}
+
+export type SimulationEventSource = "user" | "scenario" | "automatic";
+
+/** One explained indirect consequence of a disruption. */
+export interface DisruptionConsequence {
+  /** Deterministic id scoped to the causing event. */
+  id: string;
+  /** Event that caused this consequence. */
+  causeEventId: string;
+  kind:
+    | "satellite-lost-ground-access"
+    | "satellite-disconnected"
+    | "ground-station-unreachable"
+    | "node-isolated"
+    | "component-split"
+    | "unserved-demand";
+  targetKind: "satellite" | "ground-station" | "network";
+  targetId: string;
+  description: string;
+}
+
+/**
+ * One chronological event-history entry. `source` distinguishes user or
+ * scenario actions from automatically generated events and consequences.
+ * Direct effects are immediate state changes; consequences are derived from
+ * dependency and graph analysis, not from scripted outcomes.
+ */
+export interface SimulationEventRecord {
+  id: string;
+  eventType: SimulationEventType;
+  occurredAtSimSeconds: number;
+  source: SimulationEventSource;
+  targetKind: "satellite" | "ground-station" | "link" | "network";
+  targetId: string;
+  description: string;
+  directEffects: string[];
+  consequences: DisruptionConsequence[];
+  /** Qualified node keys affected directly or indirectly by this event. */
+  affectedNodeKeys: string[];
+  /** Link ids removed or affected by this event. */
+  affectedLinkIds: string[];
+  /** Event that caused an automatically generated event, if any. */
+  causedByEventId: string | null;
 }
 
 /**
@@ -86,6 +144,14 @@ export interface SimulationState {
   links: CommunicationLink[];
   activeDisruptions: ActiveDisruption[];
   metrics: SimulationMetrics | null;
+  /** Metrics captured when the scenario was initialized/reset. */
+  baselineMetrics: SimulationMetrics | null;
+  /** Manually failed link ids. They persist until explicitly restored. */
+  failedLinkIds: string[];
+  /** Explicit node demand overrides keyed by qualified node key (`kind:id`). Mbps. */
+  demandByNodeKey: Record<string, number>;
+  /** Chronological deterministic event and consequence history. */
+  eventHistory: SimulationEventRecord[];
 }
 
 /**
@@ -107,7 +173,7 @@ export interface SimulationConfig {
   initialSpeedMultiplier: number;
   /** Largest accepted real-time delta between two updates. Seconds. */
   maxRealDeltaSeconds: number;
-  /** Upper bound on fixed steps processed in one real-time update. */
+  /** Upper bound on fixed steps processed in one real-time advance. */
   maxStepsPerAdvance: number;
 }
 
@@ -121,7 +187,10 @@ export interface SimulationEventPayloads {
   GROUND_STATION_MODIFIED: { groundStationId: string; changes: GroundStationChanges };
   GROUND_STATION_REMOVED: { groundStationId: string };
   COMMUNICATION_FAILURE: { linkId: string; reason?: string };
-  POWER_DEPLETED: { satelliteId: string };
+  COMMUNICATION_RESTORED: { linkId: string; reason?: string };
+  POWER_DEPLETED: { satelliteId: string; reason?: string };
+  POWER_RESTORED: { satelliteId: string; powerWh?: number; reason?: string };
+  SATELLITE_POWER_CHANGED: { satelliteId: string; powerWh: number };
   ORBIT_MODIFIED: { satelliteId: string; orbit: OrbitalElements };
   DEMAND_CHANGED: { node: NetworkNodeRef; demandMbps: number };
 }
@@ -139,6 +208,10 @@ export type SimulationEvent = {
     type: K;
     /** Simulation time (seconds since epoch) at which the event occurs. */
     occurredAtSimSeconds: number;
+    /** Where the event came from: a user action, a scenario, or the engine itself. */
+    source: SimulationEventSource;
+    /** Optional operator-readable explanation. */
+    description?: string;
     payload: SimulationEventPayloads[K];
   };
 }[SimulationEventType];

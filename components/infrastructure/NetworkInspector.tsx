@@ -18,6 +18,7 @@ import { formatMegabitsPerSecond, formatPercent } from "@/lib/format/geo";
 import { analyzeNetworkGraph } from "@/lib/simulation/network/networkModel";
 import { nodeKey } from "@/lib/simulation/network/communicationGraph";
 import { cn } from "@/lib/utils/cn";
+import { useInterfaceStore } from "@/store/interfaceStore";
 import { useSimulationStore } from "@/store/simulationStore";
 import type { NetworkNodeRef } from "@/types/network";
 import type { SimulationMetrics } from "@/types/simulation";
@@ -65,6 +66,8 @@ export function NetworkInspector() {
   const groundStations = useSimulationStore((state) => state.simulationState.groundStations);
   const links = useSimulationStore((state) => state.simulationState.links);
   const metrics = useSimulationStore((state) => state.simulationState.metrics);
+  const selectedEntity = useInterfaceStore((state) => state.selectedEntity);
+  const selectEntity = useInterfaceStore((state) => state.selectEntity);
 
   const analysis = useMemo(
     () => analyzeNetworkGraph(satellites, groundStations, links),
@@ -179,8 +182,30 @@ export function NetworkInspector() {
           term="Operational ground stations"
           value={String(metrics.operationalGroundStations)}
         />
+        <MetricRow term="Active links" value={String(metrics.activeLinks)} />
+        <MetricRow term="Failed links" value={String(metrics.failedLinks)} />
         <MetricRow term="Satellite-ground links" value={String(metrics.satelliteGroundLinks)} />
         <MetricRow term="Inter-satellite links" value={String(metrics.interSatelliteLinks)} />
+        <MetricRow
+          term="Ground-reachable satellites"
+          value={String(metrics.groundReachableSatellites)}
+        />
+        <MetricRow
+          term="Available link capacity"
+          value={formatMegabitsPerSecond(metrics.availableLinkCapacityMbps)}
+        />
+        <MetricRow
+          term="Allocated demand"
+          value={formatMegabitsPerSecond(metrics.totalAllocatedDemandMbps)}
+        />
+        <MetricRow
+          term="Unserved demand"
+          value={formatMegabitsPerSecond(metrics.unservedDemandMbps)}
+        />
+        <MetricRow
+          term="Overloaded links / nodes"
+          value={`${metrics.overloadedLinkCount} / ${metrics.overloadedNodeCount}`}
+        />
         <MetricRow
           term="Avg sat-ground visibility"
           value={formatPercent(metrics.averageSatelliteGroundVisibilityFraction, 1)}
@@ -198,7 +223,7 @@ export function NetworkInspector() {
       </dl>
 
       <div className="mt-3 border-t border-line/70 pt-2.5">
-        <h4 className={SECTION_LABEL_CLASS}>Active connections</h4>
+        <h4 className={SECTION_LABEL_CLASS}>Connections</h4>
         {links.length === 0 ? (
           <p className="mt-1.5 text-[10px] leading-relaxed text-ink-faint">
             No links pass visibility, range, and operational rules at this simulated time.
@@ -209,35 +234,62 @@ export function NetworkInspector() {
               const sourceLabel = labelForRef(link.source);
               const destinationLabel = labelForRef(link.destination);
               const isSatGround = link.type === "satellite-ground";
+              const failed = link.status === "failed";
+              const isSelected =
+                selectedEntity?.kind === "communication-link" && selectedEntity.id === link.id;
               return (
-                <li
-                  key={link.id}
-                  className="rounded border border-line/70 bg-panel/30 px-2 py-1.5"
-                >
-                  <div className="flex items-center gap-1.5 text-[10px]">
-                    <span
-                      aria-hidden="true"
-                      className="h-1.5 w-1.5 shrink-0 rounded-full"
-                      style={{
-                        backgroundColor: isSatGround
-                          ? SATELLITE_GROUND_LINK_COLOR
-                          : INTER_SATELLITE_LINK_COLOR,
-                      }}
-                    />
-                    <span className="min-w-0 flex-1 truncate font-mono text-ink-muted">
-                      {sourceLabel} ↔ {destinationLabel}
-                    </span>
-                    <span className="shrink-0 text-[9px] text-ink-faint">
-                      {LINK_TYPE_LABELS[link.type]}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex items-center justify-between gap-2 font-mono text-[9px] tabular-nums text-ink-faint">
-                    <span>
-                      {formatMegabitsPerSecond(link.capacityMbps)} · {formatPercent(link.utilization)}{" "}
-                      used
-                    </span>
-                    <span>{link.latencyMs === null ? "—" : `${link.latencyMs.toFixed(2)} ms`}</span>
-                  </div>
+                <li key={link.id}>
+                  <button
+                    type="button"
+                    onClick={() => selectEntity({ kind: "communication-link", id: link.id })}
+                    aria-pressed={isSelected}
+                    title="Inspect link"
+                    className={cn(
+                      "w-full cursor-pointer rounded border px-2 py-1.5 text-left transition-colors",
+                      isSelected
+                        ? "border-accent/40 bg-accent/10"
+                        : "border-line/70 bg-panel/30 hover:border-line-strong hover:bg-white/[0.03]",
+                      failed && "border-danger/30 bg-danger/[0.05]",
+                    )}
+                  >
+                    <div className="flex items-center gap-1.5 text-[10px]">
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor: failed
+                            ? "#f87171"
+                            : isSatGround
+                              ? SATELLITE_GROUND_LINK_COLOR
+                              : INTER_SATELLITE_LINK_COLOR,
+                        }}
+                      />
+                      <span className="min-w-0 flex-1 truncate font-mono text-ink-muted">
+                        {sourceLabel} ↔ {destinationLabel}
+                      </span>
+                      <span
+                        className={cn(
+                          "shrink-0 text-[9px]",
+                          failed ? "text-danger" : "text-ink-faint",
+                        )}
+                      >
+                        {failed ? "failed" : LINK_TYPE_LABELS[link.type]}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between gap-2 font-mono text-[9px] tabular-nums text-ink-faint">
+                      <span>
+                        {formatMegabitsPerSecond(link.capacityMbps)} · {formatPercent(link.utilization)}{" "}
+                        used{failed ? " · unavailable" : ""}
+                      </span>
+                      <span>{link.latencyMs === null ? "—" : `${link.latencyMs.toFixed(2)} ms`}</span>
+                    </div>
+                    {link.unservedDemandMbps > 0 ? (
+                      <div className="mt-1 text-[9px] text-warn">
+                        Unserved {formatMegabitsPerSecond(link.unservedDemandMbps)} · offered{" "}
+                        {formatMegabitsPerSecond(link.offeredDemandMbps)}
+                      </div>
+                    ) : null}
+                  </button>
                 </li>
               );
             })}

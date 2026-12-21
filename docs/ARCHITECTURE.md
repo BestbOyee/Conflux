@@ -61,7 +61,7 @@ Hard rules:
 - Server components are the default. `"use client"` is used only for
   interaction, hooks, browser storage access, and the 3D scene.
 
-## 3. Module responsibilities (implemented in Phases 1–3)
+## 3. Module responsibilities (implemented in Phases 1–4)
 
 ### Domain contracts (`types/`)
 
@@ -69,7 +69,7 @@ Hard rules:
 | --- | --- |
 | `types/space.ts` | `Vec3`, `SatelliteCategory`, `OperationalStatus`, `OrbitalElements`, `SatelliteDefinition`, `Satellite`, `GroundStation` (with region/country metadata and derived visible/active link lists), `GroundStationChanges` |
 | `types/network.ts` | `NodeKind`, `NetworkNodeRef`, `CommunicationLinkType`, `LinkStatus`, `CommunicationLink` (capacity, utilization, distance, elevation, demand, remaining capacity, latency), `NetworkConfiguration` |
-| `types/simulation.ts` | `SimulationState`, `SimulationConfig`, `SimulationMetrics`, `ActiveDisruption`, `EntitySelection`, typed `SimulationEvent` union and payload map |
+| `types/simulation.ts` | `SimulationState`, `SimulationConfig`, `SimulationMetrics`, `ActiveDisruption`, `EntitySelection`, typed `SimulationEvent` union and payload map, `SimulationEventRecord`, `DisruptionConsequence`, event sources |
 | `types/scenarios.ts` | `ScenarioDefinition` (predefined/code scenarios), `SavedScenario` (initial-condition definitions for persistence) |
 
 `SatelliteDefinition` stores initial conditions. `Satellite` adds engine-derived
@@ -85,9 +85,9 @@ conditions; runtime network fields are always rebuilt by the engine.
 | --- | --- |
 | `SimulationClock.ts` | Fixed-step deterministic clock: run/pause/reset, speed control, manual step, accumulator, delta clamp, per-update step cap with backlog, immutable snapshots. No wall-clock reads. |
 | `SimulationConfig.ts` | `DEFAULT_SIMULATION_CONFIG`, `createSimulationConfig`, `assertValidSimulationConfig`. Validates and merges configuration. |
-| `SimulationState.ts` | `createEmptySimulationState(config)`: real empty arrays and `metrics: null`. |
+| `SimulationState.ts` | `createEmptySimulationState(config)`: empty arrays, `metrics: null`, `baselineMetrics: null`, empty history/failed links/demand map. |
 | `SimulationEngine.ts` | Environment-agnostic `SimulationEngine` contract and `SimulationEventOutcome`. |
-| `SimulationEvent.ts` | `createSimulationEvent`, `isSimulationEvent`, `isSimulationEventType`, exhaustive runtime list of event types. |
+| `SimulationEvent.ts` | Typed event envelope construction/guards, source/description options, exhaustive runtime event type list. |
 | `SimulationOrchestrator.ts` | Binds a `SimulationClock` to a `SimulationEngine`: runs one engine step per fixed clock step, throttles snapshots (`snapshotIntervalMs`, default 100 ms), supports `stepOnce`, `reset`, `dispatchEvent`, and overlays clock fields onto `getState()`. |
 
 ### Space model (`lib/simulation/space/`)
@@ -98,15 +98,24 @@ conditions; runtime network fields are always rebuilt by the engine.
 | `orbitalMechanics.ts` | Two-body circular propagation (`propagateOrbit`, `propagateCircularOrbit`), period/mean-motion/speed formulas, altitude ↔ orbital-radius conversion, validated orbit configuration (`createConfiguredCircularOrbit`), circular-orbit assertion (elliptical throws), circular path sampling, and deduplicated orbit-plane keys. |
 | `groundStations.ts` | Validated station builder and parameter edits (`createConfiguredGroundStation`, `applyGroundStationChanges`), geodetic → ECEF/ECI position and local upward vector via the shared transforms, deterministic `gs-custom-NN` ids. |
 | `visibility.ts` | Satellite-ground elevation/range/LOS evaluation, segment-to-sphere Earth obstruction test, satellite-satellite visibility, explicit visibility statuses and reasons. |
-| `SpaceSimulationEngine.ts` | `SimulationEngine` implementation: `createSpaceInitialState`, per-step analytic propagation, scheduled and event-driven network rebuilds via `computeNetwork`, satellite/orbit/ground-station events, `ActiveDisruption` records, rejection rules, immutable snapshots. |
+| `SpaceSimulationEngine.ts` | `SimulationEngine` implementation: `createSpaceInitialState`, per-step analytic propagation and battery updates, scheduled and event-driven network rebuilds, central event/cascade processor, `ActiveDisruption` records, chronological `eventHistory`, baseline capture, rejection rules, immutable snapshots. |
+
+### Failure and disruption model (`lib/simulation/failures/`)
+
+| Module | Responsibility |
+| --- | --- |
+| `power.ts` | Simplified deterministic battery model: net power rate, per-step energy advance for available satellites, threshold check, clamping helpers. |
+| `eventValidation.ts` | Central payload validation for every event type (bounds, ids, finite numbers, node refs, orbit/station payload shapes). |
+| `impact.ts` | Pure consequence evaluation from before/after graph snapshots (lost ground access, disconnection, station isolation, component split, unserved demand), lost-link detection, latest-event helper, and separate hypothetical node-removal impact. |
+| `comparison.ts` | Pure baseline/current comparison rows with absolute and percentage change; `percentChange` is `null` when baseline is zero. |
 
 ### Network model (`lib/simulation/network/`)
 
 | Module | Responsibility |
 | --- | --- |
 | `communicationGraph.ts` | `CommunicationGraph` with node/edge add/remove, lookup, neighbors, degree, connected components (BFS), reachability, reachable ground stations / satellites, connectivity check, and latency-weighted Dijkstra shortest path. Kind-qualified `nodeKey`. No React/Three/Zustand. |
-| `capacity.ts` | Simplified offered-demand allocation in deterministic link-id order; link capacity constrained by endpoints and remaining node capacity; utilization and remaining capacity; speed-of-light latency estimate. |
-| `networkModel.ts` | `computeNetwork`: evaluates all satellite-ground pairs (and optional inter-satellite pairs), builds active links, refreshes station visible/link lists, allocates capacity, computes Phase 3 metrics. Also `createCommunicationGraph`, `analyzeNetworkGraph` (components, isolated nodes, degrees, reachability), and `getSatelliteConnectivitySummary`. |
+| `capacity.ts` | Simplified local demand allocation: explicit per-node demand overrides or default link demand, `offered = max(endpoint explicit demand)`, allocation in deterministic link-id order within link and endpoint capacity, utilization, remaining capacity, unserved demand. |
+| `networkModel.ts` | `computeNetwork`: evaluates all satellite-ground pairs (and optional inter-satellite pairs), respects persisted `failedLinkIds`, creates active/failed link records, refreshes station visible/link lists, allocates demand, computes network metrics including unserved/overloaded counts. Also graph creation and satellite connectivity summary. |
 
 ### Shared helpers (`lib/simulation/shared/`)
 
@@ -124,7 +133,8 @@ conditions; runtime network fields are always rebuilt by the engine.
 | --- | --- |
 | `demonstrationConstellation.ts` | Builds the seeded 12-satellite, 3-plane demonstration constellation (`createDemonstrationScenario`) from pure orbital definitions. The three planes differ in altitude (700/1,200/1,800 km), inclination (98°/53°/28.5°), RAAN (15°/75°/135°), and category (earth observation/communication/weather). Clearly labeled as a demonstration, not one of the predefined experiments. |
 | `globalGroundNetwork.ts` | "The Global Ground Network": the 12-satellite constellation plus six simulated stations (Boulder, Atacama, Svalbard, Nairobi, Tokyo, Alice Springs), inter-satellite links enabled, 1 s network rebuild interval, and investigation prompts. |
-| `scenarioRegistry.ts` | `SCENARIO_SUMMARIES`, `DEFAULT_SCENARIO_ID` (Global Ground Network), and `createScenarioById` returning fresh definitions. Used by `simulationStore.loadScenario`. |
+| `disruptionExperiments.ts` | Three registered experiments built on the Global Ground Network and event system: A — The Missing Satellite, B — The Ground Network Blackout, C — The Capacity Crisis (400 Mbps station capacity, 200 Mbps initial demand on initially linked satellites). Includes objective, completion criteria, concepts, and investigation prompts. |
+| `scenarioRegistry.ts` | `SCENARIO_SUMMARIES` (including experiments), `DEFAULT_SCENARIO_ID` (Global Ground Network), `DISRUPTION_EXPERIMENT_IDS`, `isDisruptionExperiment`, and `createScenarioById` returning fresh definitions. |
 
 ### Presentation support
 
@@ -140,8 +150,8 @@ conditions; runtime network fields are always rebuilt by the engine.
 
 | Store | Responsibility |
 | --- | --- |
-| `simulationStore.ts` | Owns the active scenario runtime: one `SimulationClock`, `SimulationOrchestrator`, and `SpaceSimulationEngine`. Defaults to The Global Ground Network; `loadScenario(id)` rebuilds the runtime from `createScenarioById` and resets the event sequence. Exposes `activeScenarioId`, `clock`, `orchestrator`, `clockState` (10 Hz snapshot), `simulationState`, transport actions, and event actions (`disableSatellite`, `enableSatellite`, `modifyOrbit`, `disableGroundStation`, `enableGroundStation`, `addGroundStation`, `updateGroundStation`, `removeGroundStation`) with deterministic `evt-0001` ids. No physics, visibility, or graph logic. |
-| `interfaceStore.ts` | Mobile sidebar drawer and `selectedEntity`. No simulation state. |
+| `simulationStore.ts` | Owns the active scenario runtime: one `SimulationClock`, `SimulationOrchestrator`, and `SpaceSimulationEngine`. Defaults to The Global Ground Network; `loadScenario(id)` rebuilds from `createScenarioById` with scenario initial demand/failed links and resets the event sequence. Actions cover transport, satellite/orbit/station management, and Phase 4 disruptions (`failCommunicationLink`, `restoreCommunicationLink`, `setSatellitePower`, `restoreSatellitePower`, `setDemand`) with deterministic `evt-0001` ids. No physics, visibility, failure, or graph logic. |
+| `interfaceStore.ts` | Mobile sidebar drawer, `selectedEntity` (satellite, ground station, or communication link), and `highlightAffected` toggle. No simulation state. |
 | `scenarioStore.ts` | `activeScenarioId`, `savedScenarios`, and persistence actions delegated to `scenarioStorage`. |
 
 ### Hooks (`hooks/`)
@@ -172,19 +182,30 @@ conditions; runtime network fields are always rebuilt by the engine.
   (per-frame propagation, pointer selection, selection halo, dimmed offline
   state), `OrbitalPath` (line loop sampled from the propagation model),
   `GroundStationLayer` / `GroundStationMarker` (per-frame geodetic → ECI → scene
-  diamond markers), `CommunicationLinkLayer` / `CommunicationLink` (active engine
-  links drawn as endpoint-tracking tubes, with selection highlight/dimming),
-  `satelliteVisuals.ts` and `networkVisuals.ts` (presentation-only colours and
-  labels), `sceneConstants.ts` (textures, camera, sun direction, radii).
-- **infrastructure/** — `InfrastructurePanel` (scenario selector, live counts,
-  selected inspector, network inspector, station manager, constellation list,
-  assumptions), `SatelliteInspector` (orbital state, network connectivity,
-  visible stations, active links, connected satellites, Disable/Enable),
-  `OrbitEditor`, `NetworkInspector` (metrics, connectivity status, active
-  connections, components, isolated nodes, node degrees), `GroundStationManager`
-  (station list + add), `GroundStationInspector` (coordinates, status, visible
-  satellites, active links, capacity, edit/enable-disable/remove confirmation),
-  `GroundStationForm` (validated add/edit fields).
+  diamond markers, degraded/affected styling), `CommunicationLinkLayer` /
+  `CommunicationLink` (active and failed engine links drawn as clickable
+  endpoint-tracking tubes, failed red, selected-node incidence highlight,
+  latest-event affected highlight, selection dimming), `satelliteVisuals.ts` and
+  `networkVisuals.ts` (presentation-only colours and labels), `sceneConstants.ts`
+  (textures, camera, sun direction, radii).
+- **infrastructure/** — `InfrastructurePanel` (scenario selector, capability
+  badges, experiment guide, live counts, selected inspector including link
+  inspector, disruption controls/history/analysis, network inspector, station
+  manager, constellation list, assumptions), `SatelliteInspector` (orbital
+  state, network connectivity, power/battery and demand, visible stations,
+  active links, connected satellites, Disable/Enable/Restore power),
+  `OrbitEditor`, `NetworkInspector` (metrics including failed links, capacity,
+  unserved demand, overload counts, clickable active/failed connections,
+  components, isolated nodes, node degrees), `GroundStationManager`,
+  `GroundStationInspector` (coordinates, status, visible satellites, active
+  links, capacity, edit/enable-disable/remove confirmation), `GroundStationForm`,
+  `DisruptionPanel` (satellite/station disable/restore, link fail/restore,
+  battery set/restore, demand set, reset experiment, affected-highlight toggle,
+  validation feedback), `EventHistory` (chronological selectable history with
+  source badges, direct effects, explained consequences, causal links),
+  `DisruptionAnalysis` (baseline/current comparison with zero-baseline handling,
+  hypothetical node-removal impact), `LinkInspector` (properties, failure state,
+  interrupt/restore).
 
 ## 4. Data flow
 
@@ -238,31 +259,80 @@ speed changes) publish immediately.
   because it uses WebGL and browser-only resources. The rest of the workspace is
   server-rendered.
 
-### 4.3 Event flow
+### 4.3 Event flow, disruption engine, and propagation
+
+Event architecture is layered: definitions/contracts in `types/simulation.ts`
+and `core/SimulationEvent.ts`; payload validation in
+`failures/eventValidation.ts`; application, consequence evaluation, and cascade
+queuing in `SpaceSimulationEngine.ts`; pure impact/comparison helpers in
+`failures/impact.ts` and `comparison.ts`; UI actions in `simulationStore.ts`.
+None of the simulation layers imports React, Next.js, Zustand, or Three.js.
 
 ```text
-User action (UI)
-  └─ store action creates typed SimulationEvent with deterministic id + sim time
-       └─ engine.dispatchEvent(event) → { accepted } | { accepted: false, reason }
-            ├─ mutate operational state / links / orbit in engine state
-            ├─ recalculate visibility, graph, coverage, metrics (pure modules)
-            └─ record ActiveDisruption / event log
-  └─ next snapshot reaches UI (10 Hz) and 3D layers
+User action (UI) or engine step
+  └─ SimulationEvent with deterministic id, type, sim timestamp, target payload,
+     source (user | scenario | automatic), optional description
+       └─ engine.dispatchEvent(event)
+            ├─ validate envelope + typed payload centrally
+            ├─ reject duplicate id / invalid target / invalid transition unchanged
+            └─ processEventSequence(state, event):
+                 1. apply direct state change (status, failedLinkIds, power, demand, orbit, station list)
+                 2. refreshNetwork(): rebuild links, station lists, graph, metrics
+                 3. evaluateDisruptionConsequences(before, after): derived consequences
+                 4. append SimulationEventRecord to eventHistory (direct effects, consequences,
+                    affected keys, causedByEventId)
+                 5. enqueue legitimate automatic follow-ups (POWER_DEPLETED / POWER_RESTORED)
+                 6. repeat until queue empty or MAX_CASCADE_ITERATIONS (16)
+       └─ outcome { accepted } | { accepted: false, reason }; new state snapshot published
 ```
 
-Implemented events: `SATELLITE_DISABLED`, `SATELLITE_ENABLED`,
-`ORBIT_MODIFIED` (circular only), `GROUND_STATION_DISABLED`,
-`GROUND_STATION_ENABLED`, `GROUND_STATION_ADDED`, `GROUND_STATION_MODIFIED`,
-and `GROUND_STATION_REMOVED`. Satellite/orbit/station events rebuild the
-network immediately; disable events record or clear `ActiveDisruption` entries.
-`OrbitEditor` and the ground-station form/manager use pure builders
-(`createConfiguredCircularOrbit`, `createConfiguredGroundStation`,
-`applyGroundStationChanges`) and dispatch the corresponding typed event. The
-engine rejects unknown objects, invalid payloads, redundant transitions, and
-unsupported event types with `{ accepted: false, reason }` and leaves state
-unchanged. `COMMUNICATION_FAILURE`, `POWER_DEPLETED`, and `DEMAND_CHANGED` are
-defined in `SimulationEventPayloads` but rejected until Phase 4/5. Events never
-cause direct visual-only changes.
+Supported events: `SATELLITE_DISABLED`, `SATELLITE_ENABLED`, `ORBIT_MODIFIED`,
+`GROUND_STATION_DISABLED`, `GROUND_STATION_ENABLED`, `GROUND_STATION_ADDED`,
+`GROUND_STATION_MODIFIED`, `GROUND_STATION_REMOVED`, `COMMUNICATION_FAILURE`,
+`COMMUNICATION_RESTORED`, `POWER_DEPLETED`, `POWER_RESTORED`,
+`SATELLITE_POWER_CHANGED`, and `DEMAND_CHANGED`. Duplicate ids and invalid
+payloads/transitions are rejected without committing any state. Automatic
+events are deterministic (`auto-<type>-<target>-<simTime>` with suffix), and
+every automatic event records `causedByEventId`; every indirect consequence
+records `causeEventId`.
+
+### 4.4 Network update process
+
+```text
+simulation time t = epochUnixSeconds + simulationTimeSeconds
+  ├─ engine.step(dt):
+  │    ├─ propagate every satellite analytically at t
+  │    ├─ advance available-satellite battery by net rate × dt / 3600
+  │    ├─ if any available satellite falls below threshold:
+  │    │    ├─ refresh network at t
+  │    │    └─ dispatch automatic POWER_DEPLETED through processEventSequence
+  │    ├─ else if t − lastNetworkUpdate ≥ networkUpdateIntervalSeconds:
+  │    │    └─ refreshNetwork({satellites, groundStations, unixSeconds: t,
+  │    │                      interSatelliteLinksEnabled, failedLinkIds, demandByNodeKey})
+  │    └─ else keep last links/metrics (positions are newer than graph)
+  └─ accepted event:
+       ├─ apply operational/orbit/station/link/power/demand change
+       ├─ refreshNetwork(...) now, reset lastNetworkUpdate = t
+       └─ evaluate consequences and enqueue automatic follow-ups
+
+refreshNetwork / computeNetwork:
+  1. for each satellite–ground pair: evaluateSatelliteGroundVisibility at t
+  2. if enabled, for each satellite pair: evaluateSatelliteSatelliteVisibility
+  3. create link records for visible pairs with available endpoints; status is
+     "failed" when id is in failedLinkIds (marked, not an active edge) else "active"
+  4. allocate local demand in link-id order (link and node limits; explicit overrides)
+  5. build CommunicationGraph with all nodes + active edges only
+  6. derive station visible/active lists, components, degrees, demand/overload metrics
+```
+
+Propagation, power stepping, visibility, graph construction, and rendering are
+separate stages: propagation and power run every fixed step, network evaluation
+on its schedule or after events, and rendering every display frame. Snapshots
+(links, metrics, station lists, history, disruptions) publish to React at 10 Hz;
+link endpoint geometry tracks live positions between snapshots. With the default
+1 s interval and 1 s fixed step, the graph is current every step. Failed link
+marks persist in state across scheduled rebuilds until explicitly restored.
+The baseline snapshot is captured only at engine initialize/reset.
 
 ### 4.4 Network update process
 
@@ -330,10 +400,9 @@ These modules are intentionally absent so no placeholder code exists:
 | --- | --- | --- |
 | Elliptical propagation in `orbitalMechanics.ts` | Later | Kepler-equation solver behind `propagateOrbit` |
 | `lib/simulation/space/coverage.ts` | 5 | Ground-target coverage sampling and coverage fraction |
-| `lib/simulation/failures/*` | 4 | Link/power/demand events, dependency-based cascades, disruption history |
 | `lib/simulation/analytics/*` | 5 | Resilience, routing/flow optimization, bottlenecks, performance analytics |
-| Predefined experiments | 5 | Experiment 01–03 definitions (the demonstration and Global Ground Network scenarios are separate) |
-| `components/experiments/*`, `components/analytics/*` | 5 | Scenario lab and Recharts analytics |
+| Event replay and automatic recovery/optimization | 5+ | Ordered replay from known initial state and resilience strategies |
+| `components/analytics/*` | 5 | Recharts analytics visuals and Scenario Lab extensions |
 
 `Recharts` is installed for Phase 5 analytics; it is not imported yet, so it adds
 nothing to the client bundle. `scenarioStore` handles saved-scenario persistence;
@@ -363,7 +432,7 @@ to rebuild the simulation runtime.
   `resolve.tsconfigPaths` (no extra path plugin). Config: `vitest.config.mts`.
 - React Testing Library is installed for future component tests; current tests
   cover pure modules.
-- Suites (12 files, 164 tests):
+- Suites (15 files, 199 tests):
   - `tests/simulationClock.test.ts` — construction, validation, accumulation,
     clamping, backlog, stepping, reset, deterministic slicing, snapshots.
   - `tests/coordinateTransforms.test.ts` — units, geodetic/ECEF/ECI round trips,
@@ -393,15 +462,24 @@ to rebuild the simulation runtime.
   - `tests/simulationConfig.test.ts` — config validation and empty state factory.
   - `tests/scenarioStorage.test.ts` — CRUD, envelope versioning, corrupt data,
     write-failure handling.
+  - `tests/eventSystem.test.ts` — typed event validation, correct application,
+    ordering, determinism, duplicate/invalid rejection.
+  - `tests/disruptions.test.ts` — satellite/station/link failures and
+    restoration, failed-link persistence across visibility rebuilds, power
+    consumption/depletion/restoration, demand below/equal/above capacity,
+    unserved demand, overload and utilization, baseline/reset comparison.
+  - `tests/cascades.test.ts` — direct vs indirect outcomes, causal ids,
+    propagation termination, no duplicate consequences, disconnected nodes stay
+    operational, hypothetical node removal non-mutation.
 
 ## 9. Application shell and routes
 
 | Route | Status | Content |
 | --- | --- | --- |
 | `/` | Redirect | Forwards to `/simulation` |
-| `/simulation` | Active | Primary 3D workspace with Earth, satellites, ground stations, active links, controls, timeline, inspectors, network analytics, station management, scenario selector |
-| `/experiments` | Scheduled (Phase 5) | `ModuleNotice` explaining planned Scenario Lab; no fake experiments |
-| `/analytics` | Scheduled (Phase 5) | `ModuleNotice` explaining planned analytics; no placeholder charts |
+| `/simulation` | Active | Primary 3D workspace with Earth, satellites, ground stations, active/failed links, controls, timeline, inspectors, disruption controls/history/analysis, network metrics, station management, scenario selector |
+| `/experiments` | Phase 4 notice | Explains the three disruption experiments and points to the workspace scenario selector; experiments are registered in `lib/scenarios` |
+| `/analytics` | Scheduled (Phase 5) | `ModuleNotice` explaining planned advanced analytics; no placeholder charts |
 
 The shell is responsive: desktop shows a fixed 240 px sidebar, viewport, bottom
 control dock, and 360 px inspector; small screens hide the sidebar behind a

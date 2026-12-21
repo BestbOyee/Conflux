@@ -110,9 +110,12 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
   const epochUnixSeconds = useSimulationStore((state) => state.clockState.epochUnixSeconds);
   const disableSatellite = useSimulationStore((state) => state.disableSatellite);
   const enableSatellite = useSimulationStore((state) => state.enableSatellite);
+  const restoreSatellitePower = useSimulationStore((state) => state.restoreSatellitePower);
   const satellites = useSimulationStore((state) => state.simulationState.satellites);
   const groundStations = useSimulationStore((state) => state.simulationState.groundStations);
   const links = useSimulationStore((state) => state.simulationState.links);
+  const activeDisruptions = useSimulationStore((state) => state.simulationState.activeDisruptions);
+  const demandByNodeKey = useSimulationStore((state) => state.simulationState.demandByNodeKey);
 
   const [rejectionReason, setRejectionReason] = useState<string | null>(null);
 
@@ -148,11 +151,21 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
   );
   const periodSeconds = computeOrbitalPeriodSeconds(satellite.orbit.semiMajorAxisMeters);
   const offline = satellite.status === "offline";
+  const powerDepleted = activeDisruptions.some(
+    (entry) => entry.kind === "power-depleted" && entry.targetId === satellite.id,
+  );
+  const satelliteDemandKey = `satellite:${satellite.id}`;
+  const explicitDemand = Object.prototype.hasOwnProperty.call(demandByNodeKey, satelliteDemandKey)
+    ? demandByNodeKey[satelliteDemandKey]
+    : undefined;
+  const netPowerWatts = satellite.powerGenerationRateWatts - satellite.powerConsumptionRateWatts;
 
   const handleToggle = (): void => {
-    const outcome = offline
-      ? enableSatellite(satellite.id)
-      : disableSatellite(satellite.id, "Disabled by operator from the inspector.");
+    const outcome = powerDepleted
+      ? restoreSatellitePower(satellite.id)
+      : offline
+        ? enableSatellite(satellite.id)
+        : disableSatellite(satellite.id, "Disabled by operator from the inspector.");
     setRejectionReason(outcome.accepted ? null : outcome.reason);
   };
 
@@ -285,6 +298,44 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
           )}
         </div>
 
+        <div className="border-t border-line/70 pt-2.5">
+          <h4 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
+            Power and demand
+          </h4>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <MetricTile
+              label="Battery"
+              value={`${satellite.currentPowerWh.toFixed(0)} / ${satellite.powerCapacityWh.toFixed(0)} Wh`}
+            />
+            <MetricTile
+              label="Threshold"
+              value={`${satellite.operationalPowerThresholdWh.toFixed(0)} Wh`}
+            />
+            <MetricTile label="Consumption" value={`${satellite.powerConsumptionRateWatts.toFixed(0)} W`} />
+            <MetricTile label="Generation" value={`${satellite.powerGenerationRateWatts.toFixed(0)} W`} />
+          </div>
+          <dl className="mt-2 space-y-1.5 text-[11px]">
+            <DataRow
+              term="Net power rate"
+              value={`${netPowerWatts >= 0 ? "+" : ""}${netPowerWatts.toFixed(0)} W`}
+            />
+            <DataRow
+              term="Demand"
+              value={
+                explicitDemand === undefined
+                  ? "Default link demand"
+                  : `${explicitDemand.toFixed(1)} Mbps (explicit)`
+              }
+            />
+          </dl>
+          {powerDepleted ? (
+            <p className="mt-2 rounded border border-danger/30 bg-danger/10 px-2 py-1.5 text-[10px] leading-relaxed text-danger">
+              Battery is below the operational threshold. The satellite is offline and takes no
+              part in links until power is restored.
+            </p>
+          ) : null}
+        </div>
+
         <OrbitEditor satellite={satellite} />
 
         <div className="border-t border-line/70 pt-2.5">
@@ -302,7 +353,7 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
             ) : (
               <PowerOff aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
             )}
-            {offline ? "Enable satellite" : "Disable satellite"}
+            {powerDepleted ? "Restore power" : offline ? "Enable satellite" : "Disable satellite"}
           </button>
           {rejectionReason !== null ? (
             <p role="alert" className="mt-2 text-[10px] leading-relaxed text-danger">

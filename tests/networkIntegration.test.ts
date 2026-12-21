@@ -57,6 +57,9 @@ function equatorialSatelliteDefinition(
     communicationRangeMeters: options.rangeMeters ?? kmToMeters(5_000),
     communicationCapacityMbps: options.capacityMbps ?? 1_000,
     powerCapacityWh: 5_000,
+    powerConsumptionRateWatts: 240,
+    powerGenerationRateWatts: 150,
+    operationalPowerThresholdWh: 500,
   };
 }
 
@@ -648,7 +651,7 @@ describe("ground-station management events", () => {
     });
   });
 
-  it("rejects malformed station events and unsupported event types without changes", () => {
+  it("rejects malformed station events and invalid link failures without changes", () => {
     const { engine } = buildEngineWithOneStation();
     const before = engine.getState();
 
@@ -681,14 +684,14 @@ describe("ground-station management events", () => {
     );
     expect(unknownDisable.accepted).toBe(false);
 
-    const unsupported = engine.dispatchEvent(
+    const unknownFailure = engine.dispatchEvent(
       createSimulationEvent(
         "COMMUNICATION_FAILURE",
-        { linkId: "link-sg-sat-one-gs-one" },
+        { linkId: "missing-link" },
         { id: "e4", occurredAtSimSeconds: 0 },
       ),
     );
-    expect(unsupported.accepted).toBe(false);
+    expect(unknownFailure.accepted).toBe(false);
 
     expect(engine.getState()).toBe(before);
   });
@@ -707,7 +710,9 @@ describe("capacity allocation constraints", () => {
       latencyMs: 1,
       distanceMeters: 500_000,
       elevationRad: null,
+      offeredDemandMbps: 120,
       allocatedDemandMbps: 0,
+      unservedDemandMbps: 120,
       remainingCapacityMbps: 800,
     };
   }

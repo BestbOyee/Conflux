@@ -31,3 +31,6 @@ export const SATELLITE_CATEGORY_LABELS: Record<SatelliteCategory, string> = {
 
 /** Colour used for a disabled (offline) satellite. */
 export const OFFLINE_SATELLITE_COLOR = "#7c8798";
+
+/** Colour used for a degraded satellite. */
+export const DEGRADED_SATELLITE_COLOR = "#fbbf24";

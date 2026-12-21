@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useCursor } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { eciToScene } from "@/lib/simulation/space/coordinateTransforms";
@@ -10,6 +11,8 @@ import { useSimulationStore } from "@/store/simulationStore";
 import type { CommunicationLink as CommunicationLinkModel } from "@/types/network";
 import type { GroundStation, OrbitalElements } from "@/types/space";
 import {
+  AFFECTED_HIGHLIGHT_COLOR,
+  FAILED_LINK_COLOR,
   INTER_SATELLITE_LINK_COLOR,
   SATELLITE_GROUND_LINK_COLOR,
 } from "./networkVisuals";
@@ -22,10 +25,15 @@ interface CommunicationLinkProps {
   link: CommunicationLinkModel;
   source: LinkEndpoint;
   destination: LinkEndpoint;
-  /** True when the link touches the selected satellite or ground station. */
+  /** True when the link touches the selected satellite/station or is selected. */
   highlighted: boolean;
-  /** True when some infrastructure node is selected, so other links dim. */
+  /** True when this exact link is selected. */
+  selected: boolean;
+  /** True when this link is touched by the latest event and highlighting is enabled. */
+  affected: boolean;
+  /** True when some other entity is selected, so other links dim. */
   dimmed: boolean;
+  onSelect: (linkId: string) => void;
 }
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -50,28 +58,59 @@ function resolveEndpointPosition(
 }
 
 /**
- * One active communication link drawn as a thin tube between its real
- * endpoints. Endpoint positions are recomputed each frame from the same
- * propagation/transform functions used by satellites and ground stations, so
- * the line tracks the entities between network rebuilds. The link exists only
- * while the engine's graph contains it; no decorative connections are drawn.
+ * One communication link drawn as a thin tube between its real endpoints.
+ * Active links use cyan (satellite-ground) or amber (inter-satellite); failed
+ * links use red. Endpoint positions are recomputed each frame from the same
+ * propagation/transform functions used by satellites and ground stations.
+ * The link exists only while the engine's link record contains it; no
+ * decorative connections are drawn. Clicking selects the link.
  */
 export function CommunicationLink({
   link,
   source,
   destination,
   highlighted,
+  selected,
+  affected,
   dimmed,
+  onSelect,
 }: CommunicationLinkProps) {
   const meshRef = useRef<THREE.Mesh>(null);
+  const hitRef = useRef<THREE.Mesh>(null);
+  const [hovered, setHovered] = useState(false);
+  useCursor(hovered);
   const clock = useSimulationStore((state) => state.clock);
 
-  const isSatelliteGround = link.type === "satellite-ground";
-  const color = isSatelliteGround
-    ? SATELLITE_GROUND_LINK_COLOR
-    : INTER_SATELLITE_LINK_COLOR;
-  const opacity = highlighted ? 0.95 : dimmed ? 0.12 : 0.55;
-  const radius = highlighted ? 0.0042 : dimmed ? 0.0014 : 0.0022;
+  const failed = link.status === "failed";
+  const color = failed
+    ? FAILED_LINK_COLOR
+    : affected
+      ? AFFECTED_HIGHLIGHT_COLOR
+      : link.type === "satellite-ground"
+        ? SATELLITE_GROUND_LINK_COLOR
+        : INTER_SATELLITE_LINK_COLOR;
+  const opacity = selected
+    ? 1
+    : highlighted
+      ? 0.95
+      : affected
+        ? 0.9
+        : dimmed
+          ? 0.1
+          : failed
+            ? 0.42
+            : 0.55;
+  const radius = selected
+    ? 0.0052
+    : highlighted
+      ? 0.0042
+      : affected
+        ? 0.0036
+        : dimmed
+          ? 0.0014
+          : failed
+            ? 0.0016
+            : 0.0022;
   const geometryArgs = useMemo<[number, number, number, number, number, boolean]>(
     () => [1, 1, 1, 6, 1, true],
     [],
@@ -79,6 +118,7 @@ export function CommunicationLink({
 
   useFrame(() => {
     const mesh = meshRef.current;
+    const hit = hitRef.current;
     if (mesh === null) {
       return;
     }
@@ -89,6 +129,7 @@ export function CommunicationLink({
     const length = direction.length();
     if (length <= 1e-9) {
       mesh.visible = false;
+      if (hit !== null) hit.visible = false;
       return;
     }
     mesh.visible = true;
@@ -97,18 +138,45 @@ export function CommunicationLink({
     direction.normalize();
     mesh.quaternion.setFromUnitVectors(Y_AXIS, direction);
     mesh.scale.set(radius, length, radius);
+    if (hit !== null) {
+      hit.visible = true;
+      hit.position.copy(midpoint);
+      hit.quaternion.copy(mesh.quaternion);
+      hit.scale.set(Math.max(0.022, radius * 5), length, Math.max(0.022, radius * 5));
+    }
   });
 
   return (
-    <mesh ref={meshRef} name={`communication-link-${link.id}`} renderOrder={9}>
-      <cylinderGeometry args={geometryArgs} />
-      <meshBasicMaterial
-        color={color}
-        transparent
-        opacity={opacity}
-        depthWrite={false}
-        toneMapped={false}
-      />
-    </mesh>
+    <group name={`communication-link-${link.id}`}>
+      <mesh ref={meshRef} renderOrder={9}>
+        <cylinderGeometry args={geometryArgs} />
+        <meshBasicMaterial
+          color={color}
+          transparent
+          opacity={opacity}
+          depthWrite={false}
+          toneMapped={false}
+        />
+      </mesh>
+      {/* Invisible larger cylinder for reliable link picking. */}
+      <mesh
+        ref={hitRef}
+        renderOrder={14}
+        onClick={(event) => {
+          event.stopPropagation();
+          onSelect(link.id);
+        }}
+        onPointerOver={(event) => {
+          event.stopPropagation();
+          setHovered(true);
+        }}
+        onPointerOut={() => {
+          setHovered(false);
+        }}
+      >
+        <cylinderGeometry args={geometryArgs} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
+      </mesh>
+    </group>
   );
 }

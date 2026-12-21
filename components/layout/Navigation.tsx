@@ -18,9 +18,8 @@ const NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/experiments",
     label: "Scenario Lab",
-    description: "Guided experiments",
+    description: "Disruption experiments",
     icon: FlaskConical,
-    planned: true,
   },
   {
     href: "/analytics",

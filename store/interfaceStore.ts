@@ -10,14 +10,18 @@ export interface InterfaceStore {
   /** Mobile navigation drawer visibility. Desktop sidebar is always shown. */
   isSidebarOpen: boolean;
   selectedEntity: EntitySelection | null;
+  /** When true, the 3D scene highlights nodes in the latest event's impact set. */
+  highlightAffected: boolean;
   setSidebarOpen(open: boolean): void;
   toggleSidebar(): void;
   selectEntity(selection: EntitySelection | null): void;
+  setHighlightAffected(highlight: boolean): void;
 }
 
 export const useInterfaceStore = create<InterfaceStore>()((set) => ({
   isSidebarOpen: false,
   selectedEntity: null,
+  highlightAffected: true,
 
   setSidebarOpen(open) {
     set({ isSidebarOpen: open });
@@ -29,5 +33,9 @@ export const useInterfaceStore = create<InterfaceStore>()((set) => ({
 
   selectEntity(selection) {
     set({ selectedEntity: selection });
+  },
+
+  setHighlightAffected(highlight) {
+    set({ highlightAffected: highlight });
   },
 }));

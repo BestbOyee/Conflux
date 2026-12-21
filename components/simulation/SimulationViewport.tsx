@@ -3,6 +3,8 @@
 import dynamic from "next/dynamic";
 import { LoaderCircle } from "lucide-react";
 import {
+  AFFECTED_HIGHLIGHT_COLOR,
+  FAILED_LINK_COLOR,
   GROUND_STATION_COLOR,
   INTER_SATELLITE_LINK_COLOR,
   SATELLITE_GROUND_LINK_COLOR,
@@ -90,13 +92,29 @@ export function SimulationViewport() {
               />
               Inter-satellite link
             </span>
+            <span className="flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="h-[2px] w-3 rounded-full"
+                style={{ backgroundColor: FAILED_LINK_COLOR }}
+              />
+              Failed link
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full border"
+                style={{ borderColor: AFFECTED_HIGHLIGHT_COLOR }}
+              />
+              Latest-event affected
+            </span>
           </div>
         </div>
 
         <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-3 sm:inset-x-4 sm:bottom-4">
           <span className="rounded border border-line/70 bg-void/55 px-2.5 py-1.5 text-[10px] text-ink-faint backdrop-blur-sm">
             <span className="sm:hidden">Drag to orbit · Pinch to zoom</span>
-            <span className="hidden sm:inline">Drag to orbit · Scroll to zoom · Click a node to inspect</span>
+            <span className="hidden sm:inline">Drag to orbit · Scroll to zoom · Click a node or link to inspect</span>
           </span>
           <span className="hidden rounded border border-line/70 bg-void/55 px-2.5 py-1.5 font-mono text-[10px] text-ink-faint backdrop-blur-sm sm:inline">
             1 scene unit = 6,371 km

@@ -12,8 +12,12 @@ import { getCircularOrbitPlaneKey } from "@/lib/simulation/space/orbitalMechanic
 import { SCENARIO_SUMMARIES, createScenarioById } from "@/lib/scenarios/scenarioRegistry";
 import { cn } from "@/lib/utils/cn";
 import { useSimulationStore } from "@/store/simulationStore";
+import { DisruptionAnalysis } from "./DisruptionAnalysis";
+import { DisruptionPanel } from "./DisruptionPanel";
+import { EventHistory } from "./EventHistory";
 import { GroundStationInspector } from "./GroundStationInspector";
 import { GroundStationManager } from "./GroundStationManager";
+import { LinkInspector } from "./LinkInspector";
 import { NetworkInspector } from "./NetworkInspector";
 import { SatelliteInspector } from "./SatelliteInspector";
 
@@ -80,6 +84,8 @@ export function InfrastructurePanel() {
     selectedEntity?.kind === "ground-station"
       ? groundStations.find((station) => station.id === selectedEntity.id)
       : undefined;
+  const selectedLinkId =
+    selectedEntity?.kind === "communication-link" ? selectedEntity.id : null;
 
   const stats: StatDefinition[] = [
     { label: "Satellites", value: satellites.length, icon: Satellite },
@@ -98,7 +104,7 @@ export function InfrastructurePanel() {
           </h2>
         </div>
         <span className="rounded border border-line px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-faint">
-          Phase 3
+          Phase 4
         </span>
       </div>
 
@@ -122,6 +128,35 @@ export function InfrastructurePanel() {
           </select>
         </label>
         <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">{activeScenario.description}</p>
+        {activeScenario.objective !== undefined ? (
+          <details className="mt-2 rounded border border-accent/25 bg-accent/[0.06] px-2.5 py-2">
+            <summary className="cursor-pointer select-none text-[10px] font-medium text-accent transition-colors hover:text-accent-strong">
+              Experiment guide
+            </summary>
+            <div className="mt-2 space-y-2 text-[10px] leading-relaxed text-ink-faint">
+              <p>
+                <span className="font-medium text-ink-muted">Objective: </span>
+                {activeScenario.objective}
+              </p>
+              {activeScenario.completionCriteria !== undefined ? (
+                <div>
+                  <div className="font-medium text-ink-muted">Completion criteria</div>
+                  <ul className="mt-1 list-disc space-y-1 pl-4">
+                    {activeScenario.completionCriteria.map((criterion) => (
+                      <li key={criterion}>{criterion}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {activeScenario.concepts !== undefined ? (
+                <p>
+                  <span className="font-medium text-ink-muted">Concept: </span>
+                  {activeScenario.concepts}
+                </p>
+              ) : null}
+            </div>
+          </details>
+        ) : null}
         {activeScenario.investigationQuestions !== undefined &&
         activeScenario.investigationQuestions.length > 0 ? (
           <details className="mt-2 rounded border border-line/70 bg-void/30 px-2.5 py-2">
@@ -174,6 +209,8 @@ export function InfrastructurePanel() {
             station={selectedGroundStation}
             onClear={() => selectEntity(null)}
           />
+        ) : selectedLinkId !== null ? (
+          <LinkInspector linkId={selectedLinkId} onClear={() => selectEntity(null)} />
         ) : (
           <div className="mt-3 rounded-md border border-line bg-void/40 px-3 py-3">
             <div className="font-mono text-[11px] text-ink">
@@ -192,6 +229,12 @@ export function InfrastructurePanel() {
           </div>
         )}
       </section>
+
+      <DisruptionPanel />
+
+      <EventHistory />
+
+      <DisruptionAnalysis />
 
       <NetworkInspector />
 
@@ -274,16 +317,19 @@ export function InfrastructurePanel() {
           <ReferenceRow term="Integration" value={`Fixed step · ${fixedStepSeconds} s`} />
           <ReferenceRow term="Propagator" value="Two-body circular" />
           <ReferenceRow term="Visibility" value="Elevation · range · Earth LOS" />
-          <ReferenceRow term="Network update" value="1 s step or accepted event" />
-          <ReferenceRow term="Capacity" value="Simplified Mbps demand model" />
+          <ReferenceRow term="Network update" value="1 s, events, power failures" />
+          <ReferenceRow term="Power model" value="Battery Wh · net W rate" />
+          <ReferenceRow term="Demand" value="Mbps · local link allocation" />
+          <ReferenceRow term="Failures" value="Event-driven + power cascade" />
           <ReferenceRow term="Lighting" value="Illustrative sun direction" />
         </dl>
         <p className="mt-3 text-[11px] leading-relaxed text-ink-faint">
           Ground stations use geodetic latitude, longitude, and elevation converted through the
           shared GMST model. Active links are straight-line paths that clear the spherical Earth
-          and satisfy both endpoints&apos; elevation and range limits. Capacity values are a
-          simplified offered-demand model, not measured bandwidth. The sun light direction is
-          illustrative, not an ephemeris.
+          and satisfy both endpoints&apos; elevation and range limits. Battery energy changes with
+          simulated time using fixed Watt assumptions; below the threshold a satellite fails.
+          Demand values in Mbps are a simplified local link-allocation model, not measured
+          bandwidth or RF routing. The sun light direction is illustrative, not an ephemeris.
         </p>
       </section>
     </div>

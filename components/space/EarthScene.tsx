@@ -49,7 +49,7 @@ export default function EarthScene() {
         selectEntity(null);
       }}
       role="img"
-      aria-label="Interactive 3D view of Earth, satellites, ground stations, and active communication links in an inertial reference frame. Drag to orbit, scroll to zoom, and click a satellite or ground station to select it."
+      aria-label="Interactive 3D view of Earth, satellites, ground stations, active and failed communication links in an inertial reference frame. Drag to orbit, scroll to zoom, and click a satellite, ground station, or link to select it."
     >
       <color attach="background" args={["#03060c"]} />
       <SpaceEnvironment />

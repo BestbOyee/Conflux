@@ -1,6 +1,6 @@
 # CONFLUX Development Roadmap
 
-Last updated: 2026-12-20 (Phase 3 complete).
+Last updated: 2026-12-20 (Phase 4 complete).
 
 The roadmap follows the phase order defined for the project. A phase is complete
 only when its behavior is implemented, tested, documented, and runnable.
@@ -12,8 +12,8 @@ only when its behavior is implemented, tested, documented, and runnable.
 | 1 | Architecture and foundation | **Complete** |
 | 2 | Orbital mechanics | **Complete** |
 | 3 | Infrastructure and network | **Complete** |
-| 4 | Disruptions and failures | Next |
-| 5 | Resilience, analytics, experiments | Planned |
+| 4 | Disruptions and failures | **Complete** |
+| 5 | Resilience, analytics, experiments | Next |
 | 6 | Refinement and hardening | Planned |
 
 ## Phase 1 — Architecture and foundation (complete)
@@ -234,38 +234,91 @@ Deferred / unfinished by design:
 - Elliptical orbits and perturbations remain unsupported.
 - Scenario persistence UI is still not wired into the workspace (Phase 5).
 
-## Phase 4 — Disruptions and failures (next)
+## Phase 4 — Disruptions and failures (complete)
 
-1. Failure engine: add `COMMUNICATION_FAILURE`, `POWER_DEPLETED`, and
-   `DEMAND_CHANGED` processing on top of the existing event/network rebuild
-   path; share the disruption model with satellite/station disable events.
-2. Link failure should remove/deactivate the specific link until restored,
-   then rebuild links/graph/metrics; power depletion should disable the
-   satellite and record the cause; demand changes should update capacity
-   allocation without pretending it is measured bandwidth.
-3. On each event: update operational state, remove unavailable links, recompute
-   connectivity and network metrics, record `ActiveDisruption`.
-4. Disruption history (including ended disruptions) in the interface and
-   timeline markers.
-5. Dependency-based cascading failures, with explicit dependency rules and tests.
-6. Initial failure analytics and tests for before/after behavior.
+Goal: grounded disruptions, explained cascading consequences, restoration, and
+before/after analysis on top of the existing event/network architecture.
+
+Completed:
+
+- [x] Formal typed event system: discriminated `SimulationEvent` union with id,
+  type, simulation timestamp, target payload, source (`user`/`scenario`/
+  `automatic`), optional description. Central payload validation
+  (`failures/eventValidation.ts`), envelope guards, duplicate-id rejection, and
+  deterministic automatic ids.
+- [x] Supported events: satellite disable/restore, station disable/restore,
+  communication failure/restore, `POWER_DEPLETED`, `POWER_RESTORED`,
+  `SATELLITE_POWER_CHANGED`, `DEMAND_CHANGED`, `ORBIT_MODIFIED`, and station
+  add/modify/remove.
+- [x] Communication link failures persist in `failedLinkIds`; failed links are
+  marked `failed`, excluded from graph edges, and never recreated by visibility
+  rebuilds until explicitly restored. Restoration uses current visibility and
+  endpoint availability.
+- [x] Simplified deterministic power model: capacity, current energy,
+  consumption/generation watts, operational threshold. Simulation-time battery
+  stepping, automatic `POWER_DEPLETED` below threshold, manual battery changes,
+  power restoration, and `SATELLITE_ENABLED` guard while power-depleted.
+- [x] Demand and capacity model: per-node explicit demand overrides (Mbps),
+  default link demand, `offeredDemandMbps`, local link allocation,
+  `unservedDemandMbps`, remaining capacity, utilization, overloaded link and
+  node counts. Demand overload does not auto-fail unrelated infrastructure.
+- [x] Cascading processor: apply → rebuild network → evaluate modeled
+  dependencies → queue legitimate automatic events → repeat to empty queue or
+  `MAX_CASCADE_ITERATIONS` (16). Causal ids (`causedByEventId`, `causeEventId`),
+  direct vs indirect distinction, no duplicate event processing.
+- [x] Chronological deterministic `eventHistory` with source badges, direct
+  effects, explained consequences, affected nodes/links; baseline/current
+  comparison with zero-denominator handling; reset to scenario initial state;
+  pure hypothetical single-node removal analysis.
+- [x] Three registered experiments in `lib/scenarios/disruptionExperiments.ts`:
+  A — The Missing Satellite, B — The Ground Network Blackout, C — The Capacity
+  Crisis (400 Mbps stations, 200 Mbps initial demand on initially linked
+  satellites). Objective, completion criteria, concepts, and investigation
+  prompts are shown in the workspace Experiment guide.
+- [x] UI: `DisruptionPanel`, `EventHistory`, `DisruptionAnalysis`,
+  `LinkInspector`; updated `InfrastructurePanel`, `NetworkInspector`,
+  `SatelliteInspector`; clickable active/failed link rows; scenario experiment
+  guide; updated `/experiments` and `/analytics` copy to reflect Phase 4.
+- [x] 3D visualization: clickable active/failed links, failed links red, latest
+  event affected nodes/links orange highlight (toggleable), degraded/offline
+  styling, selection/dimming, legend updates, updated aria label.
+- [x] Tests: added `tests/phase4Fixtures.ts`, `tests/eventSystem.test.ts` (7),
+  `tests/disruptions.test.ts` (20), `tests/cascades.test.ts` (8); updated old
+  fixtures/assertions. **15 files, 199 tests pass.**
+- [x] Verified: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`,
+  headless browser checks with WebGL for disruptions, restoration, cascades,
+  experiments, before/after analysis, link inspector, affected highlighting,
+  mobile overflow, and console output.
+- [x] Documentation updated: `AGENTS.md`, `README.md`,
+  `docs/ARCHITECTURE.md`, `docs/SIMULATION_MODELS.md`,
+  `docs/DEVELOPMENT_ROADMAP.md`, `docs/DECISIONS.md` (ADR-022+).
+
+Unfinished / limitations (by design for Phase 5+):
+
+- No event replay engine (history is deterministic and ordered, but replay is
+  not yet implemented); no automatic recovery/optimization strategies.
+- Demand allocation is local to links; no routing across multiple paths,
+  queuing/congestion dynamics, or overload-triggered secondary failures.
+- Power subsystem is simplified; no eclipse, solar panel, or thermal model.
+- No separate recovery-process state; restoration is immediate at current
+  visibility/endpoint conditions.
+- Timeline event markers, coverage grids, resilience scoring, bottleneck
+  analytics, Scenario Lab extension UI, and Recharts analytics pages remain
+  Phase 5 work.
 
 ## Phase 5 — Resilience, analytics, and experiments
 
 1. Coverage model: target-area grid sampling from satellite footprints with
    explicit coverage assumptions; coverage fraction and gap visualization.
-2. Resilience and performance analytics with transparent formulas; bottleneck
-   detection.
-3. Scenario registry and the three predefined experiments:
-   - Experiment 01 — The Broken Constellation (12 satellites, 3 ground stations,
-     multiple planes; disable a satellite).
-   - Experiment 02 — The Coverage Challenge (target area, satellite budget,
-     adjustable orbital parameters).
-   - Experiment 03 — The Communication Blackout (disable a ground station).
-4. Scenario Lab UI, disruption panel, budget tracking, comparison of designs,
-   localStorage persistence through `scenarioStorage`.
-5. Analytics page with Recharts/Canvas/SVG charts driven by real metrics;
-   replace the scheduled `ModuleNotice` pages.
+2. Resilience and performance analytics with transparent formulas; graph-based
+   bottleneck detection and a documented resilience score.
+3. Capacity-aware routing/flow and congestion dynamics; overload policies beyond
+   the Phase 4 local allocation model.
+4. Resilience optimization and recovery strategies across disruptions (no
+   automatic strategy is implemented in Phase 4).
+5. Scenario Lab extension UI, budget tracking, saved custom designs through
+   `scenarioStorage`, and Analytics page charts driven by real metrics; replace
+   the scheduled `/analytics` `ModuleNotice`.
 
 ## Phase 6 — Refinement and hardening
 

@@ -27,7 +27,9 @@ function link(
     latencyMs,
     distanceMeters: 500_000,
     elevationRad: null,
+    offeredDemandMbps: 120,
     allocatedDemandMbps: 0,
+    unservedDemandMbps: 120,
     remainingCapacityMbps: 800,
   };
 }

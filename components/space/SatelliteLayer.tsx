@@ -29,6 +29,20 @@ export function SatelliteLayer() {
   const satellites = useSimulationStore((state) => state.simulationState.satellites);
   const selectedEntity = useInterfaceStore((state) => state.selectedEntity);
   const selectEntity = useInterfaceStore((state) => state.selectEntity);
+  const highlightAffected = useInterfaceStore((state) => state.highlightAffected);
+  const eventHistory = useSimulationStore((state) => state.simulationState.eventHistory);
+
+  const affectedNodeKeys = useMemo(() => {
+    if (!highlightAffected || eventHistory.length === 0) {
+      return new Set<string>();
+    }
+    const latest = eventHistory[eventHistory.length - 1]!;
+    const keys = new Set(latest.affectedNodeKeys);
+    if (latest.targetKind === "satellite" || latest.targetKind === "ground-station") {
+      keys.add(`${latest.targetKind}:${latest.targetId}`);
+    }
+    return keys;
+  }, [highlightAffected, eventHistory]);
 
   const handleSelect = useCallback(
     (satelliteId: string): void => {
@@ -91,6 +105,7 @@ export function SatelliteLayer() {
             satellite={satellite}
             color={color}
             selected={selectedSatelliteId === satellite.id}
+            affected={affectedNodeKeys.has(`satellite:${satellite.id}`)}
             onSelect={handleSelect}
           />
         );

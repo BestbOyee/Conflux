@@ -42,8 +42,8 @@ export function Sidebar({ className, onNavigate }: SidebarProps) {
           <div className="mt-1 text-[10px] leading-relaxed text-ink-faint">Earth · orbits · ground segment</div>
         </div>
         <div className="flex items-center justify-between px-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-faint">
-          <span>Phase 3 · Dynamic network</span>
-          <span>v0.3.0</span>
+          <span>Phase 4 · Disruptions</span>
+          <span>v0.4.0</span>
         </div>
       </div>
     </aside>

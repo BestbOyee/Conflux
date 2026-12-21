@@ -47,9 +47,10 @@ types/ (dependency-free domain contracts)
 lib/simulation/core/       clock, config, state factory, engine contract, events, orchestrator
 lib/simulation/space/      coordinate transforms, orbital mechanics, ground stations,
                            visibility, space engine
-lib/simulation/network/    communication graph, capacity allocation, network model/metrics
+lib/simulation/network/    communication graph, demand/capacity allocation, network model/metrics
+lib/simulation/failures/   power model, event validation, consequence evaluation, comparison
 lib/simulation/shared/     constants, random, units, validation, type re-exports
-lib/scenarios/             scenario definitions (demonstration constellation, Global Ground Network)
+lib/scenarios/             scenario definitions (demonstration, Global Ground Network, experiments A/B/C)
 lib/format/                display-only time and geographic formatting
 ```
 
@@ -70,7 +71,7 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 | `components/layout/` | App shell, sidebar, header, navigation |
 | `components/simulation/` | Workspace composition, viewport, controls, timeline, status |
 | `components/space/` | `EarthScene` (client-only), `Earth`, `SpaceEnvironment`, `SatelliteLayer`, `Satellite`, `OrbitalPath`, `GroundStationLayer`, `GroundStationMarker`, `CommunicationLinkLayer`, `CommunicationLink`, `satelliteVisuals` (category/plane colours), `networkVisuals` (station/link colours), scene constants |
-| `components/infrastructure/` | `InfrastructurePanel` (scenario selector, counts, selected inspector, network analytics, station management, constellation list, assumptions), `SatelliteInspector` (orbit + network connectivity + disable/enable), `OrbitEditor`, `NetworkInspector` (metrics, active links, components, isolated nodes, nodes), `GroundStationManager` (list + add), `GroundStationInspector` (details, edit, disable/enable, remove confirmation), `GroundStationForm` |
+| `components/infrastructure/` | `InfrastructurePanel` (scenario selector, experiment guide, counts, selected inspector, disruption controls/history/analysis, network analytics, station management, constellation list, assumptions), `SatelliteInspector` (orbit, connectivity, power/demand, disable/enable/restore power), `OrbitEditor`, `NetworkInspector` (metrics, clickable active/failed links, components, isolated nodes, nodes), `GroundStationManager`, `GroundStationInspector`, `GroundStationForm`, `DisruptionPanel`, `EventHistory`, `DisruptionAnalysis`, `LinkInspector` |
 | `lib/simulation/core/SimulationClock.ts` | Deterministic fixed-step clock |
 | `lib/simulation/core/SimulationEngine.ts` | Environment-agnostic engine contract |
 | `lib/simulation/core/SimulationOrchestrator.ts` | Binds clock steps to engine steps; throttles snapshots |
@@ -80,12 +81,17 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 | `lib/simulation/space/groundStations.ts` | Validated ground-station builder and edits, geodetic → ECEF/ECI positions, local upward vector, deterministic ids |
 | `lib/simulation/space/visibility.ts` | Satellite-ground elevation/range/LOS rules, segment-sphere Earth obstruction, satellite-satellite visibility |
 | `lib/simulation/network/communicationGraph.ts` | Pure graph structure and algorithms: nodes/edges, neighbors, components, reachability, latency-weighted Dijkstra |
-| `lib/simulation/network/capacity.ts` | Simplified offered-demand allocation, endpoint capacity constraints, latency estimate |
-| `lib/simulation/network/networkModel.ts` | Visibility pair evaluation, link construction, station runtime lists, metrics, graph analysis, satellite connectivity summary |
-| `lib/simulation/space/SpaceSimulationEngine.ts` | Space engine: initial state, stepping, network rebuilds, satellite/orbit/ground-station events, disruptions, rejection rules |
+| `lib/simulation/network/capacity.ts` | Demand overrides, local offered-demand allocation, endpoint capacity constraints, unserved demand |
+| `lib/simulation/network/networkModel.ts` | Pair evaluation, failed-link marks, link construction, station lists, demand/overload metrics, graph analysis |
+| `lib/simulation/failures/power.ts` | Deterministic battery energy stepping, threshold test, net-rate helpers |
+| `lib/simulation/failures/eventValidation.ts` | Central payload validation for every event type |
+| `lib/simulation/failures/impact.ts` | Pure consequence evaluation, lost links, hypothetical node-removal impact |
+| `lib/simulation/failures/comparison.ts` | Baseline/current comparison rows with zero-baseline-safe percent change |
+| `lib/simulation/space/SpaceSimulationEngine.ts` | Space engine: stepping/power, network rebuilds, central event/cascade processor, event history, baseline capture, rejection rules |
 | `lib/scenarios/demonstrationConstellation.ts` | Seeded 12-satellite / 3-plane demonstration scenario with varied altitudes, inclinations, and categories |
 | `lib/scenarios/globalGroundNetwork.ts` | "The Global Ground Network": 12 satellites + 6 regional stations + inter-satellite links enabled; investigation prompts |
-| `lib/scenarios/scenarioRegistry.ts` | Available scenario summaries and fresh scenario builder by id |
+| `lib/scenarios/disruptionExperiments.ts` | Registered Experiments A/B/C built on the Global Ground Network and event engine |
+| `lib/scenarios/scenarioRegistry.ts` | Available scenario summaries (including experiments) and fresh scenario builder by id |
 | `lib/simulation/shared/` | Physical constants, seeded PRNG, validation, unit helpers |
 | `store/` | `simulationStore` (clock + orchestrator + scenario loading/event actions), `interfaceStore`, `scenarioStore` |
 | `types/` | Domain models: space, network, simulation, scenarios |
@@ -118,11 +124,12 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   UTC output is locale-independent so SSR and client match.
 - **Events:** Add new event types to `SimulationEventPayloads` in
   `types/simulation.ts`; `SimulationEvent.ts` has an exhaustive record that must
-  be updated with them. Events carry caller-assigned `id` and
-  `occurredAtSimSeconds`; never use random ids inside engine logic. Ground
-  station add/modify/remove are events too (`GROUND_STATION_ADDED`,
-  `GROUND_STATION_MODIFIED`, `GROUND_STATION_REMOVED`); do not mutate station
-  arrays from components or stores.
+  be updated with them, and `failures/eventValidation.ts` must validate their
+  payload. Events carry caller-assigned `id`, `occurredAtSimSeconds`, and
+  `source`; never use random ids inside engine logic. Automatic secondary events
+  use deterministic ids and `causedByEventId`. Do not mutate simulation arrays
+  from components or stores; all disruptions must go through typed events and
+  the central cascade processor.
 - **Network boundary:** Visibility and graph algorithms live only in
   `lib/simulation/space/visibility.ts` and `lib/simulation/network/**`. The
   engine calls `computeNetwork` on its schedule and after accepted events.
@@ -163,10 +170,12 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   every fixed step from orbital elements and simulation time;
   `SimulationOrchestrator` runs one engine step per clock step and throttles
   snapshots. Supported events: `SATELLITE_DISABLED`, `SATELLITE_ENABLED`,
-  `ORBIT_MODIFIED` (circular only), `GROUND_STATION_DISABLED`,
-  `GROUND_STATION_ENABLED`, `GROUND_STATION_ADDED`, `GROUND_STATION_MODIFIED`,
-  `GROUND_STATION_REMOVED`. `COMMUNICATION_FAILURE`, `POWER_DEPLETED`, and
-  `DEMAND_CHANGED` are rejected with a clear reason until Phase 4/5.
+  `ORBIT_MODIFIED`, `GROUND_STATION_DISABLED`, `GROUND_STATION_ENABLED`,
+  `GROUND_STATION_ADDED`, `GROUND_STATION_MODIFIED`,
+  `GROUND_STATION_REMOVED`, `COMMUNICATION_FAILURE`,
+  `COMMUNICATION_RESTORED`, `POWER_DEPLETED`, `POWER_RESTORED`,
+  `SATELLITE_POWER_CHANGED`, and `DEMAND_CHANGED`. Duplicate ids and invalid
+  events are rejected without committing state.
 - **Ground stations:** spherical geodetic latitude/longitude/elevation converted
   through the shared geodetic → ECEF → ECI chain with GMST Earth rotation.
   Bounds: latitude ±90°, longitude wrapped, elevation −1,000 to 10,000 m, minimum
@@ -182,21 +191,44 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   test with distance ≤ min(two satellite ranges). Tangency is clear.
 - **Dynamic network:** at each scheduled rebuild (default every 1 s of simulated
   time) and immediately after accepted events, all satellite-ground pairs and
-  (when enabled) all satellite-satellite pairs are evaluated, active links are
-  rebuilt from scratch, and station `visibleSatelliteIds` / `activeLinkIds`,
-  graph metrics, and components are recomputed. Links disappear when conditions
-  fail. The interval is configurable per engine/scenario.
-- **Capacity and latency:** link capacity = min(endpoint capacities). A fixed
-  offered demand (120 Mbps satellite-ground, 30 Mbps inter-satellite) is
-  allocated in deterministic link-id order, capped by link and remaining node
-  capacity; `utilization = allocated / capacity`. Latency is one-way
-  speed-of-light propagation. These are simplified model values, not measured
-  bandwidth.
-- **Network metrics:** totals/operational counts, active links by type,
-  connected components over all nodes, isolated nodes, satellites without an
-  active path to an operational station, reachable operational stations,
-  average geometric satellite-ground visibility fraction, graph density, average
-  degree, largest component size, average link utilization.
+  (when enabled) all satellite-satellite pairs are evaluated, links are rebuilt
+  from scratch, and station `visibleSatelliteIds` / `activeLinkIds`, graph
+  metrics, and components are recomputed. Manually failed link ids in
+  `failedLinkIds` produce `failed` link records with valid geometry, are excluded
+  from graph edges/allocations, and persist across visibility rebuilds until
+  `COMMUNICATION_RESTORED`. Restoration respects current geometry and endpoint
+  availability.
+- **Capacity and demand:** link capacity = min(endpoint capacities). Default
+  offered demand is 120 Mbps satellite-ground / 30 Mbps inter-satellite; explicit
+  node demand overrides (`demandByNodeKey`, Mbps) make an active link offer
+  `max(explicit endpoint demand)` (explicit 0 respected). Allocation runs locally
+  on each active link in deterministic link-id order, capped by link and remaining
+  node capacity. Unserved demand, overloaded link/node counts, remaining
+  capacity, and utilization are computed. Overload never auto-fails endpoints.
+  Latency is one-way speed-of-light propagation. These are simplified model
+  values, not measured bandwidth or routing.
+- **Power:** each satellite has capacity/current Wh, consumption/generation W,
+  and an operational threshold. Available satellites change energy by
+  `(generation − consumption) × dt / 3600`, clamped to [0, capacity]; offline
+  satellites do not drain/generate. Strictly below threshold triggers automatic
+  `POWER_DEPLETED` (offline, 0 Wh). Manual power changes below/above threshold
+  queue depletion/restoration. Defaults: 240 W consumption, 150 W generation,
+  500 Wh threshold; demo satellites have 5,000 Wh capacity.
+- **Cascading and history:** each accepted event is applied, the network is
+  rebuilt, consequences are derived from before/after graph snapshots, and only
+  legitimate automatic follow-ups are queued; power depletion is the only
+  automatic secondary failure. The loop stops at an empty queue or
+  `MAX_CASCADE_ITERATIONS = 16`. History stores source, direct effects,
+  explained consequences with `causeEventId`, affected keys, and
+  `causedByEventId`. Disconnected nodes remain operational; they are indirect
+  consequences, not failed infrastructure. Baseline metrics are captured only
+  at initialize/reset.
+- **Network metrics:** totals/operational counts, active links by type, failed
+  links, connected components, isolated nodes, ground-unreachable satellites,
+  ground-reachable satellites, reachable operational stations, average geometric
+  visibility, density, average degree, largest component size, average link
+  utilization, available link capacity, allocated demand, unserved demand, and
+  overloaded link/node counts.
 - **Demonstration constellation:** 12 satellites in 3 circular planes of 4.
   Plane 1: 1,200 km, 53°, RAAN 15°, communication; Plane 2: 700 km, 98°, RAAN
   75°, earth observation; Plane 3: 1,800 km, 28.5°, RAAN 135°, weather. Seeded
@@ -205,7 +237,11 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 - **Scenarios:** default is **The Global Ground Network** (`global-ground-network`):
   the 12-satellite constellation + 6 stations, inter-satellite links enabled,
   1 s rebuild interval. `Demonstration Constellation` remains selectable with no
-  stations and inter-satellite links off.
+  stations and inter-satellite links off. Registered Phase 4 experiments:
+  A — The Missing Satellite, B — The Ground Network Blackout, C — The Capacity
+  Crisis (400 Mbps station capacity; 200 Mbps initial demand on initially linked
+  satellites `demo-sat-05/07/10/12`). Experiment metadata (objective, completion
+  criteria, concepts) comes from `ScenarioDefinition`, not hardcoded UI.
 - **Orbit configuration:** the selected satellite's altitude (160–100,000 km),
   inclination (0–180°), RAAN, and mean anomaly at epoch can be edited in the
   inspector. The pure builder validates and converts to SI; accepted edits
@@ -213,18 +249,20 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 - **Display conventions:** off-nominal displays are presentation only (marker
   colours by satellite category and station/link colours, orbit-ring colours by
   plane, diamond station markers, selection halos, dimmed offline objects,
-  legends, link tube radius). Satellite/station positions, orbit rings, and link
-  endpoints are calculated by pure models.
+  red failed links, toggleable orange latest-event affected highlighting, amber
+  degraded nodes, legends, link tube radius). Satellite/station positions, orbit
+  rings, link endpoints, and failure states are calculated by pure models.
 - **Simulated epoch:** 2026-01-01T00:00:00Z is t = 0. The clock uses a fixed 1 s
   default step, a 60× default rate, delta clamping (0.25 s), and a per-update
   step cap with backlog retention.
 - **Illustrative, not simulated:** sun direction for scene lighting, star field,
   Earth textures and atmosphere shader.
-- **Not implemented yet:** elliptical orbits; failure engine (link failure,
-  power depletion, demand changes, cascading failures); coverage grids; routing/
-  flow optimization; resilience score and bottleneck analytics; Scenario Lab
-  experiments and Analytics charts. Do not render or claim these until the
-  corresponding engine exists.
+- **Not implemented yet:** elliptical orbits; event replay; automatic
+  recovery/optimization; separate recovery-process states; capacity-aware
+  routing/flow and congestion dynamics; overload-triggered secondary failures;
+  eclipse/power subsystem; coverage grids; resilience score, bottleneck
+  analytics, and optimization; Recharts Analytics page. Do not render or claim
+  these until the corresponding engine exists.
 
 Full detail: `docs/SIMULATION_MODELS.md`.
 
@@ -243,7 +281,7 @@ npm run test:watch   # Vitest watch mode
 
 Run this check set before finishing any change:
 `npm run typecheck && npm run lint && npm test && npm run build`. Current test
-suite: **12 files, 164 tests**.
+suite: **15 files, 199 tests**.
 The app requires no backend, authentication, or external API keys. Node.js 24.15
 or later is recommended (Vitest 5 / jsdom 31 requirement).
 
@@ -251,8 +289,9 @@ or later is recommended (Vitest 5 / jsdom 31 requirement).
 
 1. Inspect existing code and docs first. Do not overwrite working work.
 2. Follow the phase order in `docs/DEVELOPMENT_ROADMAP.md`. Do not jump ahead to
-   visual features while the underlying engine is missing. Phase 3 is complete;
-   the next implementation phase is Phase 4 (failures and disruption history).
+   visual features while the underlying engine is missing. Phase 4 is complete;
+   the next implementation phase is Phase 5 (resilience, coverage, optimization,
+   and advanced analytics).
 3. For every new model, add: pure functions in `lib/simulation/**`, unit tests in
    `tests/`, documentation in `docs/SIMULATION_MODELS.md`, and an entry in
    `docs/DECISIONS.md` when a significant choice is made.

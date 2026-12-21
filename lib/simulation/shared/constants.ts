@@ -89,6 +89,17 @@ export const MAX_GROUND_STATION_CAPACITY_MBPS = 1_000_000;
 /** Default simulated seconds between scheduled network graph rebuilds. */
 export const DEFAULT_NETWORK_UPDATE_INTERVAL_SECONDS = 1;
 
+/** Simplified satellite power assumptions. Watt-hours, watts. */
+export const DEFAULT_SATELLITE_POWER_CONSUMPTION_WATTS = 240;
+export const DEFAULT_SATELLITE_POWER_GENERATION_WATTS = 150;
+export const DEFAULT_SATELLITE_OPERATIONAL_POWER_THRESHOLD_WH = 500;
+
+/** Largest explicit node demand accepted by DEMAND_CHANGED. Megabits per second. */
+export const MAX_NODE_DEMAND_MBPS = 1_000_000;
+
+/** Upper bound on automatic cascade events processed for one primary event. */
+export const MAX_CASCADE_ITERATIONS = 16;
+
 /**
  * Bounds for user-edited circular satellite altitudes above the spherical Earth.
  * 160 km is the lower edge of low Earth orbit (below it the atmosphere would

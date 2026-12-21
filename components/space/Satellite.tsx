@@ -8,12 +8,15 @@ import { eciToScene } from "@/lib/simulation/space/coordinateTransforms";
 import { propagateOrbit } from "@/lib/simulation/space/orbitalMechanics";
 import { useSimulationStore } from "@/store/simulationStore";
 import type { Satellite as SatelliteModel } from "@/types/space";
-import { OFFLINE_SATELLITE_COLOR } from "./satelliteVisuals";
+import { AFFECTED_HIGHLIGHT_COLOR } from "./networkVisuals";
+import { DEGRADED_SATELLITE_COLOR, OFFLINE_SATELLITE_COLOR } from "./satelliteVisuals";
 
 interface SatelliteProps {
   satellite: SatelliteModel;
   color: string;
   selected: boolean;
+  /** True when touched by the latest event and affected highlighting is enabled. */
+  affected: boolean;
   onSelect: (satelliteId: string) => void;
 }
 
@@ -25,7 +28,7 @@ interface SatelliteProps {
  * This keeps motion smooth between the 10 Hz React snapshots while staying a
  * pure function of simulated time (no animation or interpolation).
  */
-export function Satellite({ satellite, color, selected, onSelect }: SatelliteProps) {
+export function Satellite({ satellite, color, selected, affected, onSelect }: SatelliteProps) {
   const groupRef = useRef<THREE.Group>(null);
   const [hovered, setHovered] = useState(false);
   useCursor(hovered);
@@ -44,7 +47,13 @@ export function Satellite({ satellite, color, selected, onSelect }: SatellitePro
     group.position.set(scenePosition.x, scenePosition.y, scenePosition.z);
   });
 
-  const coreColor = selected ? "#ffffff" : offline ? OFFLINE_SATELLITE_COLOR : color;
+  const coreColor = selected
+    ? "#ffffff"
+    : offline
+      ? OFFLINE_SATELLITE_COLOR
+      : satellite.status === "degraded"
+        ? DEGRADED_SATELLITE_COLOR
+        : color;
   const coreScale = hovered || selected ? 1.35 : 1;
 
   return (
@@ -69,6 +78,21 @@ export function Satellite({ satellite, color, selected, onSelect }: SatellitePro
           />
         </mesh>
       )}
+
+      {/* Latest-event affected highlight; enabled from disruption controls. */}
+      {affected ? (
+        <mesh renderOrder={13}>
+          <sphereGeometry args={[0.05, 20, 20]} />
+          <meshBasicMaterial
+            color={AFFECTED_HIGHLIGHT_COLOR}
+            transparent
+            opacity={0.4}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      ) : null}
 
       {/* Selection halo. */}
       {selected ? (

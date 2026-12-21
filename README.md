@@ -12,12 +12,14 @@ failures, coverage, and resilience.
 The platform is built as a real simulation application, not an animated mockup.
 Every value shown to a user must come from a documented computational model.
 
-## Current status — Phase 3 (Ground stations and dynamic networks)
+## Current status — Phase 4 (Disruptions, failures, and cascading effects)
 
 Phase 1 (architecture, foundation, clock, Earth view), Phase 2 (orbital
-mechanics, space engine, orchestrator, demonstration constellation), and Phase 3
-(ground stations, visibility, dynamic communication graph, network analytics)
-are complete and verified.
+mechanics, space engine, orchestrator, demonstration constellation), Phase 3
+(ground stations, visibility, dynamic communication graph, network analytics),
+and Phase 4 (formal event system, disruptions, power, demand/capacity overload,
+cascading consequences, history, restoration, before/after analysis, and three
+registered experiments) are complete and verified.
 
 ### Working now
 
@@ -41,21 +43,58 @@ are complete and verified.
   reachability, reachability to stations, latency-weighted Dijkstra shortest
   paths). Active links are recomputed on scheduled simulated intervals (1 s
   default) and immediately after accepted infrastructure events.
-- **Simplified capacity model**: each link is limited by the smaller endpoint
-  capacity; deterministic offered demand and node capacity constraints give
-  link utilization, allocated demand, and remaining capacity. These are model
-  values in Mbps, not measured bandwidth.
+- **Simplified demand and capacity model**: each link is limited by the smaller
+  endpoint capacity; default link demand or explicit per-node demand overrides
+  (Mbps) are allocated locally in deterministic link-id order subject to link
+  and endpoint remaining capacity. Unserved demand, overloaded link/node counts,
+  remaining capacity, and utilization are reported. These are model values, not
+  measured bandwidth or routing.
+- **Formal typed event system**: discriminated `SimulationEvent` types with id,
+  simulation timestamp, target payload, source (`user`/`scenario`/`automatic`),
+  and optional description. Central validation, duplicate-id rejection, immediate
+  network recalculation, history recording, and deterministic automatic ids.
+  Supported events include satellite/station disable/restore, communication
+  link failure/restore, power depletion/restoration and battery changes, demand
+  changes, and orbit modification.
+- **Grounded disruptions and cascades**: manually failed links persist in
+  `failedLinkIds` and never reappear as active edges until restored; restoration
+  uses current visibility and endpoint status. Power drains deterministically
+  with simulation time and automatically disables a satellite below its
+  operational threshold. Indirect consequences (lost ground access, isolated
+  operational nodes, component splits, unserved demand) are derived from
+  before/after graph snapshots with causal ids; disconnected nodes are not marked
+  physically failed. Cascades terminate at an empty queue or a safe limit (16),
+  with no duplicate processing.
+- **Disruption controls, history, and comparison**: integrated panel to disable/
+  restore satellites and stations, fail/restore links, set/restore battery
+  energy, change demand, reset the experiment, and toggle affected highlighting.
+  Chronological selectable event history shows source, direct effects, explained
+  consequences, and causal links. Before/after table compares baseline vs current
+  metrics with zero-baseline-safe percent change, plus a pure hypothetical
+  single-node removal calculation.
+- **Link inspection**: click an active/failed link in the scene or network list
+  to inspect endpoints, type, status, capacity, offered/allocated/unserved
+  demand, utilization, distance, elevation, latency, and failure reason; interrupt
+  or restore it from the inspector.
+- **Three registered experiments**: A — The Missing Satellite, B — The Ground
+  Network Blackout, and C — The Capacity Crisis (400 Mbps stations, 200 Mbps
+  initial demand on initially linked satellites). Each includes initial
+  conditions, objective, completion criteria, concepts, and investigation
+  prompts shown from the scenario registry. Outcomes emerge from the models.
 - **3D network layer**: ground-station diamond markers, spherical satellite
-  markers, cyan satellite-ground links, amber inter-satellite links. Endpoint
-  positions are recalculated every frame from the same pure propagation and
-  geodetic transforms. Selected nodes highlight their active links and dim other
-  links. Only links present in the engine graph are drawn.
-- **Network analytics and inspector**: live totals, operational counts, link
-  counts by type, connected components, isolated nodes, satellites without a
-  ground path, reachable operational stations, average visibility, density,
-  average node degree, largest component size, and average link utilization;
-  active connections, components, isolated infrastructure, and node degrees are
-  listed.
+  markers, cyan satellite-ground links, amber inter-satellite links, red failed
+  links, toggleable orange latest-event affected highlighting, degraded/offline
+  styling, and clickable links. Endpoint positions are recalculated every frame
+  from the same pure propagation and geodetic transforms. Selected nodes
+  highlight their incident links and dim other links. Only links present in the
+  engine snapshot are drawn.
+- **Network analytics and inspector**: live totals, operational counts, active
+  and failed link counts, link counts by type, ground-reachable satellites,
+  connected components, isolated nodes, ground-unreachable satellites, reachable
+  operational stations, available capacity, allocated/unserved demand,
+  overloaded link/node counts, average visibility, density, average node degree,
+  largest component size, and average link utilization; clickable connections,
+  components, isolated infrastructure, and node degrees are listed.
 - **Ground-station management**: select a station, add a station, edit
   coordinates/elevation/minimum elevation/range/capacity/metadata, enable or
   disable it, and remove it with inline confirmation. Every change is a typed
@@ -65,17 +104,15 @@ are complete and verified.
   inter-satellite links enabled, and investigation prompts. The original
   Demonstration Constellation remains selectable.
 - **Satellite inspection, orbit editing, and events**: click a satellite or
-  pick one from the list. The inspector shows live orbital state plus network
-  connectivity: visible stations, active links, connected satellites, and a
-  connectivity status. Orbit fields remain editable with validation; disable and
-  enable dispatch typed events.
+  pick one from the list. The inspector shows live orbital state, network
+  connectivity (visible stations, active links, connected satellites, status),
+  battery/power rates and demand. Orbit fields remain editable with validation;
+  disable, enable, and restore power dispatch typed events.
 - **Simulation engine and orchestrator**: builds runtime satellite and station
-  state, propagates analytically on every fixed step, rebuilds the network on
-  schedule or after events, and processes satellite, orbit, and ground-station
-  events. `SATELLITE_DISABLED`, `SATELLITE_ENABLED`, `ORBIT_MODIFIED`,
-  `GROUND_STATION_DISABLED`, `GROUND_STATION_ENABLED`, `GROUND_STATION_ADDED`,
-  `GROUND_STATION_MODIFIED`, and `GROUND_STATION_REMOVED` are supported. Link,
-  power, and demand events are still rejected with a reason.
+  state, propagates analytically and advances battery energy on every fixed
+  step, rebuilds the network on schedule or after events, and processes all
+  typed events through one central validation/cascade pipeline with baseline
+  capture and event history.
 - **Modeled Earth orientation**: the Earth-fixed frame rotates by GMST computed
   from the simulated UTC clock. At 60× the Earth visibly rotates.
 - **Deterministic simulation clock**: fixed 1 s timestep, 60× default rate;
@@ -86,23 +123,25 @@ are complete and verified.
   with live simulated UTC, mobile drawer, responsive workspace.
 - **Scenario persistence layer**: storage adapter abstraction with localStorage
   and in-memory adapters, versioned envelope, corrupt-data and failure handling.
-- **164 passing tests** for the clock, coordinate transforms, orbital mechanics,
+- **199 passing tests** for the clock, coordinate transforms, orbital mechanics,
   altitude conversion and orbit configuration, ground stations, visibility,
   communication graph, network integration, space engine, orchestrator,
-  demonstration and network scenarios, configuration, and scenario storage.
+  demonstration and network scenarios, configuration, scenario storage, event
+  system, disruptions, and cascading behavior.
 
 ### Not implemented yet (by design)
 
 - Elliptical orbit propagation (Kepler equation) and orbital perturbations.
-- Link failures, power depletion, demand changes, and dependency-based cascading
-  failures (Phase 4).
-- Coverage grids/footprints, capacity-aware routing/flow, resilience score,
-  bottleneck analytics, Scenario Lab experiments, and Analytics charts
-  (Phase 5).
-- Detailed antenna patterns and radio-frequency link budgets.
+- Event replay engine and automatic recovery/optimization strategies.
+- Capacity-aware routing/flow across multiple paths, queuing/congestion dynamics,
+  and overload-triggered secondary failures.
+- Detailed power subsystem (eclipse, solar panel sizing, thermal) and RF budgets.
+- Coverage grids/footprints, resilience score, bottleneck analytics, resilience
+  optimization, and Recharts Analytics page (Phase 5).
 
-The Scenario Lab and Analytics routes show explicit "scheduled for Phase 5"
-notices instead of placeholder data. See `docs/DEVELOPMENT_ROADMAP.md`.
+The `/experiments` route explains the three available disruption experiments and
+points to the workspace scenario selector; `/analytics` shows an honest Phase 5
+notice instead of placeholder data. See `docs/DEVELOPMENT_ROADMAP.md`.
 
 ## Technology stack
 
@@ -146,9 +185,9 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 | Route | Description |
 | --- | --- |
 | `/` | Redirects to `/simulation` |
-| `/simulation` | Primary workspace: 3D Earth, satellites, ground stations, active links, clock controls, network analytics, station management, inspectors |
-| `/experiments` | Scenario Lab — scheduled for Phase 5 (honest notice) |
-| `/analytics` | Analytics — scheduled for Phase 5 (honest notice) |
+| `/simulation` | Primary workspace: 3D Earth, satellites, ground stations, active/failed links, clock controls, disruption controls, event history, before/after analysis, network analytics, station management, inspectors, scenario selector |
+| `/experiments` | Explains the three Phase 4 disruption experiments and points to the workspace scenario selector |
+| `/analytics` | Advanced analytics — scheduled for Phase 5 (honest notice) |
 
 ### Try it
 
@@ -177,9 +216,19 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
    visible stations, connected satellites, active links). Orbit editing and
    Disable/Enable events remain available.
 8. Use the **Scenario** selector to switch to the Demonstration Constellation
-   (no ground stations, inter-satellite links off) or back to The Global Ground
-   Network. Press **Reset** to return to T+ 00:00:00 with the original scenario
-   assets.
+   (no ground stations, inter-satellite links off), back to The Global Ground
+   Network, or to one of the three disruption experiments. Open **Experiment guide**
+   for the objective, completion criteria, and concepts.
+9. In **Disruption controls**, pick a satellite, station, or link and apply a
+   disruption: disable a satellite or station, fail a link, lower a battery to
+   trigger power depletion, or change node demand. Use **Event history** to
+   inspect direct effects and explained indirect consequences, and **Before / after**
+   to compare baseline vs current metrics. Restore infrastructure from the
+   controls, the selected-object inspector, or the link inspector.
+10. Select a satellite or ground station to see the **Hypothetical node removal**
+    calculation (it never changes the simulation). Press **Reset experiment** in
+    Disruption controls (or the clock Reset) to return to the scenario initial
+    state and baseline.
 
 ## Project structure
 
@@ -195,7 +244,8 @@ components/
                               sceneConstants
   infrastructure/             InfrastructurePanel, SatelliteInspector, OrbitEditor,
                               GroundStationInspector, GroundStationManager,
-                              GroundStationForm, NetworkInspector
+                              GroundStationForm, NetworkInspector, DisruptionPanel,
+                              EventHistory, DisruptionAnalysis, LinkInspector
 lib/
   simulation/
     core/                     SimulationClock, SimulationConfig, SimulationState,
@@ -204,9 +254,10 @@ lib/
     space/                    coordinateTransforms, orbitalMechanics,
                               groundStations, visibility, SpaceSimulationEngine
     network/                  communicationGraph, capacity, networkModel
+    failures/                 power, eventValidation, impact, comparison
     shared/                   constants, random, units, validation, type re-exports
   scenarios/                  demonstrationConstellation, globalGroundNetwork,
-                              scenarioRegistry
+                              disruptionExperiments, scenarioRegistry
   format/                     time.ts, geo.ts (display-only formatting)
   storage/                    StorageAdapter implementations and scenarioStorage
   utils/cn.ts                 Conditional class-name helper
@@ -226,9 +277,12 @@ public/assets/earth/          Local Earth textures + ATTRIBUTION.md
 - `simulationStore` owns the active scenario's `SimulationClock`, an
   orchestrator, and a `SpaceSimulationEngine`. It publishes UI snapshots at
   10 Hz. It contains no orbital, visibility, or graph algorithms.
-- `SimulationEngine.step` propagates satellites on every fixed step and rebuilds
-  the network graph on the configured interval (default 1 s) and immediately
-  after accepted events. Rejected events leave state unchanged.
+- `SimulationEngine.step` propagates satellites and advances battery energy on
+  every fixed step, rebuilds the network graph on the configured interval
+  (default 1 s), and dispatches automatic power-depletion events when needed.
+  Every accepted event immediately rebuilds the network, evaluates indirect
+  consequences, records history, and processes legitimate automatic follow-ups;
+  rejected events leave state unchanged.
 - Ground-station visibility uses the station's geodetic → ECI position at the
   current simulated time, its local radial up vector, elevation, range, and a
   segment-to-sphere Earth obstruction test. Inter-satellite links use the same
@@ -241,9 +295,13 @@ public/assets/earth/          Local Earth textures + ATTRIBUTION.md
   satellite positions, ground-station positions, and link endpoints, so 60 fps
   rendering does not trigger React re-renders. Link existence still comes only
   from the engine snapshot.
-- Events are explicit typed changes with caller-assigned ids and simulation
-  times for deterministic replay. The store generates sequential `evt-0001` ids
-  and resets the sequence on Reset or scenario load.
+- Events are explicit typed changes with caller-assigned ids, sources, and
+  simulation times for deterministic ordering. The store generates sequential
+  `evt-0001` ids and resets the sequence on Reset or scenario load. Automatic
+  events use deterministic `auto-...` ids and `causedByEventId`; every indirect
+  consequence has `causeEventId`. Failed links persist in `failedLinkIds`
+  separately from geometric visibility, and baselines are captured only at
+  initialize/reset.
 
 Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -261,9 +319,19 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
   elevation and range are editable constraints; Earth obstruction is a
   straight-segment versus sphere test.
 - Communication links are straight-line geometric connections, not radio
-  propagation simulations. Capacity and utilization use a documented simplified
-  offered-demand model in Mbps, constrained by endpoint capacities; they are not
-  measured bandwidth.
+  propagation simulations. Capacity, offered/allocated/unserved demand, overload,
+  and utilization use a documented simplified local allocation model in Mbps,
+  constrained by endpoint capacities and explicit per-node demand overrides; they
+  are not measured bandwidth or real routing.
+- Satellite power uses a simplified deterministic battery model (capacity/current
+  Wh, consumption/generation W, operational threshold); available satellites
+  change energy with simulated time and automatically fail below threshold.
+  Offline satellites neither drain nor generate. No eclipse or spacecraft power
+  subsystem is modeled.
+- Failed links remain marked until explicitly restored; restoration and node
+  restoration recalculate links from current visibility and endpoint status.
+  Indirect consequences are derived from before/after graph snapshots; disconnected
+  nodes stay operational and do not become physically failed.
 - Link latency is one-way propagation at the speed of light in vacuum.
 - Network rebuilds at most every `networkUpdateIntervalSeconds` of simulated time
   (1 s default) and immediately after accepted events. Between rebuilds, link
@@ -282,8 +350,8 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - Procedural star field (fixed-seed PRNG).
 - Earth textures, clouds, city lights, and atmosphere shader.
 - Satellite/ground-station marker colours and shapes, orbit-ring and link
-  colours, legends, selection halos, and link tube thickness are presentation
-  only.
+  colours, red failed links, orange latest-event affected highlighting, legends,
+  selection halos, and link tube thickness are presentation only.
 
 Full mathematics and limitations: [`docs/SIMULATION_MODELS.md`](docs/SIMULATION_MODELS.md).
 
@@ -307,8 +375,11 @@ npm test
 | `tests/networkIntegration.test.ts` | Dynamic link creation/removal with orbital motion, disable/enable and orbit events, station add/edit/remove events, capacity/node constraints, scenario metrics consistency, configured rebuild interval, determinism |
 | `tests/simulationConfig.test.ts` | Config validation, defaults/overrides, empty state factory |
 | `tests/scenarioStorage.test.ts` | Scenario CRUD, envelope versioning, corrupt data handling, storage failure handling |
+| `tests/eventSystem.test.ts` | Typed event validation, correct application, ordering, determinism, invalid/duplicate rejection |
+| `tests/disruptions.test.ts` | Satellite/station/link failures and restoration, failed-link persistence, power stepping/depletion/restoration, demand below/equal/above capacity, unserved demand, overload/utilization, baseline/reset comparison |
+| `tests/cascades.test.ts` | Direct vs indirect consequences, causal ids, cascade termination, no duplicate consequences, disconnected nodes remain operational, hypothetical node removal non-mutation |
 
-Current result: **12 files, 164 tests, all passing.**
+Current result: **15 files, 199 tests, all passing.**
 
 ## Documentation
 
@@ -337,7 +408,7 @@ default Next.js preset (`npm run build`).
 
 ## Next development phase
 
-Phase 4 adds the failure engine: communication-link failures, power depletion,
-ground-station/satellite outage handling on the same disruption model, and
-dependency-based cascading failures. See
+Phase 5 adds coverage grids, graph-based bottleneck and resilience analytics,
+resilience optimization/recovery strategies, capacity-aware routing/flow, and
+Recharts analytics pages. See
 [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).

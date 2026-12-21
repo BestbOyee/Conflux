@@ -19,10 +19,12 @@ Status labels used below:
 
 - Internal simulation quantities use **SI base units**: meters (m), seconds (s),
   radians (rad), and derived units (m/s, m³/s²). Angles are radians.
-- Power budget fields use watt-hours (Wh): `powerCapacityWh`,
-  `currentPowerWh`. This is a simplified energy budget, not a full power system.
+- Power fields use watt-hours (Wh) and watts (W): `powerCapacityWh`,
+  `currentPowerWh`, `operationalPowerThresholdWh`, `powerConsumptionRateWatts`,
+  `powerGenerationRateWatts`. This is a simplified energy budget, not a full
+  power system. Assumptions are in section 2.15.
 - Data-rate fields use megabits per second (Mbps): `communicationCapacityMbps`,
-  `capacityMbps`, `demandMbps`.
+  `capacityMbps`, `demandMbps`, `demandByNodeKey` values.
 - Display-only fields carry explicit suffixes, e.g. `latencyMs`, `...Deg`.
 - Every physical field name in `types/` states its unit. Conversions live in
   `lib/simulation/shared/units.ts`; there is no implicit km ↔ m mixing.
@@ -42,7 +44,7 @@ Status labels used below:
 `sceneEarthRadius` defaults to 1, and `R_E = 6,371,000 m`. So **1 scene unit =
 6,371 km**.
 
-## 2. Implemented models (Phases 1–3)
+## 2. Implemented models (Phases 1–4)
 
 ### 2.1 Spherical Earth figure — Approximation
 
@@ -333,39 +335,46 @@ contract:
   since the last rebuild (default 1 s).
 - Each method returns a new state object; previously returned snapshots are not
   mutated.
-- Supported events:
-  - `SATELLITE_DISABLED`: requires an existing, non-offline satellite. Marks it
-    `offline`, records an `ActiveDisruption` (`kind: "satellite-disabled"`,
-    `targetId`, `startedAtSimSeconds`, optional `reason` description). The
-    satellite stays in the state and keeps moving on its orbit.
-  - `SATELLITE_ENABLED`: requires an offline satellite. Restores `operational`
-    and removes its satellite-disabled disruption.
-  - `ORBIT_MODIFIED`: requires valid circular orbital elements. Replaces the
-    orbit and recomputes the satellite's position and velocity at current
-    simulated time.
-  - `GROUND_STATION_DISABLED`: requires an existing, non-offline station. Marks
-    it `offline`, records an `ActiveDisruption`
-    (`kind: "ground-station-disabled"`), and removes its links through the
-    immediate network rebuild.
-  - `GROUND_STATION_ENABLED`: requires an offline station. Restores
-    `operational`, clears its disruption, and rebuilds links/visibility.
-  - `GROUND_STATION_ADDED`: requires a valid station object whose id is not
-    already present; adds it and rebuilds the network.
-  - `GROUND_STATION_MODIFIED`: requires an existing station and an editable
-    `changes` object; validates via `applyGroundStationChanges` (id, status,
-    runtime lists preserved) and rebuilds the network.
-  - `GROUND_STATION_REMOVED`: requires an existing station; removes it, removes
-    its active links and any ground-station-disabled disruption, and rebuilds
-    the network.
-- Every accepted satellite, orbit, or station event rebuilds links, station
-  runtime lists, graph metrics, and components immediately at the current
-  simulated time.
-- Rejected events (malformed envelope, unknown target, invalid payload,
-  redundant transition, elliptical orbit, duplicate station id) return
-  `{ accepted: false, reason }` and leave state unchanged, including object
-  identity of the state snapshot.
-- `COMMUNICATION_FAILURE`, `POWER_DEPLETED`, and `DEMAND_CHANGED` are rejected as
-  not supported yet (Phase 4/5).
+- Supported events use one typed event envelope (`id`, `type`,
+  `occurredAtSimSeconds`, `source: user | scenario | automatic`, optional
+  `description`, discriminated `payload`):
+  - `SATELLITE_DISABLED` / `SATELLITE_ENABLED`: mark an existing satellite
+    `offline` or restore it to `operational`. Restoration is rejected while a
+    power-depletion disruption is active or the battery is below threshold.
+    Links are rebuilt from current visibility and orbital position.
+  - `ORBIT_MODIFIED`: replaces the orbit with valid circular elements and
+    recomputes position and velocity at current simulated time.
+  - `GROUND_STATION_DISABLED` / `GROUND_STATION_ENABLED`: mark a station
+    `offline` or restore it; links and visibility are rebuilt from current
+    state.
+  - `GROUND_STATION_ADDED` / `GROUND_STATION_MODIFIED` /
+    `GROUND_STATION_REMOVED`: validated station management events. Removal also
+    clears failed-link marks and active disruptions for links incident to the
+    removed station.
+  - `COMMUNICATION_FAILURE` / `COMMUNICATION_RESTORED`: require an active link
+    to fail or a failed link mark to restore. A failed link id is stored in
+    `failedLinkIds` and is not a graph edge. Visibility rebuilds never recreate
+    it; restoration removes the mark and rebuilds from current visibility.
+  - `SATELLITE_POWER_CHANGED`: sets battery energy within [0, capacity].
+    Crossing below the operational threshold queues automatic `POWER_DEPLETED`;
+    crossing back above with an active power-depletion disruption queues
+    automatic `POWER_RESTORED`.
+  - `POWER_DEPLETED` / `POWER_RESTORED`: set a satellite offline and battery to
+    0 Wh, or restore battery (default full capacity) and `operational` unless
+    another failure (for example a manual satellite disable) is still active.
+    A `POWER_DEPLETED` event is the only automatic secondary failure event.
+  - `DEMAND_CHANGED`: sets explicit node demand in Mbps in
+    `demandByNodeKey`; recalculation follows the allocation model in section
+    2.14. It does not fail endpoints.
+- Every accepted event is validated centrally, applied, and followed by an
+  immediate network rebuild, consequence evaluation, history record, and any
+  queued automatic secondary events. Rejected events (malformed envelope,
+  duplicate event id, unknown target, invalid payload, redundant transition,
+  elliptical orbit, duplicate station id) return `{ accepted: false, reason }`
+  and leave state unchanged, including snapshot object identity.
+- `initialize` / `reset` capture `baselineMetrics` from the fresh network and
+  reset event history, disruptions, failed-link marks, demand overrides, and
+  time to the scenario's initial state.
 
 `SimulationOrchestrator` binds a `SimulationClock` to an engine:
 
@@ -583,13 +592,21 @@ The network is an undirected time-varying graph `G(t) = (V, E(t))`:
 - Link IDs are deterministic: `link-sg-<satelliteId>-<stationId>` for
   satellite-ground, `link-is-<satelliteIdA>-<satelliteIdB>` with sorted IDs for
   inter-satellite.
-- A link records source/destination node refs, type (`satellite-ground` or
-  `inter-satellite`), status (`active`), capacity, utilization, allocated demand,
-  remaining capacity, straight-line distance, elevation (satellite-ground only),
-  and estimated one-way latency.
-- Links are rebuilt from scratch: a link disappears as soon as its visibility or
-  operational conditions fail. Disabling a satellite or station, removing a
-  station, or editing an orbit/station triggers an immediate rebuild.
+- A link record has source/destination node refs, type (`satellite-ground` or
+  `inter-satellite`), status (`active` or `failed`), capacity, utilization,
+  offered demand, allocated demand, unserved demand, remaining capacity,
+  straight-line distance, elevation (satellite-ground only), optional failure
+  reason, and estimated one-way latency.
+- A link exists only while its geometry and both endpoints permit it. Active
+  links and failed links with valid geometry are both present in the list, but
+  only `active` links are graph edges; `failed` links are excluded from active
+  counts, allocations, components, and reachability.
+- Links are rebuilt from scratch on every rebuild: a geometrically valid link
+  reappears only if its endpoints are available and its id is not in
+  `failedLinkIds`. A manually failed link mark persists until
+  `COMMUNICATION_RESTORED`; visibility rebuilds never clear it. This separates
+  **physical visibility** (geometry and endpoints allow a link) from
+  **operational availability** (the link is active and not manually failed).
 
 Graph utilities (`CommunicationGraph`) implement add/remove node, add/remove
 edge, node/edge lookup, neighbor and degree queries, connected components
@@ -605,7 +622,9 @@ Network rebuild timing (`SpaceSimulationEngine`):
   `networkUpdateIntervalSeconds` since the last rebuild (default 1 s — the
   default fixed step), so at the default settings the graph matches every
   engine step;
-- immediately after any accepted event (satellite/orbit/station changes).
+- immediately after any accepted event (satellite/orbit/station changes, link
+  failures/restorations, power changes, demand changes), and after automatic
+  power-depletion failures.
 
 The interval is configurable. With a larger interval, link existence can lag
 the propagated satellite positions by at most that interval; render positions
@@ -615,23 +634,36 @@ construction only on rebuilds, and rendering runs per display frame — these
 stages are separated. Determinism is preserved because rebuilds depend only on
 simulation time, state, and the configured interval.
 
-### 2.14 Capacity, utilization, latency, and metrics — Approximation
+### 2.14 Capacity, demand, utilization, latency, and metrics — Approximation
 
 Reference: `lib/simulation/network/capacity.ts`, `networkModel.ts`.
 
-Capacity model (simplified Mbps units, not measured bandwidth):
+Capacity and demand model (simplified Mbps units, not measured bandwidth or
+real telecommunications routing):
 
 - Each satellite/station has `communicationCapacityMbps`.
-- A link's capacity is `min(capacity of both endpoints)`.
-- Each active link has a fixed offered demand: 120 Mbps for satellite-ground,
-  30 Mbps for inter-satellite.
-- Links are allocated in deterministic link-id order. For each link,
+- An active link's capacity is `min(capacity of both endpoints)`.
+- Default link offered demand is 120 Mbps for satellite-ground and 30 Mbps
+  for inter-satellite. A node can instead have explicit demand in
+  `demandByNodeKey` (keyed `satellite:<id>` or `ground-station:<id>`), set by
+  `DEMAND_CHANGED` or scenario `initialDemandByNodeKey`.
+- For an active link, `offered = max(explicit demand of either endpoint that
+  has one)`, or the default link demand when neither endpoint has explicit
+  demand. Explicit 0 is respected. Explicit demand on a node with no active
+  links counts as unserved demand.
+- Links are allocated locally in deterministic link-id order. For each link,
   `allocated = min(offered, link capacity, remaining capacity of both endpoints)`;
-  endpoint remaining capacities are reduced by the allocation. This creates
-  node-capacity constraints when many links share a node.
-- `utilization = allocated / capacity` (0 when capacity is zero), and
-  `remainingCapacityMbps = capacity − allocated`. Average link utilization is the
-  mean over active links (0 when none).
+  endpoint remaining capacities are reduced by the allocation. Demand is not
+  routed across multiple links or paths; this local allocation is a documented
+  limitation of Phase 4.
+- `unserved = max(0, offered − allocated)`. `utilization = allocated / capacity`
+  (0 when capacity is zero), and `remainingCapacityMbps = capacity − allocated`.
+  Average link utilization is the mean over active links (0 when none).
+- A link is **overloaded** when `unserved > 0` or `offered > capacity`. A node
+  is **overloaded** when its explicit demand exceeds its capacity, or the total
+  offered demand on its incident active links exceeds its capacity. Overload is
+  reported as metrics and consequences; it does not automatically fail links or
+  endpoints.
 
 Latency is a one-way propagation estimate at the speed of light in vacuum:
 `latencyMs = distanceMeters / c × 1000`, with c = 299,792,458 m/s. Processing,
@@ -644,28 +676,164 @@ Metrics computed by `computeNetwork` on every rebuild:
 | `totalSatellites` / `totalGroundStations` | All nodes of each kind, offline included |
 | `operationalSatellites` / `operationalGroundStations` | Nodes with status operational or degraded |
 | `activeLinks` | Active links in the graph |
+| `failedLinks` | Links with status `failed` (manually failed, geometry still valid) |
 | `satelliteGroundLinks` / `interSatelliteLinks` | Active links by type |
 | `connectedComponents` | Components over all satellite and station nodes (including isolated ones) |
 | `isolatedNodes` | Nodes with degree 0 |
 | `satellitesWithoutGroundConnection` | Satellites with no active graph path to any operational ground station |
+| `groundReachableSatellites` | Operational satellites with an active path to at least one operational ground station |
 | `reachableOperationalGroundStations` | Operational stations reachable from at least one operational satellite |
 | `averageSatelliteGroundVisibilityFraction` | Geometrically visible operational satellite-station pairs divided by `operationalSatellites × operationalGroundStations` (0 if denominator is 0) |
 | `networkDensity` | `2E / (N(N−1))` over all nodes, 0 when N < 2 |
 | `averageNodeDegree` | `2E / N`, 0 when N = 0 |
 | `largestComponentSize` | Node count of the largest component, 0 for an empty graph |
 | `averageLinkUtilization` | Mean active-link utilization, 0 when no links |
+| `availableLinkCapacityMbps` | Sum of capacity over active links |
+| `totalAllocatedDemandMbps` | Sum of allocated demand over active links |
+| `unservedDemandMbps` | Sum of unserved demand over active links plus unconnected explicit-demand nodes |
+| `overloadedLinkCount` | Active links with unserved demand or offered demand above capacity |
+| `overloadedNodeCount` | Nodes whose explicit or total incident offered demand exceeds capacity |
 
 Station runtime lists are refreshed with each rebuild: `visibleSatelliteIds`
 contains operational satellites that are geometrically visible (above minimum
 elevation, clear line of sight; including beyond-range cases), and
-`activeLinkIds` contains the station's active link IDs. Satellite connectivity
-summaries in the inspector are derived by the pure
+`activeLinkIds` contains the station's active link IDs only. Satellite
+connectivity summaries in the inspector are derived by the pure
 `getSatelliteConnectivitySummary` helper from the same graph.
 
-Limitations: fixed offered demand is an assumption, not traffic prediction;
-there is no routing/flow optimization, congestion dynamics, resilience score, or
-coverage model yet. Inter-satellite links currently have no capacity-aware path
-selection — the graph only reports capacity and shortest latency paths.
+Limitations: demand is a local per-link allocation assumption, not measured
+bandwidth or traffic prediction. There is no routing/flow optimization,
+queuing/congestion dynamics, RF link budget, resilience score, or coverage model
+yet. Inter-satellite links have no capacity-aware path selection — the graph
+only reports capacity and shortest latency paths.
+
+### 2.15 Failure states, power, disruption events, and cascading — Modeled / Approximation
+
+Reference: `lib/simulation/failures/power.ts`, `eventValidation.ts`,
+`impact.ts`, `comparison.ts`, `SpaceSimulationEngine.ts`.
+
+#### Failure-state definitions
+
+| Term | Meaning in CONFLUX |
+| --- | --- |
+| **Healthy / available** | Node status `operational` (or `degraded`), or link status `active`. Participates in graph edges. |
+| **Degraded** | Existing `OperationalStatus` value that still counts as available in visibility and graph rules. The Phase 4 controls do not automatically assign degraded status; it is reserved for future use. |
+| **Failed / offline (direct)** | Satellite or ground station explicitly disabled, or satellite shut down by power depletion. Status `offline`; excluded from links. Link manually interrupted (`failedLinkIds`) with status `failed`; excluded from graph edges until restored. |
+| **Disconnected / unserved (indirect)** | An operational node with no active links, no ground path, or a station with no satellite access, or demand that cannot be allocated. The node is **not** marked physically failed; the condition is recorded as an event consequence. |
+| **Recovering** | No separate recovery process is implemented. Restoration is immediate at current conditions; links return only where current visibility and endpoint status permit. |
+
+#### Simplified satellite power model
+
+- Fields: `powerCapacityWh` (maximum battery), `currentPowerWh` (stored
+  energy), `powerConsumptionRateWatts`, `powerGenerationRateWatts`, and
+  `operationalPowerThresholdWh`.
+- Default assumptions (constants, not measured spacecraft values): capacity
+  defined per scenario/satellite, consumption 240 W, generation 150 W,
+  threshold 500 Wh. Demo constellation definitions use 5,000 Wh capacity.
+- Each engine step of `dtSeconds` simulated time, for an available satellite:
+
+```text
+currentPowerWh += (powerGenerationRateWatts - powerConsumptionRateWatts) × dtSeconds / 3600
+currentPowerWh  = clamp(currentPowerWh, 0, powerCapacityWh)
+```
+
+- Offline satellites neither consume nor generate power in this simplified
+  model and keep their stored energy. No eclipse, solar-panel sizing, battery
+  chemistry, or thermal model is represented.
+- Depletion is deterministic and uses simulation time only. When an available
+  satellite's battery becomes strictly below `operationalPowerThresholdWh`
+  (either during stepping or through `SATELLITE_POWER_CHANGED`), the engine
+  queues automatic `POWER_DEPLETED`: status becomes `offline`, battery is set
+  to 0 Wh, a `power-depleted` disruption is recorded, and the network is rebuilt
+  with the normal consequence evaluation.
+- `POWER_RESTORED` (or a manual battery change above threshold) removes the
+  power-depletion disruption, sets stored energy (default full capacity), and
+  returns the satellite to `operational` only if no separate manual
+  satellite-disable disruption remains. `SATELLITE_ENABLED` is rejected while
+  power is depleted or below threshold.
+
+#### Disruption events and validation
+
+- Events are strongly typed discriminated unions (`SimulationEvent`) with
+  unique caller-assigned id, type, simulation timestamp, target in payload,
+  source (`user` | `scenario` | `automatic`), optional description, and
+  validated payload. Event definitions live in `types/simulation.ts`,
+  envelope construction/guards in `core/SimulationEvent.ts`, payload validation
+  in `failures/eventValidation.ts`, and state changes/processing in
+  `SpaceSimulationEngine.ts`. No React, Next.js, Zustand, or Three.js imports
+  are used by these modules.
+- Duplicate event ids are rejected. Accepted events are recorded in
+  chronological `eventHistory` with direct effects, indirect consequences,
+  affected node/link keys, source, and optional `causedByEventId`.
+- Automatic event ids are deterministic (`auto-<type>-<target>-<simTime>`, with
+  a numeric suffix on collision).
+
+#### Cascading rules and dependency modeling
+
+The cascade engine is a loop around the same central processor. For each event
+it: validates, applies the direct state change, rebuilds links and metrics,
+compares graph snapshots before/after, records the event and explained
+consequences, enqueues any legitimate automatic follow-up events, and repeats
+until the queue is empty or `MAX_CASCADE_ITERATIONS` (16) is reached. The same
+initial state and ordered event sequence produce the same results and no
+event is applied twice.
+
+Explicit dependency rules in Phase 4:
+
+1. **Endpoint dependency:** disabling a satellite or station removes every active
+   link incident to it (geometry is rebuilt); manually failing a link removes
+   only that link from the graph.
+2. **Power dependency:** an available satellite below its operational power
+   threshold automatically triggers `POWER_DEPLETED`, which disables the
+   satellite and removes its links. Manual battery changes below/above the
+   threshold queue `POWER_DEPLETED` / `POWER_RESTORED` in the same loop.
+3. **Connectivity consequences:** following a rebuild, an operational satellite
+   that had a ground path and now has none is recorded as
+   `satellite-lost-ground-access`; one that had links and now has none is
+   `satellite-disconnected`; an operational station that loses all satellite
+   access is `ground-station-unreachable` / `node-isolated`; a component-count
+   increase is `component-split`; an increase in unserved demand is
+   `unserved-demand`. These are derived by comparing before/after graph
+   snapshots, not scripted.
+4. **No overload failure rule:** demand above capacity creates unserved demand
+   and overloaded-link/node metrics and consequences, but does not automatically
+   fail endpoints or links.
+5. **No physical failure from disconnection:** disconnected nodes stay
+   operational. Only explicit or power-depletion events mark infrastructure
+   `offline`.
+
+Causal explanation: every consequence has `causeEventId`; automatic events have
+`causedByEventId`. Event descriptions name the target and condition, and
+consequence text states what remained operational and what was lost.
+
+#### Restoration behavior
+
+Restoring a satellite, station, or link removes only the matching direct
+failure mark (`SATELLITE_ENABLED`, `GROUND_STATION_ENABLED`,
+`COMMUNICATION_RESTORED`). The engine then rebuilds links from the **current**
+simulated time and orbital positions, so a restored satellite does not regain
+links that are no longer visible. A failed link's mark persists until explicit
+restoration; normal visibility rebuilds cannot recreate it. Restoring link
+visibility also requires both endpoints to be available.
+
+#### Before/after analysis and hypothetical removal
+
+- `baselineMetrics` is captured at engine initialize/reset and never changes
+  during a run. `buildDisruptionComparison` compares baseline with current for
+  operational satellites/stations, active links, components, isolated nodes,
+  ground-reachable satellites, available link capacity, unserved demand, and
+  overloaded link/node counts. Percentage change is `null` (displayed as “—”) when
+  the baseline is zero; no fake baseline is created.
+- Reset restores the scenario's initial state, baseline, history, disruptions,
+  and t = 0. The `analyzeNodeRemovalImpact` helper is a pure hypothetical
+  single-node removal calculation on a copy of the graph; it never mutates
+  simulation state or records events.
+
+Limitations: no automatic recovery/optimization (Phase 5), no replay engine (the
+history is ordered and deterministic, but replay is not yet a separate feature),
+no elliptical orbits, no detailed RF or routing model, no eclipse/power
+subsystem, and no overload-triggered secondary failures. Only power depletion is
+an automatic secondary failure event.
 
 ## 3. Illustrative visual elements (not simulation)
 
@@ -681,7 +849,8 @@ These affect appearance only. They must never feed simulation calculations.
 | Satellite marker styling | `components/space/Satellite.tsx`, `satelliteVisuals.ts` | Sphere core, additive glow, selection halo, hover cursor, dimmed grey offline state. Marker colour follows the satellite category (`SATELLITE_CATEGORY_COLORS`); the inspector panel shows a category legend. Sizes and colours are visual choices, not physical sizes. |
 | Orbit-ring styling | `components/space/OrbitalPath.tsx`, `satelliteVisuals.ts` (`ORBIT_PLANE_COLORS`) | Line colour and opacity per plane; highlighted for the selected satellite's plane. The ring geometry itself is computed from `sampleCircularOrbitEci`. |
 | Ground-station marker styling | `components/space/GroundStationMarker.tsx`, `networkVisuals.ts` | Pink octahedron/diamond marker, additive glow, selection halo, dimmed grey offline state, larger invisible hit target. Shape and colour distinguish stations from spherical satellites; they are not physical models. Position is computed by geodetic → ECI → scene. |
-| Link styling | `components/space/CommunicationLink.tsx`, `CommunicationLinkLayer.tsx`, `networkVisuals.ts` | Thin straight tube from real endpoints: cyan for satellite-ground, amber for inter-satellite. Selected-node incident links are thicker/brighter and other links dim. Tube radius/opacity are visual choices; existence, endpoints, type, and capacity come from the engine graph. |
+| Link styling | `components/space/CommunicationLink.tsx`, `CommunicationLinkLayer.tsx`, `networkVisuals.ts` | Thin straight tube from real endpoints: cyan for satellite-ground, amber for inter-satellite, red for failed links (not graph edges), orange highlight for the latest event's affected links when enabled. Selected-node incident links are thicker/brighter and other links dim. Tube radius/opacity are visual choices; existence, endpoints, type, capacity, and failure state come from the engine snapshot. |
+| Failure/affected marker styling | `Satellite.tsx`, `GroundStationMarker.tsx`, `SimulationViewport.tsx` | Offline nodes are dimmed grey; degraded nodes use amber; latest-event affected nodes/links can show a restrained orange halo when the interface toggle is on. These are presentation only. |
 | Network legend and selection highlighting | `SimulationViewport.tsx`, `InfrastructurePanel.tsx` | Colours, labels, and selection halos are presentation only. |
 
 The Earth's **orientation** is modeled (GMST); its **lighting**, marker shapes/
@@ -704,27 +873,33 @@ radius, and place position and velocity through the same perifocal-to-ECI
 rotation now used for circular orbits. The same two-body assumptions apply
 (point-mass Earth, no perturbations).
 
-### 4.2 Failure engine and disruption history — Planned (Phase 4)
+### 4.2 Deferred failure-model work — Planned (later)
 
-State changes are explicit events processed by the engine. Disabling satellite
-or ground-station endpoints already marks them offline, removes their active
-links, recomputes the graph and metrics, and records an `ActiveDisruption`.
-Phase 4 will add `COMMUNICATION_FAILURE`, `POWER_DEPLETED`, and `DEMAND_CHANGED`,
-dependency-based cascading failures, disruption history including ended
-disruptions, timeline markers, and before/after failure analytics. Cascading
-failures will follow documented dependency rules, not arbitrary chained events.
+Phase 4 implements link failures/restoration, the simplified power model,
+demand changes, cascading consequences, event history, before/after analysis,
+and three disruption experiments. Deferred items:
 
-### 4.3 Coverage, resilience, routing, and experiments — Planned (Phase 5)
+- Event replay as a separate feature (deterministic history is recorded, but
+  reconstructing state from an ordered event log is not yet implemented).
+- Overload-triggered secondary failures and congestion dynamics (overload is
+  reported, not auto-failed).
+- Automatic recovery/optimization strategies and resilience scoring (Phase 5).
+- Separate recovery-process states; restoration is immediate at current
+  visibility.
+
+### 4.3 Coverage, resilience, and analytics — Planned (Phase 5)
 
 Not yet modeled:
 
 - Ground-target coverage grids/footprints, coverage fraction, and gap detection.
-- Capacity-aware routing/flow and overload/congestion dynamics beyond the fixed
-  offered-demand allocation; explicit demand changes and resource allocation.
-- Resilience score, bottleneck detection, and performance analytics.
-- Scenario Lab experiments 01–03 and Analytics charts.
+- Capacity-aware routing/flow and congestion dynamics beyond the local
+  offered-demand allocation.
+- Resilience score, bottleneck detection, resilience optimization, and
+  performance analytics charts.
+- Analytics page charts; the Phase 4 before/after table and hypothetical node
+  removal are available in the workspace.
 
-`SimulationState.metrics` holds the Phase 3 network metrics while an engine is
+`SimulationState.metrics` holds the Phase 3/4 network metrics while an engine is
 initialized; the empty state factory leaves it `null`. No resilience score or
 coverage fraction is presented until its model exists.
 
@@ -755,6 +930,11 @@ coverage fraction is presented until its model exists.
 | `SPEED_OF_LIGHT_METERS_PER_SECOND` | 299,792,458 m/s | Propagation latency estimate |
 | `SATELLITE_GROUND_LINK_DEMAND_MBPS` | 120 Mbps | Simplified offered demand per sat-ground link |
 | `INTER_SATELLITE_LINK_DEMAND_MBPS` | 30 Mbps | Simplified offered demand per inter-satellite link |
+| `DEFAULT_SATELLITE_POWER_CONSUMPTION_WATTS` | 240 W | Default continuous satellite consumption |
+| `DEFAULT_SATELLITE_POWER_GENERATION_WATTS` | 150 W | Default continuous satellite generation |
+| `DEFAULT_SATELLITE_OPERATIONAL_POWER_THRESHOLD_WH` | 500 Wh | Default battery threshold for automatic power failure |
+| `MAX_NODE_DEMAND_MBPS` | 1,000,000 Mbps | Maximum explicit node demand accepted by `DEMAND_CHANGED` |
+| `MAX_CASCADE_ITERATIONS` | 16 | Safe upper bound on automatic cascade events per primary event |
 
 The authoritative values are in `lib/simulation/shared/constants.ts`; this table
 is a summary.

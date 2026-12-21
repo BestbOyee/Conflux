@@ -1,18 +1,25 @@
 /**
- * Network construction, graph analysis, and Phase 3 network analytics.
+ * Network construction, graph analysis, and network metrics.
  *
  * One pure function computes the network at a given simulated time:
  *   1. Evaluate every satellite-ground pair with visibility rules.
  *   2. Optionally evaluate every satellite-satellite pair (when enabled).
- *   3. Create links only for pairs whose visibility status is "visible".
- *   4. Assign simplified capacity allocations and latency estimates.
- *   5. Build the graph of all satellite/station nodes and active links.
- *   6. Derive metrics, station visible lists, and connectivity summaries.
+ *   3. Create active links only for pairs whose visibility status is "visible".
+ *   4. Preserve manually failed links as `failed` records while their geometry
+ *      still permits a link; failed links never become graph edges.
+ *   5. Assign simplified capacity/demand allocations and latency estimates.
+ *   6. Build the graph of all satellite/station nodes and active links.
+ *   7. Derive metrics, station visible lists, and connectivity summaries.
  *
  * No React, Three.js, Zustand, or wall-clock state is used.
  */
 
-import { evaluateSatelliteGroundVisibility, evaluateSatelliteSatelliteVisibility, isGeometricallyVisible } from "@/lib/simulation/space/visibility";
+import {
+  evaluateSatelliteGroundVisibility,
+  evaluateSatelliteSatelliteVisibility,
+  isGeometricallyVisible,
+  type VisibilityResult,
+} from "@/lib/simulation/space/visibility";
 import { allocateLinkCapacities, estimateLatencyMs } from "./capacity";
 import {
   CommunicationGraph,
@@ -29,6 +36,10 @@ export interface ComputeNetworkInput {
   /** Absolute simulated Unix time used for Earth rotation. Seconds. */
   unixSeconds: number;
   interSatelliteLinksEnabled: boolean;
+  /** Link ids disabled by a communication-failure event. They stay unavailable. */
+  failedLinkIds?: readonly string[];
+  /** Explicit node demand overrides keyed by `kind:id`. Mbps. */
+  demandByNodeKey?: Readonly<Record<string, number>>;
 }
 
 export interface ComputeNetworkResult {
@@ -92,17 +103,76 @@ function emptyMetrics(
     operationalSatellites,
     operationalGroundStations,
     activeLinks: 0,
+    failedLinks: 0,
     satelliteGroundLinks: 0,
     interSatelliteLinks: 0,
     connectedComponents: satellites.length + groundStations.length,
     isolatedNodes: satellites.length + groundStations.length,
     satellitesWithoutGroundConnection: satellites.length,
+    groundReachableSatellites: 0,
     reachableOperationalGroundStations: 0,
     averageSatelliteGroundVisibilityFraction: 0,
     networkDensity: 0,
     averageNodeDegree: 0,
     largestComponentSize: satellites.length + groundStations.length > 0 ? 1 : 0,
     averageLinkUtilization: 0,
+    availableLinkCapacityMbps: 0,
+    totalAllocatedDemandMbps: 0,
+    unservedDemandMbps: 0,
+    overloadedLinkCount: 0,
+    overloadedNodeCount: 0,
+  };
+}
+
+function isGroundGeometryUsable(
+  visibility: VisibilityResult,
+  satellite: Satellite,
+  station: GroundStation,
+): boolean {
+  if (visibility.status === "invalid-position") {
+    return false;
+  }
+  if (visibility.elevationRad === null) {
+    return false;
+  }
+  if (visibility.earthObstructed) {
+    return false;
+  }
+  if (visibility.elevationRad < station.minimumElevationRad) {
+    return false;
+  }
+  const maximumRangeMeters = Math.min(
+    station.communicationRangeMeters,
+    satellite.communicationRangeMeters,
+  );
+  return visibility.distanceMeters <= maximumRangeMeters;
+}
+
+function isInterSatelliteGeometryUsable(
+  visibility: VisibilityResult,
+  first: Satellite,
+  second: Satellite,
+): boolean {
+  if (visibility.status === "invalid-position" || visibility.earthObstructed) {
+    return false;
+  }
+  const maximumRangeMeters = Math.min(
+    first.communicationRangeMeters,
+    second.communicationRangeMeters,
+  );
+  return visibility.distanceMeters <= maximumRangeMeters;
+}
+
+function failedLinkFields(link: CommunicationLink): CommunicationLink {
+  return {
+    ...link,
+    status: "failed",
+    utilization: 0,
+    offeredDemandMbps: 0,
+    allocatedDemandMbps: 0,
+    unservedDemandMbps: 0,
+    remainingCapacityMbps: link.capacityMbps,
+    failureReason: "Interrupted by a communication-failure event.",
   };
 }
 
@@ -110,7 +180,14 @@ function emptyMetrics(
  * Compute the complete network state at one simulated time.
  */
 export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult {
-  const { satellites, groundStations, unixSeconds, interSatelliteLinksEnabled } = input;
+  const {
+    satellites,
+    groundStations,
+    unixSeconds,
+    interSatelliteLinksEnabled,
+    demandByNodeKey = {},
+  } = input;
+  const failedLinkIds = new Set(input.failedLinkIds ?? []);
   const stationCopies = new Map<string, GroundStation>();
   const nodeCapacitiesMbps = new Map<string, number>();
 
@@ -129,6 +206,7 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
   // Satellite-to-ground pairs.
   for (const satellite of satellites) {
     for (const station of groundStations) {
+      const linkId = `link-sg-${satellite.id}-${station.id}`;
       const visibility = evaluateSatelliteGroundVisibility(satellite, station, unixSeconds);
       if (visibility.status === "invalid-position") {
         continue;
@@ -143,7 +221,12 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
           geometricallyVisiblePairs += 1;
         }
       }
-      if (!visibility.visible) {
+
+      const failed = failedLinkIds.has(linkId);
+      const geometryUsable = isGroundGeometryUsable(visibility, satellite, station);
+      const endpointsAvailable =
+        isAvailableStatus(satellite.status) && isAvailableStatus(station.status);
+      if (!visibility.visible && !(failed && geometryUsable && endpointsAvailable)) {
         continue;
       }
 
@@ -151,8 +234,8 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
         satellite.communicationCapacityMbps,
         station.communicationCapacityMbps,
       );
-      const link: CommunicationLink = {
-        id: `link-sg-${satellite.id}-${station.id}`,
+      let link: CommunicationLink = {
+        id: linkId,
         source: { kind: "satellite", id: satellite.id },
         destination: { kind: "ground-station", id: station.id },
         type: "satellite-ground",
@@ -162,11 +245,17 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
         latencyMs: estimateLatencyMs(visibility.distanceMeters),
         distanceMeters: visibility.distanceMeters,
         elevationRad: visibility.elevationRad,
+        offeredDemandMbps: 0,
         allocatedDemandMbps: 0,
+        unservedDemandMbps: 0,
         remainingCapacityMbps: capacityMbps,
       };
+      if (failed) {
+        link = failedLinkFields(link);
+      } else {
+        stationCopy.activeLinkIds.push(link.id);
+      }
       provisionalLinks.push(link);
-      stationCopy.activeLinkIds.push(link.id);
     }
   }
 
@@ -183,16 +272,24 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
         if (second === undefined) {
           continue;
         }
+        const linkId = `link-is-${first.id}-${second.id}`;
         const visibility = evaluateSatelliteSatelliteVisibility(first, second);
-        if (!visibility.visible) {
+        if (visibility.status === "invalid-position") {
+          continue;
+        }
+        const failed = failedLinkIds.has(linkId);
+        const geometryUsable = isInterSatelliteGeometryUsable(visibility, first, second);
+        const endpointsAvailable =
+          isAvailableStatus(first.status) && isAvailableStatus(second.status);
+        if (!visibility.visible && !(failed && geometryUsable && endpointsAvailable)) {
           continue;
         }
         const capacityMbps = Math.min(
           first.communicationCapacityMbps,
           second.communicationCapacityMbps,
         );
-        provisionalLinks.push({
-          id: `link-is-${first.id}-${second.id}`,
+        let link: CommunicationLink = {
+          id: linkId,
           source: { kind: "satellite", id: first.id },
           destination: { kind: "satellite", id: second.id },
           type: "inter-satellite",
@@ -202,38 +299,58 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
           latencyMs: estimateLatencyMs(visibility.distanceMeters),
           distanceMeters: visibility.distanceMeters,
           elevationRad: null,
+          offeredDemandMbps: 0,
           allocatedDemandMbps: 0,
+          unservedDemandMbps: 0,
           remainingCapacityMbps: capacityMbps,
-        });
+        };
+        if (failed) {
+          link = failedLinkFields(link);
+        }
+        provisionalLinks.push(link);
       }
     }
   }
 
-  const allocations = allocateLinkCapacities(provisionalLinks, nodeCapacitiesMbps);
+  const activeProvisionalLinks = provisionalLinks.filter((link) => link.status === "active");
+  const allocations = allocateLinkCapacities(
+    activeProvisionalLinks,
+    nodeCapacitiesMbps,
+    demandByNodeKey,
+  );
   const links = provisionalLinks.map((link) => {
+    if (link.status !== "active") {
+      return link;
+    }
     const allocation = allocations.get(link.id);
     if (allocation === undefined) {
       return link;
     }
     return {
       ...link,
+      offeredDemandMbps: allocation.offeredDemandMbps,
       utilization: allocation.utilization,
       allocatedDemandMbps: allocation.allocatedDemandMbps,
+      unservedDemandMbps: allocation.unservedDemandMbps,
       remainingCapacityMbps: allocation.remainingCapacityMbps,
     };
   });
+
+  const activeLinks = links.filter((link) => link.status === "active");
+  const failedLinks = links.filter((link) => link.status === "failed");
 
   const refreshedStations = groundStations.map((station) => stationCopies.get(station.id) ?? cloneStation(station));
   const graph = createCommunicationGraph(satellites, refreshedStations, links);
   const components = graph.getConnectedComponents();
   const nodeCount = satellites.length + groundStations.length;
-  const edgeCount = links.length;
+  const edgeCount = activeLinks.length;
 
   const operationalSatellites = satellites.filter((satellite) => isAvailableStatus(satellite.status));
   const operationalGroundStations = groundStations.filter((station) => isAvailableStatus(station.status));
   const operationalGroundStationIds = new Set(operationalGroundStations.map((station) => station.id));
 
   let satellitesWithoutGroundConnection = 0;
+  let groundReachableSatellites = 0;
   const reachableOperationalStationIds = new Set<string>();
   for (const satellite of satellites) {
     const reachable = graph
@@ -243,16 +360,50 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
       satellitesWithoutGroundConnection += 1;
     }
     if (isAvailableStatus(satellite.status)) {
+      if (reachable.length > 0) {
+        groundReachableSatellites += 1;
+      }
       for (const stationId of reachable) {
         reachableOperationalStationIds.add(stationId);
       }
     }
   }
 
+  // Demand and overload metrics. Node demand is local per incident link.
+  const offeredByNodeKey = new Map<string, number>();
+  const activeIncidentCountByNodeKey = new Map<string, number>();
+  for (const link of activeLinks) {
+    for (const ref of [link.source, link.destination]) {
+      const key = nodeKey(ref);
+      offeredByNodeKey.set(key, (offeredByNodeKey.get(key) ?? 0) + link.offeredDemandMbps);
+      activeIncidentCountByNodeKey.set(key, (activeIncidentCountByNodeKey.get(key) ?? 0) + 1);
+    }
+  }
+  let unservedDemandMbps = activeLinks.reduce((sum, link) => sum + link.unservedDemandMbps, 0);
+  let overloadedNodeCount = 0;
+  const allNodes = [
+    ...satellites.map((satellite) => ({ key: nodeKey({ kind: "satellite", id: satellite.id }), capacity: satellite.communicationCapacityMbps })),
+    ...groundStations.map((station) => ({ key: nodeKey({ kind: "ground-station", id: station.id }), capacity: station.communicationCapacityMbps })),
+  ];
+  for (const node of allNodes) {
+    const hasExplicitDemand = Object.prototype.hasOwnProperty.call(demandByNodeKey, node.key);
+    const explicitDemand = hasExplicitDemand ? (demandByNodeKey[node.key] ?? 0) : undefined;
+    const totalOffered = offeredByNodeKey.get(node.key) ?? 0;
+    if ((explicitDemand !== undefined && explicitDemand > node.capacity + 1e-9) || totalOffered > node.capacity + 1e-9) {
+      overloadedNodeCount += 1;
+    }
+    if (explicitDemand !== undefined && (activeIncidentCountByNodeKey.get(node.key) ?? 0) === 0) {
+      unservedDemandMbps += explicitDemand;
+    }
+  }
+  const overloadedLinkCount = activeLinks.filter(
+    (link) => link.unservedDemandMbps > 1e-9 || link.offeredDemandMbps > link.capacityMbps + 1e-9,
+  ).length;
+
   const averageLinkUtilization =
-    links.length === 0
+    activeLinks.length === 0
       ? 0
-      : links.reduce((sum, link) => sum + link.utilization, 0) / links.length;
+      : activeLinks.reduce((sum, link) => sum + link.utilization, 0) / activeLinks.length;
   const largestComponentSize = components[0]?.size ?? 0;
   const baseMetrics = emptyMetrics(satellites, groundStations);
   const visibilityDenominator = operationalSatellites.length * operationalGroundStations.length;
@@ -263,12 +414,14 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
     totalGroundStations: groundStations.length,
     operationalSatellites: operationalSatellites.length,
     operationalGroundStations: operationalGroundStations.length,
-    activeLinks: links.length,
-    satelliteGroundLinks: links.filter((link) => link.type === "satellite-ground").length,
-    interSatelliteLinks: links.filter((link) => link.type === "inter-satellite").length,
+    activeLinks: activeLinks.length,
+    failedLinks: failedLinks.length,
+    satelliteGroundLinks: activeLinks.filter((link) => link.type === "satellite-ground").length,
+    interSatelliteLinks: activeLinks.filter((link) => link.type === "inter-satellite").length,
     connectedComponents: components.length,
     isolatedNodes: components.filter((component) => component.size === 1).length,
     satellitesWithoutGroundConnection,
+    groundReachableSatellites,
     reachableOperationalGroundStations: reachableOperationalStationIds.size,
     averageSatelliteGroundVisibilityFraction:
       visibilityDenominator === 0 ? 0 : geometricallyVisiblePairs / visibilityDenominator,
@@ -276,6 +429,11 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
     averageNodeDegree: nodeCount === 0 ? 0 : (2 * edgeCount) / nodeCount,
     largestComponentSize,
     averageLinkUtilization: Number.isFinite(averageLinkUtilization) ? averageLinkUtilization : 0,
+    availableLinkCapacityMbps: activeLinks.reduce((sum, link) => sum + link.capacityMbps, 0),
+    totalAllocatedDemandMbps: activeLinks.reduce((sum, link) => sum + link.allocatedDemandMbps, 0),
+    unservedDemandMbps,
+    overloadedLinkCount,
+    overloadedNodeCount,
   };
 
   return {

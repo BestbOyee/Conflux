@@ -362,7 +362,7 @@ describe("SpaceSimulationEngine satellite events", () => {
     expect(engine.getState()).toBe(before);
   });
 
-  it("rejects malformed event envelopes and events scheduled for later phases", () => {
+  it("rejects malformed event envelopes and invalid event targets without changing state", () => {
     const { engine } = initializedEngine();
     const before = engine.getState();
 
@@ -371,22 +371,19 @@ describe("SpaceSimulationEngine satellite events", () => {
       reason: "Invalid simulation event envelope.",
     });
 
-    const unsupported = [
+    const invalid = [
       createSimulationEvent("COMMUNICATION_FAILURE", { linkId: "link-1" }, { id: "u3", occurredAtSimSeconds: 0 }),
-      createSimulationEvent("POWER_DEPLETED", { satelliteId: "demo-sat-01" }, { id: "u4", occurredAtSimSeconds: 0 }),
+      createSimulationEvent("POWER_DEPLETED", { satelliteId: "missing" }, { id: "u4", occurredAtSimSeconds: 0 }),
       createSimulationEvent(
         "DEMAND_CHANGED",
-        { node: { kind: "satellite", id: "demo-sat-01" }, demandMbps: 100 },
+        { node: { kind: "satellite", id: "missing" }, demandMbps: 100 },
         { id: "u5", occurredAtSimSeconds: 0 },
       ),
     ] as const;
 
-    for (const event of unsupported) {
+    for (const event of invalid) {
       const outcome = engine.dispatchEvent(event);
       expect(outcome.accepted).toBe(false);
-      if (!outcome.accepted) {
-        expect(outcome.reason).toMatch(/not supported by the space engine yet/);
-      }
     }
 
     expect(engine.getState()).toBe(before);

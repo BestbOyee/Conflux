@@ -2,15 +2,16 @@
  * Typed event construction and runtime guards for simulation events.
  *
  * Events are the only way user actions and scenario disruptions change the
- * simulation. Each event carries a caller-assigned id and simulation time, so
- * a recorded sequence of events reproduces identical results when replayed
- * with identical initial conditions.
+ * simulation. Each event carries a caller-assigned id, a source, an optional
+ * description, and simulation time, so a recorded sequence of events reproduces
+ * identical results when replayed with identical initial conditions.
  */
 
 import { assertFiniteNonNegative } from "@/lib/simulation/shared/validation";
 import type {
   SimulationEvent,
   SimulationEventPayloads,
+  SimulationEventSource,
   SimulationEventType,
 } from "@/types/simulation";
 
@@ -27,10 +28,15 @@ const EVENT_TYPE_FLAGS: Readonly<Record<SimulationEventType, true>> = {
   GROUND_STATION_MODIFIED: true,
   GROUND_STATION_REMOVED: true,
   COMMUNICATION_FAILURE: true,
+  COMMUNICATION_RESTORED: true,
   POWER_DEPLETED: true,
+  POWER_RESTORED: true,
+  SATELLITE_POWER_CHANGED: true,
   ORBIT_MODIFIED: true,
   DEMAND_CHANGED: true,
 };
+
+const EVENT_SOURCES: readonly SimulationEventSource[] = ["user", "scenario", "automatic"];
 
 export const SIMULATION_EVENT_TYPES = Object.keys(EVENT_TYPE_FLAGS) as SimulationEventType[];
 
@@ -39,10 +45,18 @@ export interface SimulationEventContext {
   id: string;
   /** Simulation time (seconds since epoch) at which the event occurs. */
   occurredAtSimSeconds: number;
+  /** Origin of the event. Defaults to `"user"`. */
+  source?: SimulationEventSource;
+  /** Optional operator-readable description. */
+  description?: string;
 }
 
 export function isSimulationEventType(value: unknown): value is SimulationEventType {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(EVENT_TYPE_FLAGS, value);
+}
+
+export function isSimulationEventSource(value: unknown): value is SimulationEventSource {
+  return typeof value === "string" && EVENT_SOURCES.includes(value as SimulationEventSource);
 }
 
 /**
@@ -58,12 +72,21 @@ export function createSimulationEvent<K extends SimulationEventType>(
     throw new RangeError("Simulation event id must be a non-empty string.");
   }
   assertFiniteNonNegative(context.occurredAtSimSeconds, "occurredAtSimSeconds");
-  return {
+  const source = context.source ?? "user";
+  if (!isSimulationEventSource(source)) {
+    throw new RangeError(`Unknown simulation event source "${String(source)}".`);
+  }
+  const event: Record<string, unknown> = {
     id: context.id,
     type,
     occurredAtSimSeconds: context.occurredAtSimSeconds,
+    source,
     payload,
-  } as Extract<SimulationEvent, { type: K }>;
+  };
+  if (context.description !== undefined) {
+    event.description = context.description;
+  }
+  return event as Extract<SimulationEvent, { type: K }>;
 }
 
 /**
@@ -86,6 +109,12 @@ export function isSimulationEvent(value: unknown): value is SimulationEvent {
     return false;
   }
   if (!isSimulationEventType(candidate.type)) {
+    return false;
+  }
+  if (!isSimulationEventSource(candidate.source)) {
+    return false;
+  }
+  if (candidate.description !== undefined && typeof candidate.description !== "string") {
     return false;
   }
   return typeof candidate.payload === "object" && candidate.payload !== null;

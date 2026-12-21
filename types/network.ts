@@ -35,10 +35,16 @@ export interface CommunicationLink {
   distanceMeters: number;
   /** Satellite elevation above the station horizon for satellite-ground links; null for inter-satellite links. Radians. */
   elevationRad: number | null;
-  /** Simplified offered demand allocated to this link. Megabits per second. */
+  /** Demand requested on this link after node demand overrides. Megabits per second. */
+  offeredDemandMbps: number;
+  /** Demand actually allocated to this link. Megabits per second. */
   allocatedDemandMbps: number;
+  /** Offered demand that could not be allocated. Megabits per second. */
+  unservedDemandMbps: number;
   /** Capacity not used by the current allocation. Megabits per second. */
   remainingCapacityMbps: number;
+  /** Present when the link was disabled by a disruption. */
+  failureReason?: string;
 }
 
 /** Configurable network model settings for a scenario or engine. */

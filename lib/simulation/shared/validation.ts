@@ -1,5 +1,12 @@
 import type { GroundStation, OrbitalElements, SatelliteCategory, SatelliteDefinition, Vec3 } from "@/types/space";
-import { EARTH_MEAN_RADIUS_METERS, MIN_GROUND_STATION_ALTITUDE_METERS } from "./constants";
+import {
+  EARTH_MEAN_RADIUS_METERS,
+  MAX_GROUND_STATION_ALTITUDE_METERS,
+  MAX_GROUND_STATION_CAPACITY_MBPS,
+  MAX_GROUND_STATION_RANGE_METERS,
+  MIN_GROUND_STATION_ALTITUDE_METERS,
+  MIN_GROUND_STATION_RANGE_METERS,
+} from "./constants";
 
 const SATELLITE_CATEGORIES: readonly SatelliteCategory[] = [
   "communication",
@@ -111,8 +118,14 @@ export function assertValidSatelliteDefinition(definition: SatelliteDefinition):
   }
 }
 
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+}
+
 export function isValidGroundStation(station: GroundStation): boolean {
   return (
+    typeof station === "object" &&
+    station !== null &&
     typeof station.id === "string" &&
     station.id.trim().length > 0 &&
     typeof station.name === "string" &&
@@ -123,13 +136,20 @@ export function isValidGroundStation(station: GroundStation): boolean {
     Number.isFinite(station.longitudeRad) &&
     Number.isFinite(station.altitudeMeters) &&
     station.altitudeMeters >= MIN_GROUND_STATION_ALTITUDE_METERS &&
+    station.altitudeMeters <= MAX_GROUND_STATION_ALTITUDE_METERS &&
     Number.isFinite(station.minimumElevationRad) &&
     station.minimumElevationRad >= 0 &&
     station.minimumElevationRad <= Math.PI / 2 &&
     Number.isFinite(station.communicationRangeMeters) &&
-    station.communicationRangeMeters > 0 &&
+    station.communicationRangeMeters >= MIN_GROUND_STATION_RANGE_METERS &&
+    station.communicationRangeMeters <= MAX_GROUND_STATION_RANGE_METERS &&
     Number.isFinite(station.communicationCapacityMbps) &&
     station.communicationCapacityMbps > 0 &&
+    station.communicationCapacityMbps <= MAX_GROUND_STATION_CAPACITY_MBPS &&
+    (station.region === undefined || typeof station.region === "string") &&
+    (station.country === undefined || typeof station.country === "string") &&
+    isStringArray(station.visibleSatelliteIds) &&
+    isStringArray(station.activeLinkIds) &&
     (station.status === "operational" || station.status === "degraded" || station.status === "offline")
   );
 }
@@ -137,7 +157,7 @@ export function isValidGroundStation(station: GroundStation): boolean {
 export function assertValidGroundStation(station: GroundStation): void {
   if (!isValidGroundStation(station)) {
     throw new RangeError(
-      `Ground station "${String(station.id)}" is invalid. Require a non-empty id and name, latitude in [-pi/2, pi/2], altitude at or above -1,000 m, minimum elevation in [0, pi/2], and positive range and capacity.`,
+      `Ground station "${String(station.id)}" is invalid. Require a non-empty id and name, latitude in [-pi/2, pi/2], elevation between -1,000 and 10,000 m, minimum elevation in [0, pi/2], range between 1 and 200,000 km, positive capacity up to 1,000,000 Mbps, and runtime id arrays.`,
     );
   }
 }

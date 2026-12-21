@@ -8,7 +8,7 @@ import { eciToScene } from "@/lib/simulation/space/coordinateTransforms";
 import { propagateOrbit } from "@/lib/simulation/space/orbitalMechanics";
 import { useSimulationStore } from "@/store/simulationStore";
 import type { Satellite as SatelliteModel } from "@/types/space";
-import { OFFLINE_SATELLITE_COLOR } from "./sceneConstants";
+import { OFFLINE_SATELLITE_COLOR } from "./satelliteVisuals";
 
 interface SatelliteProps {
   satellite: SatelliteModel;

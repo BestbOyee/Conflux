@@ -1,40 +1,56 @@
 /**
  * Space-infrastructure simulation engine.
  *
- * This is the first implementation of the environment-agnostic
- * `SimulationEngine` contract. In Phase 2 it owns:
- *
+ * Owns:
  * - Satellite runtime state derived from orbital elements with the two-body
  *   circular-orbit model.
+ * - Ground-station runtime state with geodetic coordinates and derived
+ *   visibility lists.
+ * - Dynamic communication links and network metrics computed by the pure
+ *   modules in `lib/simulation/space/visibility.ts` and
+ *   `lib/simulation/network/**`.
  * - Time stepping driven by whole fixed steps from the host orchestrator.
- * - Explicit satellite events: disable, enable, and orbit modification.
+ * - Explicit events: satellite disable/enable, orbit modification, ground
+ *   station add/modify/remove/disable/enable.
  *
- * It does not yet own links, visibility, coverage, or metrics. Those arrive in
- * Phases 3-5. Events for unsupported features are rejected with a clear reason
- * and never change state.
+ * The network graph is rebuilt:
+ * - at initialization/reset,
+ * - after every `networkUpdateIntervalSeconds` of simulated time during
+ *   stepping (default 1 s, the fixed step),
+ * - immediately after any accepted event that changes infrastructure.
  *
  * Immutability: every method replaces the internal state object and the arrays
  * it changes. `getState()` returns the current immutable snapshot directly, so
  * previously returned snapshots never change.
  */
 
-import {
-  createEmptySimulationState,
-} from "@/lib/simulation/core/SimulationState";
+import { createEmptySimulationState } from "@/lib/simulation/core/SimulationState";
 import { isSimulationEvent } from "@/lib/simulation/core/SimulationEvent";
 import type { SimulationEngine, SimulationEventOutcome } from "@/lib/simulation/core/SimulationEngine";
 import { assertValidSimulationConfig } from "@/lib/simulation/core/SimulationConfig";
-import { DEFAULT_ENVIRONMENT_ID } from "@/lib/simulation/shared/constants";
+import {
+  DEFAULT_ENVIRONMENT_ID,
+  DEFAULT_NETWORK_UPDATE_INTERVAL_SECONDS,
+} from "@/lib/simulation/shared/constants";
 import {
   assertFiniteNonNegative,
   assertFiniteNumber,
   assertFinitePositive,
   assertValidGroundStation,
   assertValidSatelliteDefinition,
+  isValidGroundStation,
   isValidOrbitalElements,
 } from "@/lib/simulation/shared/validation";
+import { computeNetwork } from "@/lib/simulation/network/networkModel";
+import { applyGroundStationChanges } from "./groundStations";
 import { propagateOrbit, type OrbitState } from "./orbitalMechanics";
-import type { GroundStation, OrbitalElements, Satellite, SatelliteDefinition } from "@/types/space";
+import type {
+  GroundStation,
+  GroundStationChanges,
+  OrbitalElements,
+  Satellite,
+  SatelliteDefinition,
+} from "@/types/space";
 import type {
   ActiveDisruption,
   SimulationConfig,
@@ -47,6 +63,13 @@ export interface SpaceScenarioInput {
   id: string | null;
   satellites: readonly SatelliteDefinition[];
   groundStations?: readonly GroundStation[];
+}
+
+export interface SpaceSimulationEngineOptions {
+  /** Optional inter-satellite links. Off unless enabled here or by a scenario. */
+  interSatelliteLinksEnabled?: boolean;
+  /** Simulated seconds between scheduled network rebuilds. Default 1 s. */
+  networkUpdateIntervalSeconds?: number;
 }
 
 function assertUniqueIds(items: readonly { id: string }[], label: string): void {
@@ -75,7 +98,8 @@ function createRuntimeSatellite(definition: SatelliteDefinition, unixSeconds: nu
 /**
  * Build a complete initial simulation state for a space scenario at t = 0.
  * Kinematics are computed at `config.epochUnixSeconds`. Statuses start as
- * `operational` and batteries start full.
+ * `operational` and batteries start full. Links and metrics are computed when
+ * the engine initializes/resets, not here.
  */
 export function createSpaceInitialState(
   input: SpaceScenarioInput,
@@ -90,7 +114,11 @@ export function createSpaceInitialState(
 
   const groundStations = (input.groundStations ?? []).map((station) => {
     assertValidGroundStation(station);
-    return { ...station };
+    return {
+      ...station,
+      visibleSatelliteIds: [],
+      activeLinkIds: [],
+    };
   });
   assertUniqueIds(groundStations, "ground station");
 
@@ -107,13 +135,28 @@ function reject(reason: string): SimulationEventOutcome {
   return { accepted: false, reason };
 }
 
+function isGroundStationPayload(value: unknown): value is GroundStation {
+  return isValidGroundStation(value as GroundStation);
+}
+
 export class SpaceSimulationEngine implements SimulationEngine {
   readonly environmentId = DEFAULT_ENVIRONMENT_ID;
 
+  private readonly interSatelliteLinksEnabled: boolean;
+  private readonly networkUpdateIntervalSeconds: number;
   private state: SimulationState | null = null;
+  private lastNetworkUpdateSimSeconds = 0;
+
+  constructor(options: SpaceSimulationEngineOptions = {}) {
+    this.interSatelliteLinksEnabled = options.interSatelliteLinksEnabled ?? false;
+    const interval =
+      options.networkUpdateIntervalSeconds ?? DEFAULT_NETWORK_UPDATE_INTERVAL_SECONDS;
+    assertFinitePositive(interval, "networkUpdateIntervalSeconds");
+    this.networkUpdateIntervalSeconds = interval;
+  }
 
   initialize(initialState: SimulationState): void {
-    this.state = normalizeInitialState(initialState);
+    this.state = this.prepareState(initialState);
   }
 
   step(dtSeconds: number): void {
@@ -131,11 +174,20 @@ export class SpaceSimulationEngine implements SimulationEngine {
       };
     });
 
-    this.state = {
+    const nextState: SimulationState = {
       ...state,
       simulationTimeSeconds,
       satellites,
     };
+
+    if (
+      simulationTimeSeconds + 1e-9 >=
+      this.lastNetworkUpdateSimSeconds + this.networkUpdateIntervalSeconds
+    ) {
+      this.state = this.refreshNetwork(nextState);
+    } else {
+      this.state = nextState;
+    }
   }
 
   dispatchEvent(event: SimulationEvent): SimulationEventOutcome {
@@ -151,6 +203,16 @@ export class SpaceSimulationEngine implements SimulationEngine {
         return this.applySatelliteEnabled(state, event);
       case "ORBIT_MODIFIED":
         return this.applyOrbitModified(state, event);
+      case "GROUND_STATION_DISABLED":
+        return this.applyGroundStationDisabled(state, event);
+      case "GROUND_STATION_ENABLED":
+        return this.applyGroundStationEnabled(state, event);
+      case "GROUND_STATION_ADDED":
+        return this.applyGroundStationAdded(state, event);
+      case "GROUND_STATION_MODIFIED":
+        return this.applyGroundStationModified(state, event);
+      case "GROUND_STATION_REMOVED":
+        return this.applyGroundStationRemoved(state, event);
       default:
         return reject(
           `Event type ${event.type} is not supported by the space engine yet. It is scheduled for a later phase.`,
@@ -163,7 +225,7 @@ export class SpaceSimulationEngine implements SimulationEngine {
   }
 
   reset(initialState: SimulationState): void {
-    this.state = normalizeInitialState(initialState);
+    this.state = this.prepareState(initialState);
   }
 
   private requireState(): SimulationState {
@@ -171,6 +233,33 @@ export class SpaceSimulationEngine implements SimulationEngine {
       throw new Error("SpaceSimulationEngine is not initialized. Call initialize() first.");
     }
     return this.state;
+  }
+
+  private prepareState(initialState: SimulationState): SimulationState {
+    const normalized = normalizeInitialState(initialState);
+    this.lastNetworkUpdateSimSeconds = normalized.simulationTimeSeconds;
+    return this.refreshNetwork(normalized);
+  }
+
+  /**
+   * Rebuild links, station runtime lists, and metrics at the state's simulated
+   * time. Also resets the scheduled-update timer because the network is current.
+   */
+  private refreshNetwork(state: SimulationState): SimulationState {
+    const unixSeconds = state.epochUnixSeconds + state.simulationTimeSeconds;
+    const result = computeNetwork({
+      satellites: state.satellites,
+      groundStations: state.groundStations,
+      unixSeconds,
+      interSatelliteLinksEnabled: this.interSatelliteLinksEnabled,
+    });
+    this.lastNetworkUpdateSimSeconds = state.simulationTimeSeconds;
+    return {
+      ...state,
+      links: result.links,
+      groundStations: result.groundStations,
+      metrics: result.metrics,
+    };
   }
 
   private applySatelliteDisabled(
@@ -201,7 +290,7 @@ export class SpaceSimulationEngine implements SimulationEngine {
           : `Satellite ${target.name} disabled.`,
     };
 
-    this.state = {
+    this.state = this.refreshNetwork({
       ...state,
       satellites: state.satellites.map((satellite) =>
         satellite.id === target.id ? { ...satellite, status: "offline" } : satellite,
@@ -212,7 +301,7 @@ export class SpaceSimulationEngine implements SimulationEngine {
         ),
         disruption,
       ],
-    };
+    });
     return { accepted: true };
   }
 
@@ -232,7 +321,7 @@ export class SpaceSimulationEngine implements SimulationEngine {
       return reject(`Satellite "${satelliteId}" is not offline.`);
     }
 
-    this.state = {
+    this.state = this.refreshNetwork({
       ...state,
       satellites: state.satellites.map((satellite) =>
         satellite.id === target.id ? { ...satellite, status: "operational" } : satellite,
@@ -240,7 +329,7 @@ export class SpaceSimulationEngine implements SimulationEngine {
       activeDisruptions: state.activeDisruptions.filter(
         (entry) => !(entry.kind === "satellite-disabled" && entry.targetId === target.id),
       ),
-    };
+    });
     return { accepted: true };
   }
 
@@ -270,7 +359,7 @@ export class SpaceSimulationEngine implements SimulationEngine {
       return reject(error instanceof Error ? error.message : "Orbit is not supported by the current model.");
     }
 
-    this.state = {
+    this.state = this.refreshNetwork({
       ...state,
       satellites: state.satellites.map((satellite) =>
         satellite.id === target.id
@@ -282,7 +371,157 @@ export class SpaceSimulationEngine implements SimulationEngine {
             }
           : satellite,
       ),
+    });
+    return { accepted: true };
+  }
+
+  private applyGroundStationDisabled(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "GROUND_STATION_DISABLED" }>,
+  ): SimulationEventOutcome {
+    const groundStationId: unknown = event.payload.groundStationId;
+    if (typeof groundStationId !== "string" || groundStationId.length === 0) {
+      return reject("GROUND_STATION_DISABLED requires a non-empty groundStationId.");
+    }
+    const target = state.groundStations.find((station) => station.id === groundStationId);
+    if (target === undefined) {
+      return reject(`Ground station "${groundStationId}" does not exist.`);
+    }
+    if (target.status === "offline") {
+      return reject(`Ground station "${groundStationId}" is already offline.`);
+    }
+
+    const reason: unknown = event.payload.reason;
+    const disruption: ActiveDisruption = {
+      id: event.id,
+      kind: "ground-station-disabled",
+      targetId: target.id,
+      startedAtSimSeconds: event.occurredAtSimSeconds,
+      description:
+        typeof reason === "string" && reason.trim().length > 0
+          ? reason.trim()
+          : `Ground station ${target.name} disabled.`,
     };
+
+    this.state = this.refreshNetwork({
+      ...state,
+      groundStations: state.groundStations.map((station) =>
+        station.id === target.id ? { ...station, status: "offline" } : station,
+      ),
+      activeDisruptions: [
+        ...state.activeDisruptions.filter(
+          (entry) => !(entry.kind === "ground-station-disabled" && entry.targetId === target.id),
+        ),
+        disruption,
+      ],
+    });
+    return { accepted: true };
+  }
+
+  private applyGroundStationEnabled(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "GROUND_STATION_ENABLED" }>,
+  ): SimulationEventOutcome {
+    const groundStationId: unknown = event.payload.groundStationId;
+    if (typeof groundStationId !== "string" || groundStationId.length === 0) {
+      return reject("GROUND_STATION_ENABLED requires a non-empty groundStationId.");
+    }
+    const target = state.groundStations.find((station) => station.id === groundStationId);
+    if (target === undefined) {
+      return reject(`Ground station "${groundStationId}" does not exist.`);
+    }
+    if (target.status !== "offline") {
+      return reject(`Ground station "${groundStationId}" is not offline.`);
+    }
+
+    this.state = this.refreshNetwork({
+      ...state,
+      groundStations: state.groundStations.map((station) =>
+        station.id === target.id ? { ...station, status: "operational" } : station,
+      ),
+      activeDisruptions: state.activeDisruptions.filter(
+        (entry) => !(entry.kind === "ground-station-disabled" && entry.targetId === target.id),
+      ),
+    });
+    return { accepted: true };
+  }
+
+  private applyGroundStationAdded(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "GROUND_STATION_ADDED" }>,
+  ): SimulationEventOutcome {
+    const groundStation: unknown = event.payload.groundStation;
+    if (!isGroundStationPayload(groundStation)) {
+      return reject("GROUND_STATION_ADDED requires a valid ground station.");
+    }
+    if (state.groundStations.some((station) => station.id === groundStation.id)) {
+      return reject(`Ground station "${groundStation.id}" already exists.`);
+    }
+    const added: GroundStation = {
+      ...groundStation,
+      visibleSatelliteIds: [],
+      activeLinkIds: [],
+    };
+    this.state = this.refreshNetwork({
+      ...state,
+      groundStations: [...state.groundStations, added],
+    });
+    return { accepted: true };
+  }
+
+  private applyGroundStationModified(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "GROUND_STATION_MODIFIED" }>,
+  ): SimulationEventOutcome {
+    const groundStationId: unknown = event.payload.groundStationId;
+    if (typeof groundStationId !== "string" || groundStationId.length === 0) {
+      return reject("GROUND_STATION_MODIFIED requires a non-empty groundStationId.");
+    }
+    const target = state.groundStations.find((station) => station.id === groundStationId);
+    if (target === undefined) {
+      return reject(`Ground station "${groundStationId}" does not exist.`);
+    }
+    const changes: unknown = event.payload.changes;
+    if (typeof changes !== "object" || changes === null || Array.isArray(changes)) {
+      return reject("GROUND_STATION_MODIFIED requires a changes object.");
+    }
+
+    let updated: GroundStation;
+    try {
+      updated = applyGroundStationChanges(target, changes as GroundStationChanges);
+    } catch (error) {
+      return reject(error instanceof Error ? error.message : "Ground station changes are invalid.");
+    }
+
+    this.state = this.refreshNetwork({
+      ...state,
+      groundStations: state.groundStations.map((station) =>
+        station.id === target.id ? updated : station,
+      ),
+    });
+    return { accepted: true };
+  }
+
+  private applyGroundStationRemoved(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "GROUND_STATION_REMOVED" }>,
+  ): SimulationEventOutcome {
+    const groundStationId: unknown = event.payload.groundStationId;
+    if (typeof groundStationId !== "string" || groundStationId.length === 0) {
+      return reject("GROUND_STATION_REMOVED requires a non-empty groundStationId.");
+    }
+    const target = state.groundStations.find((station) => station.id === groundStationId);
+    if (target === undefined) {
+      return reject(`Ground station "${groundStationId}" does not exist.`);
+    }
+
+    this.state = this.refreshNetwork({
+      ...state,
+      groundStations: state.groundStations.filter((station) => station.id !== target.id),
+      activeDisruptions: state.activeDisruptions.filter(
+        (entry) => !(entry.kind === "ground-station-disabled" && entry.targetId === target.id),
+      ),
+    });
     return { accepted: true };
   }
 }
@@ -333,7 +572,11 @@ function normalizeInitialState(initialState: SimulationState): SimulationState {
 
   const groundStations = initialState.groundStations.map((station) => {
     assertValidGroundStation(station);
-    return { ...station };
+    return {
+      ...station,
+      visibleSatelliteIds: [...station.visibleSatelliteIds],
+      activeLinkIds: [...station.activeLinkIds],
+    };
   });
   assertUniqueIds(groundStations, "ground station");
 
@@ -346,4 +589,3 @@ function normalizeInitialState(initialState: SimulationState): SimulationState {
     metrics: initialState.metrics === null ? null : { ...initialState.metrics },
   };
 }
-

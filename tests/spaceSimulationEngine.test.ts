@@ -372,8 +372,6 @@ describe("SpaceSimulationEngine satellite events", () => {
     });
 
     const unsupported = [
-      createSimulationEvent("GROUND_STATION_DISABLED", { groundStationId: "gs-1" }, { id: "u1", occurredAtSimSeconds: 0 }),
-      createSimulationEvent("GROUND_STATION_ENABLED", { groundStationId: "gs-1" }, { id: "u2", occurredAtSimSeconds: 0 }),
       createSimulationEvent("COMMUNICATION_FAILURE", { linkId: "link-1" }, { id: "u3", occurredAtSimSeconds: 0 }),
       createSimulationEvent("POWER_DEPLETED", { satelliteId: "demo-sat-01" }, { id: "u4", occurredAtSimSeconds: 0 }),
       createSimulationEvent(

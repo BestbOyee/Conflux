@@ -14,7 +14,7 @@ export default function AnalyticsPage() {
       eyebrow="Analytics"
       phase="Phase 5"
       title="Analytics are scheduled for Phase 5"
-      description="Metrics are calculated by the simulation engine from measured network and coverage results. No metrics are computed yet, so this section shows no charts rather than placeholder values."
+      description="Live network metrics are available in the simulation workspace. Coverage, resilience, bottleneck analytics, and comparison charts are computed in Phase 5, so this section shows no placeholder values."
       items={[
         "Geographic coverage and coverage gap detection.",
         "Connected components, reachability, and active communication links.",

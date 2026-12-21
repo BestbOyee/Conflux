@@ -14,7 +14,7 @@ export default function ExperimentsPage() {
       eyebrow="Scenario Lab"
       phase="Phase 5"
       title="Experiments are scheduled for Phase 5"
-      description="The Scenario Lab needs the visibility, network, and failure engines before it can run experiments. Phase 2 adds orbital mechanics, a simulation engine, and a demonstration constellation in the workspace, but not the experiment scenarios yet."
+      description="The Scenario Lab needs the coverage and failure engines before it can run guided experiments. Phase 3 adds ground stations, visibility, and the dynamic communication graph in the workspace; the experiment scenarios arrive in Phase 5."
       items={[
         "Experiment 01 — The Broken Constellation: disable satellites and measure the network consequence.",
         "Experiment 02 — The Coverage Challenge: design a constellation under a satellite budget.",

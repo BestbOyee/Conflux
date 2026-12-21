@@ -45,10 +45,12 @@ app/ (routes, server components)
 
 types/ (dependency-free domain contracts)
 lib/simulation/core/       clock, config, state factory, engine contract, events, orchestrator
-lib/simulation/space/      coordinate transforms, orbital mechanics, space engine
+lib/simulation/space/      coordinate transforms, orbital mechanics, ground stations,
+                           visibility, space engine
+lib/simulation/network/    communication graph, capacity allocation, network model/metrics
 lib/simulation/shared/     constants, random, units, validation, type re-exports
-lib/scenarios/             scenario definitions (demonstration constellation)
-lib/format/                display-only time formatting
+lib/scenarios/             scenario definitions (demonstration constellation, Global Ground Network)
+lib/format/                display-only time and geographic formatting
 ```
 
 Dependency direction: `app → components → hooks → store → lib → types`.
@@ -67,20 +69,27 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 | `app/experiments/page.tsx`, `app/analytics/page.tsx` | Scheduled modules (honest notices, no fake data) |
 | `components/layout/` | App shell, sidebar, header, navigation |
 | `components/simulation/` | Workspace composition, viewport, controls, timeline, status |
-| `components/space/` | `EarthScene` (client-only), `Earth`, `SpaceEnvironment`, `SatelliteLayer`, `Satellite`, `OrbitalPath`, scene constants |
-| `components/infrastructure/` | `InfrastructurePanel` (counts, constellation selector, reference assumptions), `SatelliteInspector` (live values + disable/enable events) |
+| `components/space/` | `EarthScene` (client-only), `Earth`, `SpaceEnvironment`, `SatelliteLayer`, `Satellite`, `OrbitalPath`, `GroundStationLayer`, `GroundStationMarker`, `CommunicationLinkLayer`, `CommunicationLink`, `satelliteVisuals` (category/plane colours), `networkVisuals` (station/link colours), scene constants |
+| `components/infrastructure/` | `InfrastructurePanel` (scenario selector, counts, selected inspector, network analytics, station management, constellation list, assumptions), `SatelliteInspector` (orbit + network connectivity + disable/enable), `OrbitEditor`, `NetworkInspector` (metrics, active links, components, isolated nodes, nodes), `GroundStationManager` (list + add), `GroundStationInspector` (details, edit, disable/enable, remove confirmation), `GroundStationForm` |
 | `lib/simulation/core/SimulationClock.ts` | Deterministic fixed-step clock |
 | `lib/simulation/core/SimulationEngine.ts` | Environment-agnostic engine contract |
 | `lib/simulation/core/SimulationOrchestrator.ts` | Binds clock steps to engine steps; throttles snapshots |
 | `lib/simulation/core/SimulationEvent.ts` | Typed event builders and guards |
 | `lib/simulation/space/coordinateTransforms.ts` | Geodetic ↔ ECEF ↔ ECI ↔ scene, `eciToGeodetic` |
-| `lib/simulation/space/orbitalMechanics.ts` | Two-body circular propagation, period/speed, path sampling, plane keys |
-| `lib/simulation/space/SpaceSimulationEngine.ts` | First engine: initial state, stepping, satellite/orbit events |
-| `lib/scenarios/demonstrationConstellation.ts` | Seeded 12-satellite / 3-plane demonstration scenario |
+| `lib/simulation/space/orbitalMechanics.ts` | Two-body circular propagation, period/speed, altitude ↔ radius conversion, validated orbit configuration, path sampling, plane keys |
+| `lib/simulation/space/groundStations.ts` | Validated ground-station builder and edits, geodetic → ECEF/ECI positions, local upward vector, deterministic ids |
+| `lib/simulation/space/visibility.ts` | Satellite-ground elevation/range/LOS rules, segment-sphere Earth obstruction, satellite-satellite visibility |
+| `lib/simulation/network/communicationGraph.ts` | Pure graph structure and algorithms: nodes/edges, neighbors, components, reachability, latency-weighted Dijkstra |
+| `lib/simulation/network/capacity.ts` | Simplified offered-demand allocation, endpoint capacity constraints, latency estimate |
+| `lib/simulation/network/networkModel.ts` | Visibility pair evaluation, link construction, station runtime lists, metrics, graph analysis, satellite connectivity summary |
+| `lib/simulation/space/SpaceSimulationEngine.ts` | Space engine: initial state, stepping, network rebuilds, satellite/orbit/ground-station events, disruptions, rejection rules |
+| `lib/scenarios/demonstrationConstellation.ts` | Seeded 12-satellite / 3-plane demonstration scenario with varied altitudes, inclinations, and categories |
+| `lib/scenarios/globalGroundNetwork.ts` | "The Global Ground Network": 12 satellites + 6 regional stations + inter-satellite links enabled; investigation prompts |
+| `lib/scenarios/scenarioRegistry.ts` | Available scenario summaries and fresh scenario builder by id |
 | `lib/simulation/shared/` | Physical constants, seeded PRNG, validation, unit helpers |
-| `store/` | `simulationStore` (clock + orchestrator), `interfaceStore`, `scenarioStore` |
+| `store/` | `simulationStore` (clock + orchestrator + scenario loading/event actions), `interfaceStore`, `scenarioStore` |
 | `types/` | Domain models: space, network, simulation, scenarios |
-| `tests/` | Vitest suites for clock, coordinates, orbital mechanics, engine, orchestrator, demonstration scenario, config, storage |
+| `tests/` | Vitest suites for clock, coordinates, orbital mechanics, ground stations, visibility, graph, network integration, engine, orchestrator, scenarios, config, storage |
 | `docs/` | Architecture, models, roadmap, decisions |
 | `public/assets/earth/` | Local Earth textures + attribution |
 
@@ -96,6 +105,8 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   `coordinateTransforms.ts` before adding any transform.
 - **Validation:** Throw `RangeError` with a clear message for invalid numeric
   inputs (see `lib/simulation/shared/validation.ts`). Do not clamp silently.
+  Orbit edits use `createConfiguredCircularOrbit`: altitude 160–100,000 km,
+  inclination 0–180°; RAAN and mean anomaly are normalized angles (0–360°).
 - **Imports:** Use the `@/` path alias. Named exports for components; the
   `EarthScene` default export exists for `next/dynamic`.
 - **Client components:** Add `"use client"` only where hooks, browser APIs, or
@@ -108,7 +119,26 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 - **Events:** Add new event types to `SimulationEventPayloads` in
   `types/simulation.ts`; `SimulationEvent.ts` has an exhaustive record that must
   be updated with them. Events carry caller-assigned `id` and
-  `occurredAtSimSeconds`; never use random ids inside engine logic.
+  `occurredAtSimSeconds`; never use random ids inside engine logic. Ground
+  station add/modify/remove are events too (`GROUND_STATION_ADDED`,
+  `GROUND_STATION_MODIFIED`, `GROUND_STATION_REMOVED`); do not mutate station
+  arrays from components or stores.
+- **Network boundary:** Visibility and graph algorithms live only in
+  `lib/simulation/space/visibility.ts` and `lib/simulation/network/**`. The
+  engine calls `computeNetwork` on its schedule and after accepted events.
+  Components may call pure network formatting/summary helpers and pure
+  propagation/geodetic transforms for rendering, but never compute visibility or
+  graph edges themselves.
+- **Ground stations:** Authoritative location is geodetic latitude (rad),
+  longitude (rad), and elevation (m). Always use `groundStationEciMeters` /
+  `geodeticToEci`; never place a marker with a separate formula. Runtime
+  `visibleSatelliteIds` and `activeLinkIds` are derived by the engine and must
+  not be set by UI code. Use `createConfiguredGroundStation` and
+  `applyGroundStationChanges` for validation (no clamping).
+- **Network links:** Only create links when visibility status is `visible`.
+  Link endpoints, capacity, utilization, distance, elevation, and latency come
+  from `computeNetwork`; presentation code only reads them. Inter-satellite
+  links are off unless enabled in engine/scenario options.
 - **State:** Components select narrow Zustand slices. Do not place derived
   physics or orbital formulas in stores or selectors that run formulas; call
   pure engine functions instead. Components may call pure propagation functions
@@ -133,24 +163,68 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   every fixed step from orbital elements and simulation time;
   `SimulationOrchestrator` runs one engine step per clock step and throttles
   snapshots. Supported events: `SATELLITE_DISABLED`, `SATELLITE_ENABLED`,
-  `ORBIT_MODIFIED` (circular only). Other event types are rejected with a clear
-  reason.
-- **Demonstration constellation:** 12 communication satellites in 3 planes of 4
-  at 1,200 km altitude, 53° inclination, RAAN 15°/75°/135°; seeded by default
-  with `DEMONSTRATION_SEED = 20260101`. Labeled as a demonstration, not one of
-  the predefined experiments.
+  `ORBIT_MODIFIED` (circular only), `GROUND_STATION_DISABLED`,
+  `GROUND_STATION_ENABLED`, `GROUND_STATION_ADDED`, `GROUND_STATION_MODIFIED`,
+  `GROUND_STATION_REMOVED`. `COMMUNICATION_FAILURE`, `POWER_DEPLETED`, and
+  `DEMAND_CHANGED` are rejected with a clear reason until Phase 4/5.
+- **Ground stations:** spherical geodetic latitude/longitude/elevation converted
+  through the shared geodetic → ECEF → ECI chain with GMST Earth rotation.
+  Bounds: latitude ±90°, longitude wrapped, elevation −1,000 to 10,000 m, minimum
+  elevation 0–90°, range 1–200,000 km, capacity up to 1,000,000 Mbps. Scenarios:
+  The Global Ground Network has six simulated stations (Boulder, Atacama,
+  Svalbard, Nairobi, Tokyo, Alice Springs) with 10° minimum elevation, 2,600 km
+  range, and 800 Mbps capacity each.
+- **Visibility and obstruction:** satellite-ground visibility checks operational
+  status, geodetic ECI station position and local radial up, elevation ≥ 0,
+  elevation ≥ station minimum, line-of-sight segment versus spherical Earth
+  (closest approach < R_E − 1 mm blocks), and distance ≤ min(station range,
+  satellite range). Inter-satellite links use the same ECI positions and segment
+  test with distance ≤ min(two satellite ranges). Tangency is clear.
+- **Dynamic network:** at each scheduled rebuild (default every 1 s of simulated
+  time) and immediately after accepted events, all satellite-ground pairs and
+  (when enabled) all satellite-satellite pairs are evaluated, active links are
+  rebuilt from scratch, and station `visibleSatelliteIds` / `activeLinkIds`,
+  graph metrics, and components are recomputed. Links disappear when conditions
+  fail. The interval is configurable per engine/scenario.
+- **Capacity and latency:** link capacity = min(endpoint capacities). A fixed
+  offered demand (120 Mbps satellite-ground, 30 Mbps inter-satellite) is
+  allocated in deterministic link-id order, capped by link and remaining node
+  capacity; `utilization = allocated / capacity`. Latency is one-way
+  speed-of-light propagation. These are simplified model values, not measured
+  bandwidth.
+- **Network metrics:** totals/operational counts, active links by type,
+  connected components over all nodes, isolated nodes, satellites without an
+  active path to an operational station, reachable operational stations,
+  average geometric satellite-ground visibility fraction, graph density, average
+  degree, largest component size, average link utilization.
+- **Demonstration constellation:** 12 satellites in 3 circular planes of 4.
+  Plane 1: 1,200 km, 53°, RAAN 15°, communication; Plane 2: 700 km, 98°, RAAN
+  75°, earth observation; Plane 3: 1,800 km, 28.5°, RAAN 135°, weather. Seeded
+  by default with `DEMONSTRATION_SEED = 20260101`. Labeled as a demonstration,
+  not one of the predefined experiments.
+- **Scenarios:** default is **The Global Ground Network** (`global-ground-network`):
+  the 12-satellite constellation + 6 stations, inter-satellite links enabled,
+  1 s rebuild interval. `Demonstration Constellation` remains selectable with no
+  stations and inter-satellite links off.
+- **Orbit configuration:** the selected satellite's altitude (160–100,000 km),
+  inclination (0–180°), RAAN, and mean anomaly at epoch can be edited in the
+  inspector. The pure builder validates and converts to SI; accepted edits
+  dispatch one `ORBIT_MODIFIED` event. Reset restores the scenario orbits.
 - **Display conventions:** off-nominal displays are presentation only (marker
-  colours, orbit-ring colours, selection halo, dimmed offline satellites).
-  Satellite positions and orbit rings are computed by the orbital model.
+  colours by satellite category and station/link colours, orbit-ring colours by
+  plane, diamond station markers, selection halos, dimmed offline objects,
+  legends, link tube radius). Satellite/station positions, orbit rings, and link
+  endpoints are calculated by pure models.
 - **Simulated epoch:** 2026-01-01T00:00:00Z is t = 0. The clock uses a fixed 1 s
   default step, a 60× default rate, delta clamping (0.25 s), and a per-update
   step cap with backlog retention.
 - **Illustrative, not simulated:** sun direction for scene lighting, star field,
   Earth textures and atmosphere shader.
-- **Not implemented yet:** elliptical orbits, ground-station visibility, network
-  graph/links, failure engine (ground/link/power events), coverage, metrics /
-  resilience, predefined experiments, analytics UI. Do not render ground
-  stations, links, coverage, or metrics until the corresponding engine exists.
+- **Not implemented yet:** elliptical orbits; failure engine (link failure,
+  power depletion, demand changes, cascading failures); coverage grids; routing/
+  flow optimization; resilience score and bottleneck analytics; Scenario Lab
+  experiments and Analytics charts. Do not render or claim these until the
+  corresponding engine exists.
 
 Full detail: `docs/SIMULATION_MODELS.md`.
 
@@ -168,7 +242,8 @@ npm run test:watch   # Vitest watch mode
 ```
 
 Run this check set before finishing any change:
-`npm run typecheck && npm run lint && npm test && npm run build`.
+`npm run typecheck && npm run lint && npm test && npm run build`. Current test
+suite: **12 files, 164 tests**.
 The app requires no backend, authentication, or external API keys. Node.js 24.15
 or later is recommended (Vitest 5 / jsdom 31 requirement).
 
@@ -176,7 +251,8 @@ or later is recommended (Vitest 5 / jsdom 31 requirement).
 
 1. Inspect existing code and docs first. Do not overwrite working work.
 2. Follow the phase order in `docs/DEVELOPMENT_ROADMAP.md`. Do not jump ahead to
-   visual features while the underlying engine is missing.
+   visual features while the underlying engine is missing. Phase 3 is complete;
+   the next implementation phase is Phase 4 (failures and disruption history).
 3. For every new model, add: pure functions in `lib/simulation/**`, unit tests in
    `tests/`, documentation in `docs/SIMULATION_MODELS.md`, and an entry in
    `docs/DECISIONS.md` when a significant choice is made.

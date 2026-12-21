@@ -1,4 +1,5 @@
 import type { GroundStation, SatelliteDefinition } from "./space";
+import type { NetworkConfiguration } from "./network";
 import type { SimulationConfig } from "./simulation";
 
 /**
@@ -18,6 +19,10 @@ export interface ScenarioDefinition {
   /** Initial satellite definitions. Runtime kinematics are computed by the engine. */
   satellites: SatelliteDefinition[];
   groundStations: GroundStation[];
+  /** Optional network model settings. Inter-satellite links are off when absent. */
+  network?: NetworkConfiguration;
+  /** Optional investigation prompts shown with the scenario. */
+  investigationQuestions?: string[];
   /** Optional simulation config overrides for this scenario. */
   simulationConfigOverrides?: Partial<SimulationConfig>;
 }

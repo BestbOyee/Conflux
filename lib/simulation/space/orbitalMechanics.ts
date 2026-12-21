@@ -30,7 +30,12 @@
  * `propagateOrbit` entry point without changing callers.
  */
 
-import { EARTH_GRAVITATIONAL_PARAMETER_M3_PER_S2 } from "@/lib/simulation/shared/constants";
+import {
+  EARTH_GRAVITATIONAL_PARAMETER_M3_PER_S2,
+  EARTH_MEAN_RADIUS_METERS,
+  MAX_SATELLITE_ALTITUDE_METERS,
+  MIN_SATELLITE_ALTITUDE_METERS,
+} from "@/lib/simulation/shared/constants";
 import { normalizeAngleRad } from "@/lib/simulation/shared/units";
 import {
   assertFiniteNumber,
@@ -46,7 +51,47 @@ export interface OrbitState {
   velocityEciMetersPerSecond: Vec3;
 }
 
+/**
+ * User-editable parameters of a circular orbit. All values are SI: meters and
+ * radians. Angles are normalized when converted to orbital elements.
+ */
+export interface CircularOrbitConfiguration {
+  /** Altitude above Earth's mean spherical surface. Meters. */
+  altitudeMeters: number;
+  /** Inclination to the equatorial plane, in [0, pi] radians (0 to 180 degrees). */
+  inclinationRad: number;
+  /** Right ascension of the ascending node. Radians; normalized to [0, 2*pi). */
+  raanRad: number;
+  /** Mean anomaly at the reference orbit's epoch. Radians; normalized to [0, 2*pi). */
+  meanAnomalyAtEpochRad: number;
+}
+
 const MU = EARTH_GRAVITATIONAL_PARAMETER_M3_PER_S2;
+
+/**
+ * Convert an altitude above Earth's mean surface to an orbital radius measured
+ * from Earth's center: r = R_E + h. Meters. Throws RangeError if the altitude
+ * is not a finite positive value.
+ */
+export function altitudeToOrbitalRadiusMeters(altitudeMeters: number): number {
+  assertFiniteNumber(altitudeMeters, "altitudeMeters");
+  if (altitudeMeters <= 0) {
+    throw new RangeError("altitudeMeters must be greater than zero for an orbit.");
+  }
+  return EARTH_MEAN_RADIUS_METERS + altitudeMeters;
+}
+
+/**
+ * Convert an orbital radius from Earth's center to altitude above Earth's mean
+ * surface: h = r - R_E. Meters. Requires a radius above Earth's mean radius.
+ */
+export function orbitalRadiusToAltitudeMeters(orbitalRadiusMeters: number): number {
+  assertFiniteNumber(orbitalRadiusMeters, "orbitalRadiusMeters");
+  if (orbitalRadiusMeters <= EARTH_MEAN_RADIUS_METERS) {
+    throw new RangeError("orbitalRadiusMeters must be above Earth's mean radius.");
+  }
+  return orbitalRadiusMeters - EARTH_MEAN_RADIUS_METERS;
+}
 
 /**
  * Orbital period for a Keplerian orbit with the given semi-major axis.
@@ -188,6 +233,48 @@ export function sampleCircularOrbitEci(elements: OrbitalElements, sampleCount = 
     points.push(propagateCircularOrbit(elements, timeSeconds).positionEciMeters);
   }
   return points;
+}
+
+/**
+ * Build new circular orbital elements from an existing circular orbit and a
+ * user-edited configuration. The orbit epoch and argument of periapsis are
+ * kept; eccentricity is fixed at 0. Throws RangeError when a value is
+ * non-finite, when the altitude leaves the supported range, or when the
+ * inclination is outside [0, pi]. RAAN and mean anomaly are normalized to
+ * [0, 2*pi).
+ */
+export function createConfiguredCircularOrbit(
+  reference: OrbitalElements,
+  configuration: CircularOrbitConfiguration,
+): OrbitalElements {
+  assertCircularOrbit(reference);
+  const { altitudeMeters, inclinationRad, raanRad, meanAnomalyAtEpochRad } = configuration;
+
+  assertFiniteNumber(altitudeMeters, "altitudeMeters");
+  if (
+    altitudeMeters < MIN_SATELLITE_ALTITUDE_METERS ||
+    altitudeMeters > MAX_SATELLITE_ALTITUDE_METERS
+  ) {
+    throw new RangeError(
+      `Altitude must be between ${(MIN_SATELLITE_ALTITUDE_METERS / 1_000).toLocaleString("en-US")} km and ${(MAX_SATELLITE_ALTITUDE_METERS / 1_000).toLocaleString("en-US")} km.`,
+    );
+  }
+  assertFiniteNumber(inclinationRad, "inclinationRad");
+  if (inclinationRad < 0 || inclinationRad > Math.PI) {
+    throw new RangeError("Inclination must be between 0 and 180 degrees.");
+  }
+  assertFiniteNumber(raanRad, "raanRad");
+  assertFiniteNumber(meanAnomalyAtEpochRad, "meanAnomalyAtEpochRad");
+
+  return {
+    semiMajorAxisMeters: altitudeToOrbitalRadiusMeters(altitudeMeters),
+    eccentricity: 0,
+    inclinationRad,
+    raanRad: normalizeAngleRad(raanRad),
+    argumentOfPeriapsisRad: reference.argumentOfPeriapsisRad,
+    meanAnomalyAtEpochRad: normalizeAngleRad(meanAnomalyAtEpochRad),
+    epochUnixSeconds: reference.epochUnixSeconds,
+  };
 }
 
 /**

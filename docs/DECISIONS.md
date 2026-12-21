@@ -339,3 +339,148 @@ re-renders, and remains a pure function of simulated time (no synthetic
 animation). Engine and renderer share one propagation implementation.
 Selected-plane highlighting is available for free. Marker size and styling are
 illustrative, not physical.
+
+---
+
+## ADR-017 — Demonstration planes differ in altitude, inclination, and category
+
+**Date:** 2026-12-20 · **Status:** Accepted (supersedes the single-geometry
+configuration in ADR-015)
+
+**Context:** Phase 2 requires the demonstration to show meaningful differences
+in orbital behavior and distinguishable satellite categories. An initial
+single-shell constellation (all 1,200 km, 53°) showed only one period and one
+orbital shell, and all satellites shared one category.
+
+**Decision:** `DEMONSTRATION_PLANES` defines three planes, four satellites
+each: 1,200 km / 53° / RAAN 15° / communication, 700 km / 98° / RAAN 75° / earth
+observation, and 1,800 km / 28.5° / RAAN 135° / weather. The seed still controls
+only per-plane phase offsets and per-satellite phase jitter. Marker colours
+follow satellite category; orbit-ring colours follow the plane
+(`components/space/satelliteVisuals.ts`). Both colour maps are presentation
+only.
+
+**Consequences:** The scene shows distinct periods (109.27 / 98.62 / 122.51
+min), ground tracks, and shell radii. The camera is pulled back so the largest
+ring (1,283 km altitude equivalent) fits. Existing scenario id, seed, epoch,
+IDs, and names are unchanged; tests assert the varied geometry and periods.
+
+---
+
+## ADR-018 — Orbit edits are validated domain events with explicit bounds
+
+**Date:** 2026-12-20 · **Status:** Accepted
+
+**Context:** Users need to reconfigure satellite orbits from the interface
+without letting invalid values enter simulation state or bypassing the engine's
+event model. The engine already supported `ORBIT_MODIFIED`, but there was no
+pure validation path or UI.
+
+**Decision:** Add `altitudeToOrbitalRadiusMeters`,
+`orbitalRadiusToAltitudeMeters`, and `createConfiguredCircularOrbit` to
+`orbitalMechanics.ts`. Edits allow altitude 160–100,000 km and inclination
+0–180° inclusive; RAAN and mean anomaly are normalized angles. Out-of-range or
+non-finite values throw `RangeError` and are never clamped. The UI converts
+km/degrees to SI at the boundary, keeps the orbit epoch and argument of
+periapsis, and dispatches one `ORBIT_MODIFIED` event through
+`simulationStore.modifyOrbit`. The engine recomputes position and velocity at
+the current simulated time; Reset restores the scenario orbits.
+
+**Consequences:** Physics stays in pure modules; the store holds no validation
+or math beyond event construction. Orbit edits are deterministic and appear in
+the same event sequence as disable/enable events. The selected satellite's
+category, status, power, and communication parameters are unchanged by an
+orbit edit. The engine still rejects malformed or unsupported orbits with a
+reason.
+
+---
+
+## ADR-019 — Visibility uses one ECI geometry model and a segment-sphere obstruction test
+
+**Date:** 2026-12-20 · **Status:** Accepted
+
+**Context:** Phase 3 requires communication links only when geometry and
+operational rules allow them. Distance-only checks can create false links below
+the horizon or through the Earth, and separate station/inter-satellite frames
+would risk inconsistent results.
+
+**Decision:** Ground stations store geodetic latitude, longitude, and elevation
+and convert to ECI at the simulated time with the shared `geodeticToEci` (GMST
+rotation). Local up is the radial station ECI direction on the spherical Earth.
+Satellite-ground visibility checks operational status, elevation, Earth
+obstruction, minimum elevation, and range in a documented precedence
+(`invalid-position`, offline statuses, `below-horizon`, `earth-obstructed`,
+`below-minimum-elevation`, `out-of-range`, `visible`). Earth obstruction finds
+the closest point of the station-satellite or satellite-satellite segment to
+Earth's center and blocks when it is below `R_E − 1 mm`; tangency is clear.
+Range is limited by the smaller endpoint range. Inter-satellite links use the
+same ECI positions and obstruction function.
+
+**Consequences:** One geometry implementation serves ground links, inter-satellite
+links, station lists, and tests. Below-horizon ground cases still report the
+computed `earthObstructed` flag, while status precedence stays predictable.
+Spherical Earth and straight-line geometry remain approximations (no terrain,
+refraction, antenna patterns, or RF budgets).
+
+---
+
+## ADR-020 — Scheduled graph rebuilds with deterministic capacity allocation
+
+**Date:** 2026-12-20 · **Status:** Accepted
+
+**Context:** Satellite motion is continuous, but recalculating every visibility
+pair on every display frame would couple graph work to rendering. The network
+must still disappear/appear with geometry and react immediately to user events.
+Capacity also needs a simple, honest model that later phases can replace.
+
+**Decision:** `SpaceSimulationEngine` rebuilds links, station runtime lists,
+graph metrics, and components on initialization/reset, every configured
+`networkUpdateIntervalSeconds` of simulated time (default 1 s, matching the fixed
+step), and immediately after every accepted satellite/orbit/ground-station event.
+`computeNetwork` evaluates all satellite-ground pairs (and optionally all
+satellite-satellite pairs), creates links only for status `visible`, and builds
+a `CommunicationGraph` over every satellite and station node (offline nodes stay
+isolated). Capacity is `min(endpoint capacities)`; fixed offered demand (120 Mbps
+sat-ground, 30 Mbps inter-sat) is allocated in link-id order subject to link and
+remaining node capacity; utilization is allocated/capacity. Latency is one-way
+speed-of-light propagation. Metrics include totals/operational counts, links by
+type, components, isolated nodes, satellites without a ground path, reachable
+operational stations, average geometric visibility, density, average degree,
+largest component size, and average utilization.
+
+**Consequences:** Graph work is independent of frame rate and cheap for the
+current constellation. A larger interval can leave link existence stale by at
+most that interval while rendered endpoints still move; the default 1 s interval
+matches engine steps. All results are deterministic for a given state, time, and
+event sequence. Demand/utilization values are model assumptions, not measured
+bandwidth; routing, congestion, resilience, and coverage remain later work.
+
+---
+
+## ADR-021 — Ground-station management is event-driven and scenario-neutral
+
+**Date:** 2026-12-20 · **Status:** Accepted
+
+**Context:** Users must add, edit, disable, and remove stations without
+mutating simulation state from components, and all scenarios must use the same
+visible network system. The existing event model already handled satellite
+changes.
+
+**Decision:** Add `GROUND_STATION_ADDED`, `GROUND_STATION_MODIFIED`, and
+`GROUND_STATION_REMOVED` to the typed event union and engine, alongside
+`GROUND_STATION_DISABLED` / `GROUND_STATION_ENABLED`. Pure builders
+(`createConfiguredGroundStation`, `applyGroundStationChanges`) validate station
+parameters with `RangeError` and never clamp. `simulationStore` exposes event
+actions with sequential deterministic ids; components dispatch actions only.
+"The Global Ground Network" is a predefined scenario built from the existing
+constellation plus six documented sample stations (Boulder, Atacama, Svalbard,
+Nairobi, Tokyo, Alice Springs), with inter-satellite links enabled; a scenario
+registry allows switching to the Demonstration Constellation. 3D station markers
+and links are rendered from engine state and pure transforms only.
+
+**Consequences:** Station changes rebuild links and metrics immediately and are
+deterministic. Removing a station removes its links and disruption entry;
+disabling removes links but keeps the station listed. The UI has no scenario-
+specific visualization logic, and future scenarios can reuse the same station,
+visibility, and graph modules. Coordinates and capacity bounds remain documented
+approximations, and scenario persistence UI is still deferred.

@@ -19,6 +19,9 @@ export const EARTH_MEAN_RADIUS_METERS = 6_371_000;
 /** Seconds per mean solar day (UT1-style day used by the GMST formula). */
 export const SECONDS_PER_DAY = 86_400;
 
+/** Speed of light in vacuum, used for the simplified link latency estimate. m/s. */
+export const SPEED_OF_LIGHT_METERS_PER_SECOND = 299_792_458;
+
 /** Unix time of J2000.0 (2000-01-01T12:00:00 UTC). Seconds. */
 export const J2000_UNIX_SECONDS = 946_728_000;
 
@@ -76,3 +79,22 @@ export const MAX_STEPS_PER_ADVANCE_LIMIT = 100_000;
 
 /** Minimum allowed ground-station altitude relative to the spherical surface. Meters. */
 export const MIN_GROUND_STATION_ALTITUDE_METERS = -1_000;
+
+/** Bounds for ground-station management and validation. */
+export const MAX_GROUND_STATION_ALTITUDE_METERS = 10_000;
+export const MIN_GROUND_STATION_RANGE_METERS = 1_000;
+export const MAX_GROUND_STATION_RANGE_METERS = 200_000_000;
+export const MAX_GROUND_STATION_CAPACITY_MBPS = 1_000_000;
+
+/** Default simulated seconds between scheduled network graph rebuilds. */
+export const DEFAULT_NETWORK_UPDATE_INTERVAL_SECONDS = 1;
+
+/**
+ * Bounds for user-edited circular satellite altitudes above the spherical Earth.
+ * 160 km is the lower edge of low Earth orbit (below it the atmosphere would
+ * make a circular orbit short-lived). 100,000 km is well beyond GEO and keeps
+ * the Earth-only two-body model within a plausible educational range.
+ * Meters.
+ */
+export const MIN_SATELLITE_ALTITUDE_METERS = 160_000;
+export const MAX_SATELLITE_ALTITUDE_METERS = 100_000_000;

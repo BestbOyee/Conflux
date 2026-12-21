@@ -35,8 +35,9 @@ export type OperationalStatus = "operational" | "degraded" | "offline";
  *
  * The elements describe an orbit valid at `epochUnixSeconds`. The engine
  * propagates from that epoch using the two-body model. Circular orbits use
- * `eccentricity = 0`; the model is designed to accept elliptical orbits
- * (`0 <= eccentricity < 1`) when propagation support is added in Phase 2.
+ * `eccentricity = 0`. Elliptical orbits (`0 < eccentricity < 1`) are not
+ * supported yet: propagation rejects them with a RangeError until a Kepler
+ * solver is added.
  */
 export interface OrbitalElements {
   /** Semi-major axis, measured from Earth's center. Meters. */
@@ -105,4 +106,32 @@ export interface GroundStation {
   /** Maximum data rate the station can carry on one link. Megabits per second. */
   communicationCapacityMbps: number;
   status: OperationalStatus;
+  /** Optional geographic region metadata for display (for example "Europe"). */
+  region?: string;
+  /** Optional country metadata for display. */
+  country?: string;
+  /**
+   * Satellite ids currently above the station's minimum elevation with a clear
+   * line of sight and operational endpoints. Includes satellites within range
+   * and geometrically visible satellites beyond range. Derived by the engine.
+   */
+  visibleSatelliteIds: string[];
+  /** Ids of active communication links incident to this station. Derived by the engine. */
+  activeLinkIds: string[];
 }
+
+/** Editable ground-station parameters. Runtime fields are derived by the engine. */
+export type GroundStationChanges = Partial<
+  Pick<
+    GroundStation,
+    | "name"
+    | "latitudeRad"
+    | "longitudeRad"
+    | "altitudeMeters"
+    | "minimumElevationRad"
+    | "communicationRangeMeters"
+    | "communicationCapacityMbps"
+    | "region"
+    | "country"
+  >
+>;

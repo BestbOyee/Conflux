@@ -3,7 +3,7 @@ import { SimulationWorkspace } from "@/components/simulation/SimulationWorkspace
 
 export const metadata: Metadata = {
   title: "Simulation Workspace",
-  description: "Interactive Earth and satellite constellation view with a controlled simulation clock, orbital propagation, and satellite inspector.",
+  description: "Interactive Earth, satellite constellation, ground stations, and live communication network with orbital propagation, visibility rules, network metrics, and infrastructure inspection.",
 };
 
 export default function SimulationPage() {

@@ -12,11 +12,12 @@ failures, coverage, and resilience.
 The platform is built as a real simulation application, not an animated mockup.
 Every value shown to a user must come from a documented computational model.
 
-## Current status — Phase 2 (Orbital mechanics)
+## Current status — Phase 3 (Ground stations and dynamic networks)
 
-Phase 1 (architecture, foundation, clock, Earth view) and Phase 2 (orbital
-mechanics, space engine, orchestrator, demonstration constellation) are complete
-and verified.
+Phase 1 (architecture, foundation, clock, Earth view), Phase 2 (orbital
+mechanics, space engine, orchestrator, demonstration constellation), and Phase 3
+(ground stations, visibility, dynamic communication graph, network analytics)
+are complete and verified.
 
 ### Working now
 
@@ -27,29 +28,56 @@ and verified.
   from Keplerian elements (`eccentricity === 0`), with period and circular speed
   formulas. Elliptical orbits are rejected with a clear error until a Kepler
   solver is added.
-- **First simulation engine** (`SpaceSimulationEngine`): builds runtime satellite
-  state from scenario definitions, advances kinematics on every fixed step, and
-  processes `SATELLITE_DISABLED`, `SATELLITE_ENABLED`, and `ORBIT_MODIFIED`
-  events with deterministic outcomes. Other event types are rejected with a
-  reason and leave state unchanged.
-- **Simulation orchestrator**: binds the clock to the engine, runs one engine
-  step per fixed clock step, resets both together, and throttles React snapshots
-  to 10 Hz. Explicit actions publish immediately.
-- **Demonstration constellation**: 12 communication satellites in 3 inclined
-  circular planes (4 per plane, 1,200 km altitude, 53° inclination), generated
-  deterministically from seed `20260101`. It is clearly labeled as a
-  demonstration, not one of the predefined experiments.
-- **3D satellites and orbit tracks**: satellite positions are propagated every
-  frame from the same pure orbital model and mapped with `eciToScene`; one
-  deduplicated track is drawn per distinct orbital plane (same radius,
-  inclination, and RAAN). No animation is independent of simulated time.
-- **Satellite inspection and events**: click a satellite in the scene or pick one
-  in the constellation list. The inspector shows live altitude, speed,
-  sub-satellite latitude/longitude, orbital period, inclination, RAAN, and ECI
-  position. Disable/Enable buttons dispatch typed engine events; disabled
-  satellites stay on orbit, are dimmed, and are counted as active disruptions.
-- **Modeled Earth orientation**: the Earth-fixed frame is rotated by GMST
-  computed from the simulated UTC clock. At 60× the Earth visibly rotates.
+- **Ground stations**: geodetic latitude, longitude, and elevation define each
+  station. Positions are converted with the shared geodetic → ECEF → ECI
+  (GMST) → scene chain, so stations rotate with the Earth mesh. Six simulated
+  stations span North America, South America, Europe, Africa, Asia, and Oceania.
+- **Geometric visibility rules**: every satellite-ground pair checks operational
+  status, local horizon, minimum elevation, Earth obstruction, and both range
+  limits. Satellite-to-satellite links use the same ECI geometry and
+  obstruction test, with an optional/configurable enable flag.
+- **Dynamic communication network**: pure graph construction and algorithms
+  (nodes, active edges, neighbors, connected components, isolated nodes,
+  reachability, reachability to stations, latency-weighted Dijkstra shortest
+  paths). Active links are recomputed on scheduled simulated intervals (1 s
+  default) and immediately after accepted infrastructure events.
+- **Simplified capacity model**: each link is limited by the smaller endpoint
+  capacity; deterministic offered demand and node capacity constraints give
+  link utilization, allocated demand, and remaining capacity. These are model
+  values in Mbps, not measured bandwidth.
+- **3D network layer**: ground-station diamond markers, spherical satellite
+  markers, cyan satellite-ground links, amber inter-satellite links. Endpoint
+  positions are recalculated every frame from the same pure propagation and
+  geodetic transforms. Selected nodes highlight their active links and dim other
+  links. Only links present in the engine graph are drawn.
+- **Network analytics and inspector**: live totals, operational counts, link
+  counts by type, connected components, isolated nodes, satellites without a
+  ground path, reachable operational stations, average visibility, density,
+  average node degree, largest component size, and average link utilization;
+  active connections, components, isolated infrastructure, and node degrees are
+  listed.
+- **Ground-station management**: select a station, add a station, edit
+  coordinates/elevation/minimum elevation/range/capacity/metadata, enable or
+  disable it, and remove it with inline confirmation. Every change is a typed
+  event; invalid values show an inline error and leave state unchanged.
+- **The Global Ground Network scenario**: the 12-satellite AURORA constellation
+  (3 planes) plus 6 regional stations with satellite-to-ground and
+  inter-satellite links enabled, and investigation prompts. The original
+  Demonstration Constellation remains selectable.
+- **Satellite inspection, orbit editing, and events**: click a satellite or
+  pick one from the list. The inspector shows live orbital state plus network
+  connectivity: visible stations, active links, connected satellites, and a
+  connectivity status. Orbit fields remain editable with validation; disable and
+  enable dispatch typed events.
+- **Simulation engine and orchestrator**: builds runtime satellite and station
+  state, propagates analytically on every fixed step, rebuilds the network on
+  schedule or after events, and processes satellite, orbit, and ground-station
+  events. `SATELLITE_DISABLED`, `SATELLITE_ENABLED`, `ORBIT_MODIFIED`,
+  `GROUND_STATION_DISABLED`, `GROUND_STATION_ENABLED`, `GROUND_STATION_ADDED`,
+  `GROUND_STATION_MODIFIED`, and `GROUND_STATION_REMOVED` are supported. Link,
+  power, and demand events are still rejected with a reason.
+- **Modeled Earth orientation**: the Earth-fixed frame rotates by GMST computed
+  from the simulated UTC clock. At 60× the Earth visibly rotates.
 - **Deterministic simulation clock**: fixed 1 s timestep, 60× default rate;
   Start/Pause, single fixed step, Reset, and speed presets (1×, 10×, 60×, 300×,
   1800×). Real frame deltas are clamped and converted to whole fixed steps with
@@ -58,17 +86,20 @@ and verified.
   with live simulated UTC, mobile drawer, responsive workspace.
 - **Scenario persistence layer**: storage adapter abstraction with localStorage
   and in-memory adapters, versioned envelope, corrupt-data and failure handling.
-- **104 passing tests** for the clock, coordinate transforms, orbital mechanics,
-  space engine, orchestrator, demonstration constellation, configuration, and
-  scenario storage.
+- **164 passing tests** for the clock, coordinate transforms, orbital mechanics,
+  altitude conversion and orbit configuration, ground stations, visibility,
+  communication graph, network integration, space engine, orchestrator,
+  demonstration and network scenarios, configuration, and scenario storage.
 
 ### Not implemented yet (by design)
 
 - Elliptical orbit propagation (Kepler equation) and orbital perturbations.
-- Ground stations, visibility rules, communication links, network graph,
-  routing, coverage, failures beyond satellite disable/enable, metrics, and
-  resilience.
-- Scenario Lab experiments and Analytics charts.
+- Link failures, power depletion, demand changes, and dependency-based cascading
+  failures (Phase 4).
+- Coverage grids/footprints, capacity-aware routing/flow, resilience score,
+  bottleneck analytics, Scenario Lab experiments, and Analytics charts
+  (Phase 5).
+- Detailed antenna patterns and radio-frequency link budgets.
 
 The Scenario Lab and Analytics routes show explicit "scheduled for Phase 5"
 notices instead of placeholder data. See `docs/DEVELOPMENT_ROADMAP.md`.
@@ -82,7 +113,7 @@ notices instead of placeholder data. See `docs/DEVELOPMENT_ROADMAP.md`.
 | Styling | Tailwind CSS v4 (design tokens in `app/globals.css`) |
 | Icons | Lucide React |
 | 3D | Three.js 0.187, React Three Fiber 9, Drei 10 |
-| State | Zustand 5 (stores host orchestration; physics lives in lib/simulation) |
+| State | Zustand 5 (stores host orchestration; physics and graph logic live in lib/simulation) |
 | Analytics (Phase 5) | Recharts 3 (installed, not yet used) |
 | Testing | Vitest 5, jsdom, React Testing Library (installed for later UI tests) |
 | Quality | ESLint 10 (`eslint-config-next` core-web-vitals + TypeScript), `tsc --noEmit` |
@@ -115,26 +146,40 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 | Route | Description |
 | --- | --- |
 | `/` | Redirects to `/simulation` |
-| `/simulation` | Primary workspace: 3D Earth and constellation, clock controls, timeline, inspector |
+| `/simulation` | Primary workspace: 3D Earth, satellites, ground stations, active links, clock controls, network analytics, station management, inspectors |
 | `/experiments` | Scenario Lab — scheduled for Phase 5 (honest notice) |
 | `/analytics` | Analytics — scheduled for Phase 5 (honest notice) |
 
 ### Try it
 
-1. Open `/simulation`. Drag on the Earth to rotate the camera and scroll to zoom.
-   The 12 demonstration satellites sit on three colored orbital rings.
-2. Click a satellite marker or a name in the constellation list. The inspector
-   shows its live orbital state: altitude, speed, latitude/longitude, period,
-   inclination, RAAN, and ECI position.
-3. Press **Disable satellite**. The satellite turns grey and stays on orbit, the
-   disruption counter becomes 1, and the inspector status changes to Offline.
-   Press **Enable satellite** to undo it.
-4. Press **Start**. Simulated time advances, the satellites move along their
-   computed orbits, and the Earth rotates from its GMST model (easiest to see at
-   300× or 1800×). Pause keeps the current state.
-5. Press **Reset** to return to T+ 00:00:00 with all satellites operational
-   (paused, speed kept). Press the step button to advance exactly one fixed 1 s
-   step while paused.
+1. Open `/simulation`. The default scenario is **The Global Ground Network**:
+   12 satellites on three colored orbital rings, six pink ground-station diamonds,
+   and active cyan satellite-ground / amber inter-satellite links.
+2. Click a pink ground-station marker or a station name in the **Ground
+   stations** list. The inspector shows coordinates, elevation, region,
+   operational status, capacity, currently visible satellites, and active links.
+3. Press **Start** at 300× or 1800×. Links appear and disappear as satellites
+   pass over stations and cross the horizon, and the Network Inspector counts,
+   components, isolated nodes, and reachable stations update. Press **Pause** to
+   stop.
+4. Press **Disable station** on a selected station. Its active links disappear,
+   the disruption counter rises, and network metrics update immediately. Press
+   **Enable station** to restore it.
+5. Press **Edit** on a station and change its coordinates, minimum elevation,
+   range, capacity, or name. Invalid values show an inline error; valid values
+   update the station, its links, and the graph immediately. **Remove station**
+   asks for confirmation before deleting it and its links.
+6. Press **Add ground station**, enter a name and coordinates (for example Tokyo
+   at latitude 35.6762, longitude 139.6503), and submit. The new station appears
+   on the globe and immediately participates in visibility and link checks.
+7. Click a satellite marker or a name in the constellation list. The inspector
+   shows its orbital state plus **Network connectivity** (connection status,
+   visible stations, connected satellites, active links). Orbit editing and
+   Disable/Enable events remain available.
+8. Use the **Scenario** selector to switch to the Demonstration Constellation
+   (no ground stations, inter-satellite links off) or back to The Global Ground
+   Network. Press **Reset** to return to T+ 00:00:00 with the original scenario
+   assets.
 
 ## Project structure
 
@@ -144,22 +189,29 @@ components/
   layout/                     AppShell, Sidebar, Navigation, Header, ModuleNotice
   simulation/                 Workspace, Viewport, Controls, Timeline, Status
   space/                      EarthScene, Earth, SpaceEnvironment, SatelliteLayer,
-                              Satellite, OrbitalPath, sceneConstants
-  infrastructure/             InfrastructurePanel, SatelliteInspector
+                              Satellite, OrbitalPath, GroundStationLayer,
+                              GroundStationMarker, CommunicationLinkLayer,
+                              CommunicationLink, satelliteVisuals, networkVisuals,
+                              sceneConstants
+  infrastructure/             InfrastructurePanel, SatelliteInspector, OrbitEditor,
+                              GroundStationInspector, GroundStationManager,
+                              GroundStationForm, NetworkInspector
 lib/
   simulation/
     core/                     SimulationClock, SimulationConfig, SimulationState,
                               SimulationEngine contract, SimulationEvent helpers,
                               SimulationOrchestrator
     space/                    coordinateTransforms, orbitalMechanics,
-                              SpaceSimulationEngine
+                              groundStations, visibility, SpaceSimulationEngine
+    network/                  communicationGraph, capacity, networkModel
     shared/                   constants, random, units, validation, type re-exports
-  scenarios/                  demonstrationConstellation (seeded scenario generator)
-  format/time.ts              Display-only UTC/elapsed formatting
+  scenarios/                  demonstrationConstellation, globalGroundNetwork,
+                              scenarioRegistry
+  format/                     time.ts, geo.ts (display-only formatting)
   storage/                    StorageAdapter implementations and scenarioStorage
   utils/cn.ts                 Conditional class-name helper
-store/                        simulationStore (clock + orchestrator), interfaceStore,
-                              scenarioStore
+store/                        simulationStore (clock + orchestrator + scenario),
+                              interfaceStore, scenarioStore
 hooks/                        useSimulationClock, useSimulation, useSelectedEntity
 types/                        space, network, simulation, scenarios
 tests/                        Vitest suites
@@ -171,20 +223,27 @@ public/assets/earth/          Local Earth textures + ATTRIBUTION.md
 
 - `lib/simulation/**` and `lib/scenarios/**` are pure TypeScript with no React,
   Next.js, Zustand, or Three.js imports.
-- `simulationStore` owns the `SimulationClock` and a `SimulationOrchestrator`
-  (clock + `SpaceSimulationEngine`) and publishes UI snapshots at 10 Hz.
-- `SimulationOrchestrator.advance(realDelta)` converts real time to fixed clock
-  steps, executes one engine step per fixed step, and returns a throttled
-  snapshot. `stepOnce`, reset, and accepted events publish immediately.
-- The R3F scene reads the clock directly each frame for Earth rotation and
-  satellite positions, so 60 fps rendering does not trigger React re-renders.
-- The scene frame is inertial ECI mapped to Three.js Y-up (1 scene unit =
-  6,371 km). Satellite positions and orbital tracks use `eciToScene`; the
-  inspector derives sub-satellite coordinates with `eciToGeodetic`.
-- Events are explicit typed changes (`SATELLITE_DISABLED`, `SATELLITE_ENABLED`,
-  `ORBIT_MODIFIED`, and later ground/link/power events) with caller-assigned
-  ids and simulation times for deterministic replay. The store generates
-  sequential `evt-0001` ids and resets the sequence on Reset.
+- `simulationStore` owns the active scenario's `SimulationClock`, an
+  orchestrator, and a `SpaceSimulationEngine`. It publishes UI snapshots at
+  10 Hz. It contains no orbital, visibility, or graph algorithms.
+- `SimulationEngine.step` propagates satellites on every fixed step and rebuilds
+  the network graph on the configured interval (default 1 s) and immediately
+  after accepted events. Rejected events leave state unchanged.
+- Ground-station visibility uses the station's geodetic → ECI position at the
+  current simulated time, its local radial up vector, elevation, range, and a
+  segment-to-sphere Earth obstruction test. Inter-satellite links use the same
+  ECI geometry and test.
+- The communication graph (`CommunicationGraph`) is a pure reusable structure
+  with connected components, reachability, and latency-weighted shortest paths.
+  `networkModel` builds links, station visibility lists, capacity allocations,
+  and metrics from one simulation time.
+- The R3F scene reads the clock directly each frame for Earth rotation,
+  satellite positions, ground-station positions, and link endpoints, so 60 fps
+  rendering does not trigger React re-renders. Link existence still comes only
+  from the engine snapshot.
+- Events are explicit typed changes with caller-assigned ids and simulation
+  times for deterministic replay. The store generates sequential `evt-0001` ids
+  and resets the sequence on Reset or scenario load.
 
 Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -198,6 +257,18 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - Two-body circular orbits only (`eccentricity = 0`): point-mass Earth, no
   drag, J2 oblateness, third-body gravity, radiation pressure, or maneuvers.
   Position and velocity are analytic in absolute simulated time.
+- Ground stations are geodetic points on the same spherical Earth. Minimum
+  elevation and range are editable constraints; Earth obstruction is a
+  straight-segment versus sphere test.
+- Communication links are straight-line geometric connections, not radio
+  propagation simulations. Capacity and utilization use a documented simplified
+  offered-demand model in Mbps, constrained by endpoint capacities; they are not
+  measured bandwidth.
+- Link latency is one-way propagation at the speed of light in vacuum.
+- Network rebuilds at most every `networkUpdateIntervalSeconds` of simulated time
+  (1 s default) and immediately after accepted events. Between rebuilds, link
+  existence can lag simulated time by at most that interval; render positions
+  still track live endpoints.
 - Fixed-step clock (1 s default), speed = simulated seconds per real second,
   0.25 s real-delta clamp, 1,000-step per-update cap with pending time kept.
 - Default epoch: 2026-01-01T00:00:00Z = t = 0.
@@ -210,7 +281,9 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - Scene sunlight direction (fixed; not a solar ephemeris).
 - Procedural star field (fixed-seed PRNG).
 - Earth textures, clouds, city lights, and atmosphere shader.
-- Marker colors, selection halos, and orbit-ring colors are presentation only.
+- Satellite/ground-station marker colours and shapes, orbit-ring and link
+  colours, legends, selection halos, and link tube thickness are presentation
+  only.
 
 Full mathematics and limitations: [`docs/SIMULATION_MODELS.md`](docs/SIMULATION_MODELS.md).
 
@@ -223,15 +296,19 @@ npm test
 | Suite | Coverage |
 | --- | --- |
 | `tests/simulationClock.test.ts` | Defaults, option validation, pausing, accumulation, float boundaries, speed changes, clamping, backlog cap, manual stepping, reset, deterministic slicing, immutable snapshots |
-| `tests/coordinateTransforms.test.ts` | Unit helpers, geodetic ↔ ECEF round trips, cardinal points, GMST value and rate, sidereal day, ECI ↔ ECEF rotation, ECI → geodetic (sub-satellite point, poles), scene mapping, Earth mesh rotation consistency |
-| `tests/orbitalMechanics.test.ts` | Period, mean motion, circular speed, equatorial/inclined/RAAN geometry, argument of latitude, radius/speed/orthogonality invariants, periodicity, analytic time independence, elliptical rejection, path sampling, plane keys |
-| `tests/spaceSimulationEngine.test.ts` | Initial state and validation, analytic stepping, snapshot immutability, satellite disable/enable, orbit modification, rejected events leave state unchanged, unsupported event rejection, reset, determinism |
-| `tests/simulationOrchestrator.test.ts` | Engine initialization, clock field overlay, stepped advance, snapshot throttling, manual step, reset, event dispatch, determinism across real-time slicing |
-| `tests/demonstrationConstellation.test.ts` | Seed determinism, seed effect on phases, 12 satellites / 3 planes / geometry, epoch and seed options, engine loading, distinct planes and positions |
+| `tests/coordinateTransforms.test.ts` | Unit helpers, geodetic ↔ ECEF round trips, cardinal points, GMST value and rate, sidereal day, ECI ↔ ECEF rotation, ECI → geodetic, scene mapping, Earth mesh rotation consistency |
+| `tests/orbitalMechanics.test.ts` | Period, mean motion, circular speed, geometry, invariants, periodicity, analytic time independence, elliptical rejection, path sampling, plane keys, altitude conversion, validated orbit configuration |
+| `tests/spaceSimulationEngine.test.ts` | Initial state and validation, analytic stepping, snapshot immutability, satellite disable/enable, orbit modification, rejected events, reset, determinism |
+| `tests/simulationOrchestrator.test.ts` | Engine initialization, clock field overlay, stepped advance, snapshot throttling, manual step, reset, event dispatch, determinism |
+| `tests/demonstrationConstellation.test.ts` | Seed determinism, varied planes/altitudes/inclinations/RAAN/categories, engine loading, distinct planes and positions |
+| `tests/groundStations.test.ts` | Cardinal/known geodetic positions, elevation, GMST rotation, validation and edits, deterministic ids, Global Ground Network station distribution |
+| `tests/visibility.test.ts` | Overhead/clear line of sight, horizon and minimum-elevation boundaries, range limits, Earth obstruction and tangency, offline endpoints, Earth rotation, satellite-satellite clear/blocked/range/offline |
+| `tests/communicationGraph.test.ts` | Node/edge add/remove, neighbors/degree, components/isolated nodes, reachability to stations, Dijkstra shortest path and rerouting, empty graph |
+| `tests/networkIntegration.test.ts` | Dynamic link creation/removal with orbital motion, disable/enable and orbit events, station add/edit/remove events, capacity/node constraints, scenario metrics consistency, configured rebuild interval, determinism |
 | `tests/simulationConfig.test.ts` | Config validation, defaults/overrides, empty state factory |
 | `tests/scenarioStorage.test.ts` | Scenario CRUD, envelope versioning, corrupt data handling, storage failure handling |
 
-Current result: **8 files, 104 tests, all passing.**
+Current result: **12 files, 164 tests, all passing.**
 
 ## Documentation
 
@@ -260,6 +337,7 @@ default Next.js preset (`npm run build`).
 
 ## Next development phase
 
-Phase 3 adds ground stations, visibility and line-of-sight rules, the dynamic
-communication network graph, link rendering, network inspectors, and network
-metrics. See [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).
+Phase 4 adds the failure engine: communication-link failures, power depletion,
+ground-station/satellite outage handling on the same disruption model, and
+dependency-based cascading failures. See
+[`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).

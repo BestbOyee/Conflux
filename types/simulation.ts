@@ -1,4 +1,4 @@
-import type { OrbitalElements, Satellite, GroundStation } from "./space";
+import type { OrbitalElements, Satellite, GroundStation, GroundStationChanges } from "./space";
 import type { CommunicationLink, NetworkNodeRef } from "./network";
 
 /** Identifies a selectable object in the simulation. */
@@ -8,29 +8,47 @@ export interface EntitySelection {
 }
 
 /**
- * Aggregate metrics. All values are computed by the simulation engine's
- * analytics modules (Phase 5). The store starts with `metrics: null` so the UI
- * can say "not computed" instead of showing invented numbers.
+ * Phase 3 network metrics. All values are computed by
+ * `lib/simulation/network/networkModel.ts` from the active graph and visibility
+ * results. Coverage, routing/flow, and resilience metrics belong to Phase 5.
+ * Empty state created before any engine exists keeps `metrics: null`.
  */
 export interface SimulationMetrics {
+  /** Total satellites in the scenario, including offline ones. */
+  totalSatellites: number;
+  /** Total ground stations in the scenario, including offline ones. */
+  totalGroundStations: number;
   /** Satellites with status `operational` or `degraded`. */
-  activeSatellites: number;
+  operationalSatellites: number;
   /** Ground stations with status `operational` or `degraded`. */
   operationalGroundStations: number;
   /** Links with status `active`. */
   activeLinks: number;
-  /** Number of connected components in the active network graph. */
+  /** Active satellite-to-ground links. */
+  satelliteGroundLinks: number;
+  /** Active satellite-to-satellite links. */
+  interSatelliteLinks: number;
+  /** Connected components of the graph containing every satellite and station node. */
   connectedComponents: number;
-  /** Fraction of nodes that can reach the largest connected component, in [0, 1]. */
-  networkReachability: number;
-  /** Fraction of the target area covered by at least one active satellite, in [0, 1]. */
-  coverageFraction: number;
-  /** Mean capacity utilization over active links, in [0, 1]. */
-  capacityUtilization: number;
-  /** Nodes with no active path to any other node. */
-  disconnectedNodes: number;
-  /** Resilience score in [0, 1], computed by the resilience module. */
-  resilienceScore: number;
+  /** Nodes with no active edge. */
+  isolatedNodes: number;
+  /** Satellites with no active path to any operational ground station. */
+  satellitesWithoutGroundConnection: number;
+  /** Operational ground stations reachable from at least one operational satellite. */
+  reachableOperationalGroundStations: number;
+  /**
+   * Fraction of operational satellite-station pairs that are geometrically
+   * visible (above minimum elevation, clear line of sight), in [0, 1].
+   */
+  averageSatelliteGroundVisibilityFraction: number;
+  /** Graph density 2E / (N(N-1)) over all satellite and station nodes, in [0, 1]. */
+  networkDensity: number;
+  /** Mean degree 2E / N over all satellite and station nodes. */
+  averageNodeDegree: number;
+  /** Node count of the largest connected component. */
+  largestComponentSize: number;
+  /** Mean utilization over active links, in [0, 1]. Zero when there are no links. */
+  averageLinkUtilization: number;
 }
 
 export type DisruptionKind =
@@ -99,6 +117,9 @@ export interface SimulationEventPayloads {
   SATELLITE_ENABLED: { satelliteId: string };
   GROUND_STATION_DISABLED: { groundStationId: string; reason?: string };
   GROUND_STATION_ENABLED: { groundStationId: string };
+  GROUND_STATION_ADDED: { groundStation: GroundStation };
+  GROUND_STATION_MODIFIED: { groundStationId: string; changes: GroundStationChanges };
+  GROUND_STATION_REMOVED: { groundStationId: string };
   COMMUNICATION_FAILURE: { linkId: string; reason?: string };
   POWER_DEPLETED: { satelliteId: string };
   ORBIT_MODIFIED: { satelliteId: string; orbit: OrbitalElements };

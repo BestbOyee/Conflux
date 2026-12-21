@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   createDemonstrationScenario,
-  DEMONSTRATION_ALTITUDE_METERS,
   DEMONSTRATION_BASE_RAAN_RAD,
-  DEMONSTRATION_INCLINATION_RAD,
   DEMONSTRATION_PLANE_COUNT,
+  DEMONSTRATION_PLANES,
   DEMONSTRATION_RAAN_STEP_RAD,
   DEMONSTRATION_SATELLITES_PER_PLANE,
   DEMONSTRATION_SCENARIO_ID,
@@ -15,8 +14,11 @@ import {
   DEFAULT_SIMULATION_EPOCH_UNIX_SECONDS,
   EARTH_MEAN_RADIUS_METERS,
 } from "@/lib/simulation/shared/constants";
-import { normalizeAngleRad } from "@/lib/simulation/shared/units";
-import { getCircularOrbitPlaneKey } from "@/lib/simulation/space/orbitalMechanics";
+import { normalizeAngleRad, radToDeg } from "@/lib/simulation/shared/units";
+import {
+  computeOrbitalPeriodSeconds,
+  getCircularOrbitPlaneKey,
+} from "@/lib/simulation/space/orbitalMechanics";
 import { createSpaceInitialState } from "@/lib/simulation/space/SpaceSimulationEngine";
 
 describe("demonstration constellation definition", () => {
@@ -37,9 +39,57 @@ describe("demonstration constellation definition", () => {
     expect(second.satellites.map((satellite) => satellite.orbit.raanRad)).toEqual(
       first.satellites.map((satellite) => satellite.orbit.raanRad),
     );
+    expect(second.satellites.map((satellite) => satellite.orbit.semiMajorAxisMeters)).toEqual(
+      first.satellites.map((satellite) => satellite.orbit.semiMajorAxisMeters),
+    );
+    expect(second.satellites.map((satellite) => satellite.orbit.inclinationRad)).toEqual(
+      first.satellites.map((satellite) => satellite.orbit.inclinationRad),
+    );
   });
 
-  it("builds 12 communication satellites in 3 planes of 4 at 1,200 km and 53 degrees", () => {
+  it("defines three planes with different altitudes, inclinations, RAAN, and categories", () => {
+    expect(DEMONSTRATION_PLANES).toHaveLength(DEMONSTRATION_PLANE_COUNT);
+
+    const expectedPlanes = [
+      { altitudeMeters: 1_200_000, inclinationDeg: 53, raanDeg: 15, category: "communication" },
+      { altitudeMeters: 700_000, inclinationDeg: 98, raanDeg: 75, category: "earth-observation" },
+      { altitudeMeters: 1_800_000, inclinationDeg: 28.5, raanDeg: 135, category: "weather" },
+    ] as const;
+    expect(expectedPlanes).toHaveLength(DEMONSTRATION_PLANE_COUNT);
+
+    for (let index = 0; index < expectedPlanes.length; index += 1) {
+      const expected = expectedPlanes[index];
+      const plane = DEMONSTRATION_PLANES[index];
+      if (expected === undefined || plane === undefined) {
+        throw new Error("missing demonstration plane");
+      }
+      expect(plane.altitudeMeters).toBe(expected.altitudeMeters);
+      expect(radToDeg(plane.inclinationRad)).toBeCloseTo(expected.inclinationDeg, 9);
+      expect(radToDeg(plane.raanRad)).toBeCloseTo(expected.raanDeg, 9);
+      expect(plane.category).toBe(expected.category);
+    }
+
+    expect(new Set(DEMONSTRATION_PLANES.map((plane) => plane.altitudeMeters)).size).toBe(
+      DEMONSTRATION_PLANE_COUNT,
+    );
+    expect(new Set(DEMONSTRATION_PLANES.map((plane) => plane.inclinationRad)).size).toBe(
+      DEMONSTRATION_PLANE_COUNT,
+    );
+    expect(new Set(DEMONSTRATION_PLANES.map((plane) => plane.raanRad)).size).toBe(
+      DEMONSTRATION_PLANE_COUNT,
+    );
+    expect(new Set(DEMONSTRATION_PLANES.map((plane) => plane.category)).size).toBe(
+      DEMONSTRATION_PLANE_COUNT,
+    );
+
+    // Different altitudes give different orbital periods.
+    const periods = DEMONSTRATION_PLANES.map((plane) =>
+      computeOrbitalPeriodSeconds(EARTH_MEAN_RADIUS_METERS + plane.altitudeMeters),
+    );
+    expect(new Set(periods.map((period) => period.toFixed(6))).size).toBe(DEMONSTRATION_PLANE_COUNT);
+  });
+
+  it("builds 12 satellites in 3 planes of 4 satellites each", () => {
     const scenario = createDemonstrationScenario();
     expect(scenario.id).toBe(DEMONSTRATION_SCENARIO_ID);
     expect(scenario.seed).toBe(DEMONSTRATION_SEED);
@@ -49,17 +99,12 @@ describe("demonstration constellation definition", () => {
       DEMONSTRATION_PLANE_COUNT * DEMONSTRATION_SATELLITES_PER_PLANE,
     );
 
-    const expectedSemiMajorAxis = EARTH_MEAN_RADIUS_METERS + DEMONSTRATION_ALTITUDE_METERS;
     const ids = new Set<string>();
-
     for (const satellite of scenario.satellites) {
       expect(ids.has(satellite.id)).toBe(false);
       ids.add(satellite.id);
       expect(satellite.name.length).toBeGreaterThan(0);
-      expect(satellite.category).toBe("communication");
-      expect(satellite.orbit.semiMajorAxisMeters).toBe(expectedSemiMajorAxis);
       expect(satellite.orbit.eccentricity).toBe(0);
-      expect(satellite.orbit.inclinationRad).toBe(DEMONSTRATION_INCLINATION_RAD);
       expect(satellite.orbit.epochUnixSeconds).toBe(DEFAULT_SIMULATION_EPOCH_UNIX_SECONDS);
       expect(satellite.orbit.meanAnomalyAtEpochRad).toBeGreaterThanOrEqual(0);
       expect(satellite.orbit.meanAnomalyAtEpochRad).toBeLessThan(2 * Math.PI);
@@ -72,23 +117,38 @@ describe("demonstration constellation definition", () => {
       Array.from({ length: 12 }, (_, index) => `demo-sat-${(index + 1).toString().padStart(2, "0")}`),
     );
 
-    const raanValues = [...new Set(scenario.satellites.map((satellite) => satellite.orbit.raanRad))].sort(
-      (a, b) => a - b,
-    );
-    const expectedRaans = Array.from({ length: DEMONSTRATION_PLANE_COUNT }, (_, plane) =>
-      normalizeAngleRad(DEMONSTRATION_BASE_RAAN_RAD + plane * DEMONSTRATION_RAAN_STEP_RAD),
-    ).sort((a, b) => a - b);
-    expect(raanValues).toHaveLength(DEMONSTRATION_PLANE_COUNT);
-    for (let index = 0; index < expectedRaans.length; index += 1) {
-      expect(raanValues[index]).toBeCloseTo(expectedRaans[index] ?? Number.NaN, 12);
-    }
-
-    for (const raan of raanValues) {
-      const inPlane = scenario.satellites.filter((satellite) => satellite.orbit.raanRad === raan);
-      expect(inPlane).toHaveLength(DEMONSTRATION_SATELLITES_PER_PLANE);
-      expect(new Set(inPlane.map((satellite) => satellite.orbit.meanAnomalyAtEpochRad)).size).toBe(
-        DEMONSTRATION_SATELLITES_PER_PLANE,
+    // Every satellite belongs to exactly one plane geometry and shares its
+    // plane's altitude, inclination, RAAN, and category.
+    const matchedIds = new Set<string>();
+    for (const plane of DEMONSTRATION_PLANES) {
+      const expectedRadius = EARTH_MEAN_RADIUS_METERS + plane.altitudeMeters;
+      const inPlane = scenario.satellites.filter(
+        (satellite) =>
+          satellite.orbit.semiMajorAxisMeters === expectedRadius &&
+          satellite.orbit.inclinationRad === plane.inclinationRad &&
+          satellite.orbit.raanRad === plane.raanRad,
       );
+      expect(inPlane).toHaveLength(DEMONSTRATION_SATELLITES_PER_PLANE);
+      expect(
+        new Set(inPlane.map((satellite) => satellite.orbit.meanAnomalyAtEpochRad)).size,
+      ).toBe(DEMONSTRATION_SATELLITES_PER_PLANE);
+      for (const satellite of inPlane) {
+        expect(satellite.category).toBe(plane.category);
+        expect(matchedIds.has(satellite.id)).toBe(false);
+        matchedIds.add(satellite.id);
+      }
+    }
+    expect(matchedIds.size).toBe(scenario.satellites.length);
+
+    const raanValues = [
+      ...new Set(scenario.satellites.map((satellite) => satellite.orbit.raanRad)),
+    ].sort((a, b) => a - b);
+    expect(raanValues).toHaveLength(DEMONSTRATION_PLANE_COUNT);
+    for (let index = 0; index < DEMONSTRATION_PLANE_COUNT; index += 1) {
+      const expectedRaan = normalizeAngleRad(
+        DEMONSTRATION_BASE_RAAN_RAD + index * DEMONSTRATION_RAAN_STEP_RAD,
+      );
+      expect(raanValues[index]).toBeCloseTo(expectedRaan, 12);
     }
   });
 
@@ -99,7 +159,6 @@ describe("demonstration constellation definition", () => {
     for (const satellite of scenario.satellites) {
       expect(satellite.orbit.epochUnixSeconds).toBe(epoch);
     }
-    // Different plane phases because the generator uses the seed stream.
     expect(createDemonstrationScenario({ epochUnixSeconds: epoch, seed: 42 })).toEqual(scenario);
   });
 
@@ -112,7 +171,9 @@ describe("demonstration constellation definition", () => {
     );
     expect(state.satellites).toHaveLength(12);
 
-    const planeKeys = new Set(state.satellites.map((satellite) => getCircularOrbitPlaneKey(satellite.orbit)));
+    const planeKeys = new Set(
+      state.satellites.map((satellite) => getCircularOrbitPlaneKey(satellite.orbit)),
+    );
     expect(planeKeys.size).toBe(DEMONSTRATION_PLANE_COUNT);
 
     // No two demonstration satellites start at the same position.

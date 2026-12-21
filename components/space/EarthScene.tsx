@@ -5,7 +5,9 @@ import { OrbitControls, Preload } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import * as THREE from "three";
 import { useInterfaceStore } from "@/store/interfaceStore";
+import { CommunicationLinkLayer } from "./CommunicationLinkLayer";
 import { Earth } from "./Earth";
+import { GroundStationLayer } from "./GroundStationLayer";
 import { SatelliteLayer } from "./SatelliteLayer";
 import { SpaceEnvironment } from "./SpaceEnvironment";
 import { SCENE_CAMERA_POSITION } from "./sceneConstants";
@@ -16,8 +18,10 @@ import { SCENE_CAMERA_POSITION } from "./sceneConstants";
  * Frame: ECI (inertial) mapped to Three.js Y-up with Earth radius = 1 unit.
  * Satellites are propagated every frame from orbital elements via
  * lib/simulation/space/orbitalMechanics.ts and positioned with `eciToScene`.
- * Orbital tracks are sampled from the same model; no position or path is
- * hardcoded in the scene.
+ * Ground stations are placed from geodetic coordinates via `geodeticToEci` and
+ * `eciToScene`, so they rotate with the GMST-oriented Earth mesh. Active links
+ * come only from the engine's communication graph; no connection is hardcoded
+ * in the scene.
  */
 export default function EarthScene() {
   const selectEntity = useInterfaceStore((state) => state.selectEntity);
@@ -45,7 +49,7 @@ export default function EarthScene() {
         selectEntity(null);
       }}
       role="img"
-      aria-label="Interactive 3D view of Earth and the demonstration satellite constellation in an inertial reference frame. Drag to orbit, scroll to zoom, and click a satellite to select it."
+      aria-label="Interactive 3D view of Earth, satellites, ground stations, and active communication links in an inertial reference frame. Drag to orbit, scroll to zoom, and click a satellite or ground station to select it."
     >
       <color attach="background" args={["#03060c"]} />
       <SpaceEnvironment />
@@ -54,6 +58,8 @@ export default function EarthScene() {
         <Earth />
       </Suspense>
 
+      <GroundStationLayer />
+      <CommunicationLinkLayer />
       <SatelliteLayer />
 
       <OrbitControls

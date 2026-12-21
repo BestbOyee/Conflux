@@ -4,12 +4,13 @@
  * The store owns:
  * - a SimulationClock instance,
  * - a SimulationOrchestrator that binds that clock to SpaceSimulationEngine,
- * - the demonstration constellation as the active scenario,
+ * - the active scenario (defaults to "The Global Ground Network"),
  * - throttled snapshots for React consumers (10 Hz while running).
  *
- * It contains no physics: orbital propagation lives in
- * lib/simulation/space/orbitalMechanics.ts and engine state lives in
- * lib/simulation/space/SpaceSimulationEngine.ts.
+ * It contains no physics or graph algorithms: orbital propagation lives in
+ * lib/simulation/space/orbitalMechanics.ts, visibility in visibility.ts,
+ * network construction/metrics in lib/simulation/network/**, and engine state
+ * lives in SpaceSimulationEngine.ts.
  *
  * High-frequency rendering (the 3D scene) reads `clock.timeSeconds` directly
  * inside its render loop and avoids subscribing to `clockState`.
@@ -22,8 +23,9 @@ import { SimulationOrchestrator } from "@/lib/simulation/core/SimulationOrchestr
 import { createSimulationEvent } from "@/lib/simulation/core/SimulationEvent";
 import type { SimulationEventOutcome } from "@/lib/simulation/core/SimulationEngine";
 import { createSpaceInitialState, SpaceSimulationEngine } from "@/lib/simulation/space/SpaceSimulationEngine";
-import { createDemonstrationScenario } from "@/lib/scenarios/demonstrationConstellation";
+import { createScenarioById, DEFAULT_SCENARIO_ID } from "@/lib/scenarios/scenarioRegistry";
 import type { SimulationEvent, SimulationState } from "@/types/simulation";
+import type { GroundStation, GroundStationChanges, OrbitalElements } from "@/types/space";
 
 /** UI clock readouts refresh at 10 Hz; the clock and engine advance every frame. */
 const UI_CLOCK_SYNC_INTERVAL_MS = 100;
@@ -37,6 +39,8 @@ export interface SimulationStore {
   clockState: SimulationClockSnapshot;
   /** Latest simulation state snapshot from the engine. */
   simulationState: SimulationState;
+  /** Scenario currently loaded into the engine. */
+  activeScenarioId: string;
 
   start(): void;
   pause(): void;
@@ -51,14 +55,34 @@ export interface SimulationStore {
    * steps executed by the clock and the engine.
    */
   advance(realDeltaSeconds: number): number;
+  /** Load a scenario by id, resetting the clock, engine, and event sequence. */
+  loadScenario(scenarioId: string): void;
   /** Submit a typed event to the engine and publish state when accepted. */
   dispatchEvent(event: SimulationEvent): SimulationEventOutcome;
   /** Disable a satellite now. Event ids are deterministic per session. */
   disableSatellite(satelliteId: string, reason?: string): SimulationEventOutcome;
   /** Return a disabled satellite to operational status. */
   enableSatellite(satelliteId: string): SimulationEventOutcome;
+  /** Replace a satellite's circular orbit with validated orbital elements. */
+  modifyOrbit(satelliteId: string, orbit: OrbitalElements): SimulationEventOutcome;
+  /** Disable a ground station now. Its links are removed immediately. */
+  disableGroundStation(groundStationId: string, reason?: string): SimulationEventOutcome;
+  /** Return a disabled ground station to operational status. */
+  enableGroundStation(groundStationId: string): SimulationEventOutcome;
+  /** Add a validated ground station. */
+  addGroundStation(groundStation: GroundStation): SimulationEventOutcome;
+  /** Apply validated parameter changes to an existing ground station. */
+  updateGroundStation(groundStationId: string, changes: GroundStationChanges): SimulationEventOutcome;
+  /** Remove a ground station and its incident links. */
+  removeGroundStation(groundStationId: string): SimulationEventOutcome;
   /** Direct read of simulated seconds since t = 0, for render loops. */
   getSimulationTimeSeconds(): number;
+}
+
+interface ScenarioRuntime {
+  scenarioId: string;
+  clock: SimulationClock;
+  orchestrator: SimulationOrchestrator;
 }
 
 function withClockFields(state: SimulationState, snapshot: SimulationClockSnapshot): SimulationState {
@@ -70,8 +94,12 @@ function withClockFields(state: SimulationState, snapshot: SimulationClockSnapsh
   };
 }
 
-export const useSimulationStore = create<SimulationStore>()((set, get) => {
-  const scenario = createDemonstrationScenario();
+function nowMs(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+function createScenarioRuntime(scenarioId: string): ScenarioRuntime {
+  const scenario = createScenarioById(scenarioId);
   const config = createSimulationConfig({ scenarioId: scenario.id });
   const clock = new SimulationClock({
     epochUnixSeconds: config.epochUnixSeconds,
@@ -88,8 +116,10 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
     },
     config,
   );
-  const engine = new SpaceSimulationEngine();
-  const nowMs = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  const engine = new SpaceSimulationEngine({
+    interSatelliteLinksEnabled: scenario.network?.interSatelliteLinksEnabled ?? false,
+    networkUpdateIntervalSeconds: scenario.network?.networkUpdateIntervalSeconds,
+  });
   const orchestrator = new SimulationOrchestrator({
     clock,
     engine,
@@ -97,7 +127,11 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
     snapshotIntervalMs: UI_CLOCK_SYNC_INTERVAL_MS,
     now: nowMs,
   });
+  return { scenarioId: scenario.id, clock, orchestrator };
+}
 
+export const useSimulationStore = create<SimulationStore>()((set, get) => {
+  let runtime = createScenarioRuntime(DEFAULT_SCENARIO_ID);
   let eventSequence = 0;
   let lastUiSyncAtMs = Number.NEGATIVE_INFINITY;
 
@@ -112,7 +146,7 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
       return;
     }
     lastUiSyncAtMs = timestamp;
-    const snapshot = clock.snapshot();
+    const snapshot = runtime.clock.snapshot();
     set((state) => ({
       clockState: snapshot,
       simulationState: withClockFields(nextSimulationState ?? state.simulationState, snapshot),
@@ -120,60 +154,80 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
   };
 
   const dispatch = (event: SimulationEvent): SimulationEventOutcome => {
-    const outcome = orchestrator.dispatchEvent(event);
+    const outcome = runtime.orchestrator.dispatchEvent(event);
     if (outcome.accepted) {
-      publish(true, orchestrator.getState());
+      publish(true, runtime.orchestrator.getState());
     }
     return outcome;
   };
 
+  const initialSnapshot = runtime.clock.snapshot();
+
   return {
-    clock,
-    orchestrator,
-    clockState: clock.snapshot(),
-    simulationState: orchestrator.getState(),
+    clock: runtime.clock,
+    orchestrator: runtime.orchestrator,
+    clockState: initialSnapshot,
+    simulationState: runtime.orchestrator.getState(),
+    activeScenarioId: runtime.scenarioId,
 
     start() {
-      clock.start();
+      runtime.clock.start();
       publish(true);
     },
 
     pause() {
-      clock.pause();
+      runtime.clock.pause();
       publish(true);
     },
 
     toggleRunning() {
-      if (clock.running) {
-        clock.pause();
+      if (runtime.clock.running) {
+        runtime.clock.pause();
       } else {
-        clock.start();
+        runtime.clock.start();
       }
       publish(true);
     },
 
     reset() {
-      const resetState = orchestrator.reset();
+      const resetState = runtime.orchestrator.reset();
       eventSequence = 0;
       publish(true, resetState);
     },
 
     setSpeed(multiplier) {
-      clock.setSpeed(multiplier);
+      runtime.clock.setSpeed(multiplier);
       publish(true);
     },
 
     step() {
-      const steppedState = orchestrator.stepOnce();
+      const steppedState = runtime.orchestrator.stepOnce();
       publish(true, steppedState);
     },
 
     advance(realDeltaSeconds) {
-      const result = orchestrator.advance(realDeltaSeconds);
+      const result = runtime.orchestrator.advance(realDeltaSeconds);
       if (result.snapshot !== null) {
         publish(true, result.snapshot);
       }
       return result.stepsExecuted;
+    },
+
+    loadScenario(scenarioId) {
+      if (scenarioId === runtime.scenarioId) {
+        return;
+      }
+      runtime = createScenarioRuntime(scenarioId);
+      eventSequence = 0;
+      lastUiSyncAtMs = nowMs();
+      const snapshot = runtime.clock.snapshot();
+      set({
+        clock: runtime.clock,
+        orchestrator: runtime.orchestrator,
+        clockState: snapshot,
+        simulationState: runtime.orchestrator.getState(),
+        activeScenarioId: runtime.scenarioId,
+      });
     },
 
     dispatchEvent(event) {
@@ -184,7 +238,7 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
       const event = createSimulationEvent(
         "SATELLITE_DISABLED",
         { satelliteId, reason },
-        { id: nextEventId(), occurredAtSimSeconds: clock.timeSeconds },
+        { id: nextEventId(), occurredAtSimSeconds: runtime.clock.timeSeconds },
       );
       return dispatch(event);
     },
@@ -193,7 +247,61 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
       const event = createSimulationEvent(
         "SATELLITE_ENABLED",
         { satelliteId },
-        { id: nextEventId(), occurredAtSimSeconds: clock.timeSeconds },
+        { id: nextEventId(), occurredAtSimSeconds: runtime.clock.timeSeconds },
+      );
+      return dispatch(event);
+    },
+
+    modifyOrbit(satelliteId, orbit) {
+      const event = createSimulationEvent(
+        "ORBIT_MODIFIED",
+        { satelliteId, orbit },
+        { id: nextEventId(), occurredAtSimSeconds: runtime.clock.timeSeconds },
+      );
+      return dispatch(event);
+    },
+
+    disableGroundStation(groundStationId, reason) {
+      const event = createSimulationEvent(
+        "GROUND_STATION_DISABLED",
+        { groundStationId, reason },
+        { id: nextEventId(), occurredAtSimSeconds: runtime.clock.timeSeconds },
+      );
+      return dispatch(event);
+    },
+
+    enableGroundStation(groundStationId) {
+      const event = createSimulationEvent(
+        "GROUND_STATION_ENABLED",
+        { groundStationId },
+        { id: nextEventId(), occurredAtSimSeconds: runtime.clock.timeSeconds },
+      );
+      return dispatch(event);
+    },
+
+    addGroundStation(groundStation) {
+      const event = createSimulationEvent(
+        "GROUND_STATION_ADDED",
+        { groundStation },
+        { id: nextEventId(), occurredAtSimSeconds: runtime.clock.timeSeconds },
+      );
+      return dispatch(event);
+    },
+
+    updateGroundStation(groundStationId, changes) {
+      const event = createSimulationEvent(
+        "GROUND_STATION_MODIFIED",
+        { groundStationId, changes },
+        { id: nextEventId(), occurredAtSimSeconds: runtime.clock.timeSeconds },
+      );
+      return dispatch(event);
+    },
+
+    removeGroundStation(groundStationId) {
+      const event = createSimulationEvent(
+        "GROUND_STATION_REMOVED",
+        { groundStationId },
+        { id: nextEventId(), occurredAtSimSeconds: runtime.clock.timeSeconds },
       );
       return dispatch(event);
     },

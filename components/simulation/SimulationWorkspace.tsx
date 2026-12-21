@@ -28,7 +28,7 @@ export function SimulationWorkspace() {
 
       <aside
         aria-label="Infrastructure panel"
-        className="flex w-full shrink-0 flex-col border-t border-line bg-panel/50 lg:min-h-0 lg:w-[336px] lg:overflow-y-auto lg:border-l lg:border-t-0"
+        className="flex w-full shrink-0 flex-col border-t border-line bg-panel/50 lg:min-h-0 lg:w-[360px] lg:overflow-y-auto lg:border-l lg:border-t-0"
       >
         <InfrastructurePanel />
       </aside>

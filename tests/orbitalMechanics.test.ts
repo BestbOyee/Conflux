@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  altitudeToOrbitalRadiusMeters,
   assertCircularOrbit,
   computeCircularOrbitSpeedMetersPerSecond,
   computeMeanMotionRadPerSecond,
   computeOrbitalPeriodSeconds,
+  createConfiguredCircularOrbit,
   getCircularOrbitPlaneKey,
   isCircularOrbit,
+  orbitalRadiusToAltitudeMeters,
   propagateCircularOrbit,
   propagateOrbit,
   sampleCircularOrbitEci,
@@ -14,6 +17,8 @@ import {
 import {
   EARTH_GRAVITATIONAL_PARAMETER_M3_PER_S2,
   EARTH_MEAN_RADIUS_METERS,
+  MAX_SATELLITE_ALTITUDE_METERS,
+  MIN_SATELLITE_ALTITUDE_METERS,
 } from "@/lib/simulation/shared/constants";
 import { degToRad, kmToMeters } from "@/lib/simulation/shared/units";
 import type { OrbitalElements, Vec3 } from "@/types/space";
@@ -274,5 +279,132 @@ describe("orbital path sampling and plane keys", () => {
     const first = propagateOrbit(circularOrbit(), EPOCH + 777);
     const second = propagateOrbit(circularOrbit(), EPOCH + 777);
     expect(second).toEqual(first);
+  });
+});
+
+describe("altitude conversion and orbit configuration", () => {
+  it("converts altitude above the surface into orbital radius from Earth's center", () => {
+    expect(altitudeToOrbitalRadiusMeters(kmToMeters(1_200))).toBe(7_571_000);
+    expect(orbitalRadiusToAltitudeMeters(7_571_000)).toBe(1_200_000);
+    expect(altitudeToOrbitalRadiusMeters(400_000)).toBe(EARTH_MEAN_RADIUS_METERS + 400_000);
+
+    for (const altitudeMeters of [160_000, 550_000, 35_786_000, 100_000_000]) {
+      expect(orbitalRadiusToAltitudeMeters(altitudeToOrbitalRadiusMeters(altitudeMeters))).toBeCloseTo(
+        altitudeMeters,
+        6,
+      );
+    }
+
+    expect(() => altitudeToOrbitalRadiusMeters(0)).toThrow(RangeError);
+    expect(() => altitudeToOrbitalRadiusMeters(-1)).toThrow(RangeError);
+    expect(() => altitudeToOrbitalRadiusMeters(Number.NaN)).toThrow(RangeError);
+    expect(() => orbitalRadiusToAltitudeMeters(EARTH_MEAN_RADIUS_METERS)).toThrow(RangeError);
+    expect(() => orbitalRadiusToAltitudeMeters(EARTH_MEAN_RADIUS_METERS - 1)).toThrow(RangeError);
+    expect(() => orbitalRadiusToAltitudeMeters(Number.POSITIVE_INFINITY)).toThrow(RangeError);
+  });
+
+  it("builds a validated circular orbit from edited altitude, inclination, RAAN, and phase", () => {
+    const reference = circularOrbit({ argumentOfPeriapsisRad: 0.2 });
+    const orbit = createConfiguredCircularOrbit(reference, {
+      altitudeMeters: kmToMeters(700),
+      inclinationRad: degToRad(98),
+      raanRad: degToRad(-30),
+      meanAnomalyAtEpochRad: degToRad(390),
+    });
+
+    expect(orbit.semiMajorAxisMeters).toBe(EARTH_MEAN_RADIUS_METERS + 700_000);
+    expect(orbit.eccentricity).toBe(0);
+    expect(orbit.inclinationRad).toBeCloseTo(degToRad(98), 12);
+    expect(orbit.raanRad).toBeCloseTo(degToRad(330), 12);
+    expect(orbit.meanAnomalyAtEpochRad).toBeCloseTo(degToRad(30), 12);
+    expect(orbit.argumentOfPeriapsisRad).toBe(0.2);
+    expect(orbit.epochUnixSeconds).toBe(EPOCH);
+
+    // The new orbit has a shorter period and a different radius at a later time.
+    expect(computeOrbitalPeriodSeconds(orbit.semiMajorAxisMeters)).toBeLessThan(
+      computeOrbitalPeriodSeconds(reference.semiMajorAxisMeters),
+    );
+    const propagated = propagateOrbit(orbit, EPOCH + 100);
+    expect(radiusOf(propagated.positionEciMeters)).toBeCloseTo(EARTH_MEAN_RADIUS_METERS + 700_000, 6);
+    expect(propagated.positionEciMeters).not.toEqual(
+      propagateOrbit(reference, EPOCH + 100).positionEciMeters,
+    );
+  });
+
+  it("moves the epoch position around the same ring when only the phase changes", () => {
+    const reference = circularOrbit({ meanAnomalyAtEpochRad: 0 });
+    const rotated = createConfiguredCircularOrbit(reference, {
+      altitudeMeters: orbitalRadiusToAltitudeMeters(reference.semiMajorAxisMeters),
+      inclinationRad: reference.inclinationRad,
+      raanRad: reference.raanRad,
+      meanAnomalyAtEpochRad: Math.PI / 2,
+    });
+    const start = propagateOrbit(reference, EPOCH).positionEciMeters;
+    const quarterTurn = propagateOrbit(rotated, EPOCH).positionEciMeters;
+    expect(radiusOf(quarterTurn)).toBeCloseTo(DEMO_RADIUS, 6);
+    expect(radiusOf(start)).toBeCloseTo(DEMO_RADIUS, 6);
+    expect(dot(start, quarterTurn)).toBeLessThan(1);
+    // A quarter phase advance equals a quarter orbital period of propagation.
+    const quarterPeriod = computeOrbitalPeriodSeconds(DEMO_RADIUS) / 4;
+    const propagatedQuarter = propagateOrbit(reference, EPOCH + quarterPeriod).positionEciMeters;
+    expect(propagatedQuarter.x).toBeCloseTo(quarterTurn.x, 0);
+    expect(propagatedQuarter.y).toBeCloseTo(quarterTurn.y, 0);
+    expect(propagatedQuarter.z).toBeCloseTo(quarterTurn.z, 0);
+  });
+
+  it("rejects out-of-range orbit configuration values and keeps boundaries valid", () => {
+    const reference = circularOrbit();
+    const base = {
+      altitudeMeters: kmToMeters(1_200),
+      inclinationRad: degToRad(53),
+      raanRad: degToRad(15),
+      meanAnomalyAtEpochRad: 0,
+    };
+
+    expect(() =>
+      createConfiguredCircularOrbit(reference, {
+        ...base,
+        altitudeMeters: MIN_SATELLITE_ALTITUDE_METERS - 1,
+      }),
+    ).toThrow(/Altitude/);
+    expect(() =>
+      createConfiguredCircularOrbit(reference, {
+        ...base,
+        altitudeMeters: MAX_SATELLITE_ALTITUDE_METERS + 1,
+      }),
+    ).toThrow(/Altitude/);
+    expect(() =>
+      createConfiguredCircularOrbit(reference, { ...base, inclinationRad: degToRad(-0.1) }),
+    ).toThrow(/Inclination/);
+    expect(() =>
+      createConfiguredCircularOrbit(reference, { ...base, inclinationRad: degToRad(180.1) }),
+    ).toThrow(/Inclination/);
+    expect(() =>
+      createConfiguredCircularOrbit(reference, { ...base, raanRad: Number.NaN }),
+    ).toThrow(RangeError);
+    expect(() =>
+      createConfiguredCircularOrbit(reference, {
+        ...base,
+        meanAnomalyAtEpochRad: Number.POSITIVE_INFINITY,
+      }),
+    ).toThrow(RangeError);
+    expect(() =>
+      createConfiguredCircularOrbit(circularOrbit({ eccentricity: 0.1 }), base),
+    ).toThrow(/Elliptical/);
+
+    expect(() =>
+      createConfiguredCircularOrbit(reference, {
+        ...base,
+        altitudeMeters: MIN_SATELLITE_ALTITUDE_METERS,
+        inclinationRad: 0,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      createConfiguredCircularOrbit(reference, {
+        ...base,
+        altitudeMeters: MAX_SATELLITE_ALTITUDE_METERS,
+        inclinationRad: Math.PI,
+      }),
+    ).not.toThrow();
   });
 });

@@ -7,7 +7,7 @@ import { useSimulationStore } from "@/store/simulationStore";
 import type { OrbitalElements } from "@/types/space";
 import { OrbitalPath } from "./OrbitalPath";
 import { Satellite } from "./Satellite";
-import { ORBIT_PLANE_COLORS } from "./sceneConstants";
+import { ORBIT_PLANE_COLORS, SATELLITE_CATEGORY_COLORS } from "./satelliteVisuals";
 
 interface PlaneGroup {
   key: string;
@@ -20,9 +20,10 @@ interface PlaneGroup {
  * orbital track per distinct circular orbital plane.
  *
  * Satellites in the same plane (same radius, inclination, and RAAN) share one
- * track even when their phases differ. Positions are propagated per frame in
- * `Satellite` from the same orbital elements stored here; nothing is animated
- * or placed by hand.
+ * track even when their phases differ. Marker colours follow the satellite
+ * category; track colours follow the plane. Positions are propagated per frame
+ * in `Satellite` from the same orbital elements stored here; nothing is
+ * animated or placed by hand.
  */
 export function SatelliteLayer() {
   const satellites = useSimulationStore((state) => state.simulationState.satellites);
@@ -38,7 +39,6 @@ export function SatelliteLayer() {
 
   const groups = useMemo(() => {
     const planes = new Map<string, PlaneGroup>();
-    const colorByPlaneKey = new Map<string, string>();
     const planeKeyBySatelliteId = new Map<string, string>();
 
     for (const satellite of satellites) {
@@ -58,11 +58,10 @@ export function SatelliteLayer() {
       if (!planes.has(planeKey)) {
         const color = ORBIT_PLANE_COLORS[planes.size % ORBIT_PLANE_COLORS.length] ?? ORBIT_PLANE_COLORS[0];
         planes.set(planeKey, { key: planeKey, orbit: satellite.orbit, color });
-        colorByPlaneKey.set(planeKey, color);
       }
     }
 
-    return { planes: [...planes.values()], colorByPlaneKey, planeKeyBySatelliteId };
+    return { planes: [...planes.values()], planeKeyBySatelliteId };
   }, [satellites]);
 
   const selectedSatelliteId = selectedEntity?.kind === "satellite" ? selectedEntity.id : null;
@@ -85,7 +84,7 @@ export function SatelliteLayer() {
         if (planeKey === undefined) {
           return null;
         }
-        const color = groups.colorByPlaneKey.get(planeKey) ?? ORBIT_PLANE_COLORS[0];
+        const color = SATELLITE_CATEGORY_COLORS[satellite.category];
         return (
           <Satellite
             key={satellite.id}

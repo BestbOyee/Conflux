@@ -25,10 +25,26 @@ export interface CommunicationLink {
   destination: NetworkNodeRef;
   type: CommunicationLinkType;
   status: LinkStatus;
-  /** Link capacity. Megabits per second. */
+  /** Link capacity, constrained by the smaller endpoint capacity. Megabits per second. */
   capacityMbps: number;
   /** Fraction of capacity currently in use, in [0, 1]. */
   utilization: number;
   /** One-way latency estimate when the model provides one. Milliseconds. */
   latencyMs: number | null;
+  /** Straight-line distance between the endpoints at evaluation time. Meters. */
+  distanceMeters: number;
+  /** Satellite elevation above the station horizon for satellite-ground links; null for inter-satellite links. Radians. */
+  elevationRad: number | null;
+  /** Simplified offered demand allocated to this link. Megabits per second. */
+  allocatedDemandMbps: number;
+  /** Capacity not used by the current allocation. Megabits per second. */
+  remainingCapacityMbps: number;
+}
+
+/** Configurable network model settings for a scenario or engine. */
+export interface NetworkConfiguration {
+  /** When true, operational satellites may form inter-satellite links. */
+  interSatelliteLinksEnabled: boolean;
+  /** Simulated seconds between scheduled network graph rebuilds. */
+  networkUpdateIntervalSeconds: number;
 }

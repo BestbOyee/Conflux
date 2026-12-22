@@ -132,90 +132,90 @@ export function SimulationViewport() {
           <SimulationStatus />
         </div>
 
-        <div className="absolute right-3 top-3 flex flex-col items-end gap-1.5 sm:right-4 sm:top-4">
+        <div className="pointer-events-auto absolute right-3 top-3 flex flex-col items-end gap-1.5 sm:right-4 sm:top-4">
           <LayerControls />
-          <span className="hidden rounded border border-line/80 bg-void/60 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted backdrop-blur-sm sm:inline">
-            Frame · ECI
-          </span>
-          <details className="relative rounded border border-line/70 bg-void/75 px-2 py-1 text-[9px] leading-none text-ink-faint backdrop-blur-sm">
-            <summary className="cursor-pointer list-none select-none py-0.5 text-[9px] font-medium uppercase tracking-[0.12em] text-ink-muted hover:text-ink">
-              Legend
+          <details className="relative rounded border border-line/70 bg-void/75 px-2 py-1 text-[10px] leading-none text-ink-faint backdrop-blur-sm">
+            <summary className="cursor-pointer list-none select-none py-0.5 text-[10px] font-medium text-ink-muted hover:text-ink">
+              Legend & view info
             </summary>
             <div
               aria-label="Scene legend"
-              className="mt-1.5 flex w-44 flex-col gap-1 border-t border-line/60 pt-1.5"
+              className="mt-1.5 flex w-48 flex-col gap-1.5 border-t border-line/60 pt-2 text-[10px]"
             >
-            <span className="flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: SATELLITE_CATEGORY_COLORS.communication }}
-              />
-              Satellite
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 rotate-45"
-                style={{ backgroundColor: GROUND_STATION_COLOR }}
-              />
-              Ground station
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="h-[2px] w-3 rounded-full"
-                style={{ backgroundColor: SATELLITE_GROUND_LINK_COLOR }}
-              />
-              Sat-ground link
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="h-[2px] w-3 rounded-full"
-                style={{ backgroundColor: INTER_SATELLITE_LINK_COLOR }}
-              />
-              Inter-satellite link
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="h-[2px] w-3 rounded-full"
-                style={{ backgroundColor: FAILED_LINK_COLOR }}
-              />
-              Failed link
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 rounded-full border"
-                style={{ borderColor: AFFECTED_HIGHLIGHT_COLOR }}
-              />
-              Latest-event affected
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 rounded-full border"
-                style={{ borderColor: ANALYSIS_HIGHLIGHT_COLOR }}
-              />
-              Analysis highlight
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: PROPOSED_SATELLITE_COLOR }}
-              />
-              Proposed addition
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 rounded-full border border-cyan-300"
-              />
-              Ground-connected ring
-            </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: SATELLITE_CATEGORY_COLORS.communication }}
+                />
+                Satellite
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rotate-45"
+                  style={{ backgroundColor: GROUND_STATION_COLOR }}
+                />
+                Ground station
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-[2px] w-3 rounded-full"
+                  style={{ backgroundColor: SATELLITE_GROUND_LINK_COLOR }}
+                />
+                Sat-ground link
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-[2px] w-3 rounded-full"
+                  style={{ backgroundColor: INTER_SATELLITE_LINK_COLOR }}
+                />
+                Inter-satellite link
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-[2px] w-3 rounded-full"
+                  style={{ backgroundColor: FAILED_LINK_COLOR }}
+                />
+                Failed link
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 rounded-full border"
+                  style={{ borderColor: AFFECTED_HIGHLIGHT_COLOR }}
+                />
+                Latest-event affected
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 rounded-full border"
+                  style={{ borderColor: ANALYSIS_HIGHLIGHT_COLOR }}
+                />
+                Analysis highlight
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: PROPOSED_SATELLITE_COLOR }}
+                />
+                Proposed addition
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 rounded-full border border-cyan-300"
+                />
+                Ground-connected ring
+              </span>
+              <span className="mt-1 border-t border-line/60 pt-1.5 font-mono text-[9px] text-ink-faint">
+                Frame ECI · 1 unit = 6,371 km
+              </span>
             </div>
           </details>
         </div>
@@ -244,12 +244,9 @@ export function SimulationViewport() {
         ) : null}
 
         <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-3 sm:inset-x-4 sm:bottom-4">
-          <span className="rounded border border-line/70 bg-void/55 px-2.5 py-1.5 text-[10px] text-ink-faint backdrop-blur-sm">
+          <span className="rounded border border-line/70 bg-void/65 px-2.5 py-1.5 text-[10px] text-ink-faint backdrop-blur-sm">
             <span className="sm:hidden">Drag to orbit · Pinch to zoom · Tap to select</span>
-            <span className="hidden sm:inline">Drag to orbit · Scroll to zoom · Click a node or link to inspect · Markers enlarged for visibility</span>
-          </span>
-          <span className="hidden rounded border border-line/70 bg-void/55 px-2.5 py-1.5 font-mono text-[10px] text-ink-faint backdrop-blur-sm sm:inline">
-            1 scene unit = 6,371 km
+            <span className="hidden sm:inline">Drag to orbit · Scroll to zoom · Click a node or link to inspect</span>
           </span>
         </div>
       </div>

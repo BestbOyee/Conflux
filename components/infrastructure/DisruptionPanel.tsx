@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, ChevronDown, RotateCcw, Zap } from "lucide-react";
+import { AlertTriangle, RotateCcw, Zap } from "lucide-react";
 import { MAX_NODE_DEMAND_MBPS } from "@/lib/simulation/shared/constants";
 import { nodeKey } from "@/lib/simulation/network/communicationGraph";
 import { ExplanationButton } from "@/components/education/ExplanationButton";
+import { Collapsible } from "@/components/ui/Collapsible";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useFeedbackStore } from "@/store/feedbackStore";
 import { useInterfaceStore } from "@/store/interfaceStore";
@@ -17,18 +18,18 @@ interface Feedback {
 }
 
 const SECTION_LABEL_CLASS =
-  "text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-faint";
+  "text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-faint";
 
 const INPUT_CLASS =
-  "h-8 w-full rounded border border-line bg-void/60 px-2 font-mono text-[11px] text-ink focus:border-accent/60 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50";
+  "h-8 w-full min-w-0 rounded border border-line bg-void/60 px-2 font-mono text-[11px] text-ink focus:border-accent/60 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50";
 
 const BUTTON_CLASS =
-  "inline-flex h-7 cursor-pointer items-center justify-center rounded border px-2 text-[10px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex h-8 cursor-pointer items-center justify-center rounded border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40";
 
 /**
- * Disruption control panel. Every button dispatches a typed engine event;
- * validation and consequences live in the simulation engine. Controls are
- * disabled when the action is not valid for the selected target.
+ * Disruption controls. The default view offers one simple path: choose a
+ * satellite and disable or restore it. Other disruption types and overrides
+ * live behind an expandable section.
  */
 export function DisruptionPanel() {
   const satellites = useSimulationStore((state) => state.simulationState.satellites);
@@ -47,7 +48,6 @@ export function DisruptionPanel() {
   const restoreCommunicationLink = useSimulationStore((state) => state.restoreCommunicationLink);
   const setDemand = useSimulationStore((state) => state.setDemand);
   const reset = useSimulationStore((state) => state.reset);
-  const eventHistory = useSimulationStore((state) => state.simulationState.eventHistory);
   const highlightAffected = useInterfaceStore((state) => state.highlightAffected);
   const setHighlightAffected = useInterfaceStore((state) => state.setHighlightAffected);
   const selectedEntity = useInterfaceStore((state) => state.selectedEntity);
@@ -62,12 +62,10 @@ export function DisruptionPanel() {
   const [demandInput, setDemandInput] = useState("");
   const [powerInput, setPowerInput] = useState("");
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [expanded, setExpanded] = useState(true);
   const [confirmReset, setConfirmReset] = useState(false);
   const [syncedSelectionKey, setSyncedSelectionKey] = useState<string | null>(null);
 
-  // Selecting an object in the 3D scene or lists preselects the matching
-  // disruption target, so the workflow starts from the user's selection.
+  // Selecting an object in the scene or lists preselects the matching target.
   const selectionKey =
     selectedEntity === null ? null : `${selectedEntity.kind}:${selectedEntity.id}`;
   if (selectionKey !== syncedSelectionKey) {
@@ -86,7 +84,6 @@ export function DisruptionPanel() {
     }
   }
 
-  const latestEvent = eventHistory.length > 0 ? eventHistory[eventHistory.length - 1]! : null;
   const satellite = satellites.find((entry) => entry.id === selectedSatelliteId) ?? satellites[0];
   const station = groundStations.find((entry) => entry.id === selectedStationId) ?? groundStations[0];
 
@@ -135,7 +132,11 @@ export function DisruptionPanel() {
     );
   const stationOffline = station?.status === "offline";
 
-  const report = (outcome: SimulationEventOutcome, success: string, kind: "warning" | "success" | "info" = "warning"): void => {
+  const report = (
+    outcome: SimulationEventOutcome,
+    success: string,
+    kind: "warning" | "success" | "info" = "warning",
+  ): void => {
     if (outcome.accepted) {
       setFeedback({ tone: "ok", message: success });
       notify({ kind, message: success, detail: "See Event history for direct effects and consequences." });
@@ -147,50 +148,32 @@ export function DisruptionPanel() {
 
   return (
     <section
-      className="border-b border-line px-4 py-4"
+      className="border-b border-line px-4 py-3"
       aria-label="Disruption controls"
       data-explain-id="disruption-controls"
     >
-      <div className="flex items-center justify-between gap-2">
-        <h3 className={SECTION_LABEL_CLASS}>Disruption controls</h3>
-        <button
-          type="button"
-          onClick={() => setExpanded((value) => !value)}
-          aria-expanded={expanded}
-          className="inline-flex cursor-pointer items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-accent-strong"
-        >
-          <AlertTriangle aria-hidden="true" className="h-3 w-3" strokeWidth={1.75} />
-          {expanded ? "Hide" : "Show"}
-          <ChevronDown
-            aria-hidden="true"
-            className={`h-3 w-3 transition-transform ${expanded ? "rotate-180" : ""}`}
-          />
-        </button>
-      </div>
-
-      {expanded ? (
-        <div className="mt-3 space-y-3">
-          <p className="text-[10px] leading-relaxed text-ink-faint">
-            Workflow: select a target → configure or choose a disruption → apply it → inspect Event
-            history and consequences below → restore or reset.
-          </p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <ExplanationButton explanationId="cascading-failures" mode="chip" />
-            <ExplanationButton explanationId="redundancy" mode="chip" />
-          </div>
-          <label className="flex cursor-pointer items-center gap-2 text-[10px] text-ink-muted">
-            <input
-              type="checkbox"
-              checked={highlightAffected}
-              onChange={(event) => setHighlightAffected(event.target.checked)}
-              className="h-3.5 w-3.5 accent-sky-400"
-            />
-            Highlight infrastructure affected by the latest event
-          </label>
-
+      <Collapsible
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 text-warn" strokeWidth={1.75} />
+            Disruptions
+            {activeDisruptions.length > 0 ? (
+              <span className="rounded border border-warn/30 bg-warn/10 px-1.5 py-0.5 font-mono text-[9px] text-warn">
+                {activeDisruptions.length} active
+              </span>
+            ) : null}
+          </span>
+        }
+        description="Disable, restore, or overload a component"
+        headerRight={
+          <ExplanationButton explanationId="cascading-failures" />
+        }
+      >
+        <div className="space-y-3">
           <div className="rounded-md border border-line/70 bg-void/30 p-2.5">
-            <div className="text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
-              Satellite failure and power
+            <div className="flex items-center justify-between gap-2">
+              <div className={SECTION_LABEL_CLASS}>Satellite</div>
+              <ExplanationButton explanationId="redundancy" />
             </div>
             <select
               aria-label="Disruption satellite target"
@@ -202,17 +185,10 @@ export function DisruptionPanel() {
               {satellites.length === 0 ? <option value="">No satellites</option> : null}
               {satellites.map((entry) => (
                 <option key={entry.id} value={entry.id}>
-                  {entry.name} · {entry.status} · {entry.currentPowerWh.toFixed(0)} Wh
+                  {entry.name} · {entry.status}
                 </option>
               ))}
             </select>
-            {satellite !== undefined ? (
-              <p className="mt-1.5 text-[10px] text-ink-faint">
-                {satellite.currentPowerWh.toFixed(1)} / {satellite.powerCapacityWh.toFixed(0)} Wh ·
-                threshold {satellite.operationalPowerThresholdWh.toFixed(0)} Wh ·{" "}
-                {satellitePowerDepleted ? "power-depleted" : satellite.status}
-              </p>
-            ) : null}
             <div className="mt-2 grid grid-cols-2 gap-1.5">
               <button
                 type="button"
@@ -231,9 +207,7 @@ export function DisruptionPanel() {
               </button>
               <button
                 type="button"
-                disabled={
-                  satellite === undefined || !satelliteOffline || satellitePowerDepleted
-                }
+                disabled={satellite === undefined || !satelliteOffline || satellitePowerDepleted}
                 onClick={() => {
                   if (satellite === undefined) return;
                   report(enableSatellite(satellite.id), `${satellite.name} restored.`, "success");
@@ -242,6 +216,15 @@ export function DisruptionPanel() {
               >
                 Restore satellite
               </button>
+            </div>
+          </div>
+
+          <Collapsible
+            title="Power controls"
+            description="Deplete, restore, or set the selected satellite battery"
+            className="rounded-md border border-line/70 bg-void/30 px-2.5 py-2"
+          >
+            <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 disabled={satellite === undefined || satellitePowerDepleted}
@@ -300,180 +283,169 @@ export function DisruptionPanel() {
                 Set battery
               </button>
             </div>
-            {powerInput.trim() !== "" && !powerValid ? (
-              <p className="mt-1 text-[9px] text-danger">
-                Enter a value between 0 and {satellite?.powerCapacityWh ?? 0} Wh.
-              </p>
-            ) : null}
-          </div>
+          </Collapsible>
 
-          <div className="rounded-md border border-line/70 bg-void/30 p-2.5">
-            <div className="text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
-              Ground station outage
-            </div>
-            <select
-              aria-label="Disruption ground station target"
-              value={station?.id ?? ""}
-              onChange={(event) => setSelectedStationId(event.target.value)}
-              className={`${INPUT_CLASS} mt-1.5`}
-              disabled={groundStations.length === 0}
-            >
-              {groundStations.length === 0 ? <option value="">No ground stations</option> : null}
-              {groundStations.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.name} · {entry.status}
-                </option>
-              ))}
-            </select>
-            <div className="mt-2 grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                disabled={station === undefined || stationOffline}
-                onClick={() => {
-                  if (station === undefined) return;
-                  report(
-                    disableGroundStation(
-                      station.id,
-                      "Ground station outage applied from the disruption panel.",
-                    ),
-                    `${station.name} disabled.`,
-                  );
-                }}
-                className={`${BUTTON_CLASS} border-danger/35 bg-danger/10 text-danger hover:bg-danger/15`}
-              >
-                Disable station
-              </button>
-              <button
-                type="button"
-                disabled={station === undefined || !stationOffline}
-                onClick={() => {
-                  if (station === undefined) return;
-                  report(enableGroundStation(station.id), `${station.name} restored.`, "success");
-                }}
-                className={`${BUTTON_CLASS} border-signal/35 bg-signal/10 text-signal hover:bg-signal/15`}
-              >
-                Restore station
-              </button>
-            </div>
-          </div>
+          <Collapsible
+            title="More disruption types"
+            description="Ground station outage, link failure, and demand changes"
+            className="rounded-md border border-line/70 bg-void/30 px-2.5 py-2"
+          >
+            <div className="space-y-3">
+              <div>
+                <div className={SECTION_LABEL_CLASS}>Ground station outage</div>
+                <select
+                  aria-label="Disruption ground station target"
+                  value={station?.id ?? ""}
+                  onChange={(event) => setSelectedStationId(event.target.value)}
+                  className={`${INPUT_CLASS} mt-1.5`}
+                  disabled={groundStations.length === 0}
+                >
+                  {groundStations.length === 0 ? <option value="">No ground stations</option> : null}
+                  {groundStations.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.name} · {entry.status}
+                    </option>
+                  ))}
+                </select>
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={station === undefined || stationOffline}
+                    onClick={() => {
+                      if (station === undefined) return;
+                      report(
+                        disableGroundStation(station.id, "Ground station outage applied from the disruption panel."),
+                        `${station.name} disabled.`,
+                      );
+                    }}
+                    className={`${BUTTON_CLASS} border-danger/35 bg-danger/10 text-danger hover:bg-danger/15`}
+                  >
+                    Disable station
+                  </button>
+                  <button
+                    type="button"
+                    disabled={station === undefined || !stationOffline}
+                    onClick={() => {
+                      if (station === undefined) return;
+                      report(enableGroundStation(station.id), `${station.name} restored.`, "success");
+                    }}
+                    className={`${BUTTON_CLASS} border-signal/35 bg-signal/10 text-signal hover:bg-signal/15`}
+                  >
+                    Restore station
+                  </button>
+                </div>
+              </div>
 
-          <div className="rounded-md border border-line/70 bg-void/30 p-2.5">
-            <div className="text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
-              Communication link failure
-            </div>
-            <select
-              aria-label="Disruption link target"
-              value={linkId}
-              onChange={(event) => setSelectedLinkId(event.target.value)}
-              className={`${INPUT_CLASS} mt-1.5`}
-              disabled={linkOptions.length === 0}
-            >
-              {linkOptions.length === 0 ? <option value="">No links</option> : null}
-              {linkOptions.map((id) => (
-                <option key={id} value={id}>
-                  {id} · {failedLinkIds.includes(id) ? "failed" : "active"}
-                </option>
-              ))}
-            </select>
-            <p className="mt-1.5 text-[10px] text-ink-faint">
-              {link === undefined
-                ? failedLinkIds.includes(linkId)
-                  ? "Link is failed and not geometrically available. Restoring it will not create an active edge until visibility returns."
-                  : "Select an active link."
-                : `${link.type === "satellite-ground" ? "Satellite-ground" : "Inter-satellite"} · ${link.status}`}
-            </p>
-            <div className="mt-2 grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                disabled={!linkIsActive}
-                onClick={() => {
-                  report(
-                    failCommunicationLink(
-                      linkId,
-                      "Communication link failure applied from the disruption panel.",
-                    ),
-                    `Link ${linkId} marked failed.`,
-                    "warning",
-                  );
-                }}
-                className={`${BUTTON_CLASS} border-danger/35 bg-danger/10 text-danger hover:bg-danger/15`}
-              >
-                Interrupt link
-              </button>
-              <button
-                type="button"
-                disabled={!linkIsFailed}
-                onClick={() => {
-                  report(restoreCommunicationLink(linkId), `Link ${linkId} restored.`, "success");
-                }}
-                className={`${BUTTON_CLASS} border-signal/35 bg-signal/10 text-signal hover:bg-signal/15`}
-              >
-                Restore link
-              </button>
-            </div>
-          </div>
+              <div className="border-t border-line/70 pt-2.5">
+                <div className={SECTION_LABEL_CLASS}>Communication link failure</div>
+                <select
+                  aria-label="Disruption link target"
+                  value={linkId}
+                  onChange={(event) => setSelectedLinkId(event.target.value)}
+                  className={`${INPUT_CLASS} mt-1.5`}
+                  disabled={linkOptions.length === 0}
+                >
+                  {linkOptions.length === 0 ? <option value="">No links</option> : null}
+                  {linkOptions.map((id) => (
+                    <option key={id} value={id}>
+                      {id} · {failedLinkIds.includes(id) ? "failed" : "active"}
+                    </option>
+                  ))}
+                </select>
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={!linkIsActive}
+                    onClick={() => {
+                      report(
+                        failCommunicationLink(linkId, "Communication link failure applied from the disruption panel."),
+                        `Link ${linkId} marked failed.`,
+                        "warning",
+                      );
+                    }}
+                    className={`${BUTTON_CLASS} border-danger/35 bg-danger/10 text-danger hover:bg-danger/15`}
+                  >
+                    Interrupt link
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!linkIsFailed}
+                    onClick={() => {
+                      report(restoreCommunicationLink(linkId), `Link ${linkId} restored.`, "success");
+                    }}
+                    className={`${BUTTON_CLASS} border-signal/35 bg-signal/10 text-signal hover:bg-signal/15`}
+                  >
+                    Restore link
+                  </button>
+                </div>
+              </div>
 
-          <div className="rounded-md border border-line/70 bg-void/30 p-2.5">
-            <div className="text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
-              Communication demand
+              <div className="border-t border-line/70 pt-2.5">
+                <div className={SECTION_LABEL_CLASS}>Communication demand</div>
+                <select
+                  aria-label="Demand node target"
+                  value={activeDemandKey}
+                  onChange={(event) => setDemandNodeKey(event.target.value)}
+                  className={`${INPUT_CLASS} mt-1.5`}
+                  disabled={demandNodeOptions.length === 0}
+                >
+                  {demandNodeOptions.length === 0 ? <option value="">No nodes</option> : null}
+                  {demandNodeOptions.map((option) => (
+                    <option key={option.key} value={option.key}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1.5 text-[10px] text-ink-faint">
+                  Current:{" "}
+                  {Object.prototype.hasOwnProperty.call(demandByNodeKey, activeDemandKey)
+                    ? `${(demandByNodeKey[activeDemandKey] ?? 0).toFixed(0)} Mbps`
+                    : "default (120 sat-ground / 30 relay)"}
+                </p>
+                <div className="mt-2 flex items-center gap-1.5">
+                  <input
+                    aria-label="Demand Mbps"
+                    type="number"
+                    min={0}
+                    max={MAX_NODE_DEMAND_MBPS}
+                    step="10"
+                    value={demandInput}
+                    onChange={(event) => setDemandInput(event.target.value)}
+                    placeholder="Demand Mbps"
+                    className={INPUT_CLASS}
+                  />
+                  <button
+                    type="button"
+                    disabled={!demandValid || activeDemandKey === ""}
+                    onClick={() => {
+                      const separator = activeDemandKey.indexOf(":");
+                      const kind = activeDemandKey.slice(0, separator);
+                      const id = activeDemandKey.slice(separator + 1);
+                      if ((kind !== "satellite" && kind !== "ground-station") || id.length === 0) return;
+                      report(
+                        setDemand({ kind, id }, parsedDemand),
+                        `Demand applied: ${parsedDemand.toFixed(1)} Mbps on ${id}.`,
+                        "info",
+                      );
+                    }}
+                    className={`${BUTTON_CLASS} shrink-0 border-line text-ink-muted hover:border-line-strong hover:text-ink`}
+                  >
+                    Apply demand
+                  </button>
+                </div>
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 border-t border-line/70 pt-2.5 text-[11px] text-ink-muted">
+                <input
+                  type="checkbox"
+                  checked={highlightAffected}
+                  onChange={(event) => setHighlightAffected(event.target.checked)}
+                  className="h-3.5 w-3.5 accent-sky-400"
+                />
+                Highlight affected infrastructure in 3D
+              </label>
             </div>
-            <select
-              aria-label="Demand node target"
-              value={activeDemandKey}
-              onChange={(event) => setDemandNodeKey(event.target.value)}
-              className={`${INPUT_CLASS} mt-1.5`}
-              disabled={demandNodeOptions.length === 0}
-            >
-              {demandNodeOptions.length === 0 ? <option value="">No nodes</option> : null}
-              {demandNodeOptions.map((option) => (
-                <option key={option.key} value={option.key}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <p className="mt-1.5 text-[10px] text-ink-faint">
-              Current:{" "}
-              {Object.prototype.hasOwnProperty.call(demandByNodeKey, activeDemandKey)
-                ? `${(demandByNodeKey[activeDemandKey] ?? 0).toFixed(0)} Mbps`
-                : "default link demand (120 sat-ground / 30 inter-sat)"}
-            </p>
-            <div className="mt-2 flex items-center gap-1.5">
-              <input
-                aria-label="Demand Mbps"
-                type="number"
-                min={0}
-                max={MAX_NODE_DEMAND_MBPS}
-                step="10"
-                value={demandInput}
-                onChange={(event) => setDemandInput(event.target.value)}
-                placeholder="Demand Mbps"
-                className={INPUT_CLASS}
-              />
-              <button
-                type="button"
-                disabled={!demandValid || activeDemandKey === ""}
-                onClick={() => {
-                  const separator = activeDemandKey.indexOf(":");
-                  const kind = activeDemandKey.slice(0, separator);
-                  const id = activeDemandKey.slice(separator + 1);
-                  if ((kind !== "satellite" && kind !== "ground-station") || id.length === 0) return;
-                  report(
-                    setDemand({ kind, id }, parsedDemand),
-                    `Demand applied: ${parsedDemand.toFixed(1)} Mbps on ${id}.`,
-                    "info",
-                  );
-                }}
-                className={`${BUTTON_CLASS} shrink-0 border-line text-ink-muted hover:border-line-strong hover:text-ink`}
-              >
-                Apply demand
-              </button>
-            </div>
-            {demandInput.trim() !== "" && !demandValid ? (
-              <p className="mt-1 text-[9px] text-danger">
-                Enter demand from 0 to {MAX_NODE_DEMAND_MBPS.toLocaleString("en-US")} Mbps.
-              </p>
-            ) : null}
-          </div>
+          </Collapsible>
 
           {feedback !== null ? (
             <p
@@ -488,55 +460,16 @@ export function DisruptionPanel() {
             </p>
           ) : null}
 
-          {latestEvent !== null ? (
-            <div className="cf-panel-inset p-2.5" aria-label="Latest change summary">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-ink-faint">
-                  Latest change
-                </span>
-                <span
-                  className={`cf-badge ${
-                    latestEvent.source === "user"
-                      ? "cf-badge-selected"
-                      : latestEvent.source === "automatic"
-                        ? "cf-badge-failed"
-                        : "cf-badge-degraded"
-                  }`}
-                >
-                  {latestEvent.source === "user"
-                    ? "User-initiated"
-                    : latestEvent.source === "automatic"
-                      ? "Automatic consequence"
-                      : "Scenario event"}
-                </span>
-              </div>
-              <p className="mt-1.5 text-[10px] leading-relaxed text-ink-muted">
-                {latestEvent.description}
-              </p>
-              <p className="mt-1 font-mono text-[9px] text-ink-faint">
-                {latestEvent.directEffects.length} direct {"effect" + (latestEvent.directEffects.length === 1 ? "" : "s")} ·{" "}
-                {latestEvent.consequences.length} indirect {"consequence" + (latestEvent.consequences.length === 1 ? "" : "s")} ·{" "}
-                {latestEvent.affectedLinkIds.length} affected link(s)
-              </p>
-            </div>
-          ) : null}
-
           <button
             type="button"
             onClick={() => setConfirmReset(true)}
-            className="inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-line text-[11px] text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
+            className="cf-btn h-8 w-full"
           >
             <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
             Reset experiment
           </button>
-          <p className="text-[10px] leading-relaxed text-ink-faint">
-            Every control dispatches a typed simulation event. Failed links stay unavailable until
-            restored. Disconnected nodes remain operational and appear as consequences, not as
-            failed infrastructure. Blue tags mark user actions; amber/red tags mark scenario or
-            automatic events.
-          </p>
         </div>
-      ) : null}
+      </Collapsible>
 
       <ConfirmDialog
         open={confirmReset}

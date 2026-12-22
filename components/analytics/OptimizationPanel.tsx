@@ -9,6 +9,7 @@ import {
   validateConfigurationStructure,
 } from "@/lib/simulation/analysis/configuration";
 import { ExplanationButton } from "@/components/education/ExplanationButton";
+import { Collapsible } from "@/components/ui/Collapsible";
 import { createDefaultCandidateSet } from "@/lib/simulation/optimization/candidates";
 import { describeOptimizationAction } from "@/lib/simulation/optimization/optimizer";
 import type {
@@ -357,10 +358,8 @@ export function OptimizationPanel({
           <div className="font-semibold uppercase tracking-[0.14em] text-accent-strong">
             Experiment D · Design a Resilient Constellation
           </div>
-          <p className="mt-1">
-            Budget {formatCost(experiment.budget.totalBudget)} total · targets: minimum sampled coverage {formatFraction(experiment.targetCoverage)},
-            average ground-connected satellites {formatFraction(experiment.targetGroundConnectivity)}, post-disruption resilience {formatScore(experiment.constraints.minPerformanceAfterDisruption ?? null)}.
-            The optimizer proposes a best-found feasible recommendation from the available additions. Use Design to build your own configuration and Compare to test both under the same conditions.
+          <p className="mt-1 text-[11px]">
+            Budget {formatCost(experiment.budget.totalBudget)} · coverage target {formatFraction(experiment.targetCoverage)} · ground target {formatFraction(experiment.targetGroundConnectivity)} · post-disruption target {formatScore(experiment.constraints.minPerformanceAfterDisruption ?? null)}. Results are best-found, not a global proof.
           </p>
         </section>
       ) : null}
@@ -377,7 +376,7 @@ export function OptimizationPanel({
               <select
                 value={objective}
                 onChange={(event) => setObjective(event.target.value as OptimizationObjective)}
-                className="h-7 cursor-pointer rounded border border-line bg-void/50 px-2 text-[10px] text-ink focus:border-accent/60 focus:outline-none"
+                className="h-8 cursor-pointer rounded border border-line bg-void/50 px-2 text-[10px] text-ink focus:border-accent/60 focus:outline-none"
               >
                 {(Object.keys(OBJECTIVE_LABELS) as OptimizationObjective[]).map((entry) => (
                   <option key={entry} value={entry}>
@@ -386,93 +385,120 @@ export function OptimizationPanel({
                 ))}
               </select>
             </Field>
-            <Field label="Simulated budget model">
-              <span className="flex h-7 items-center rounded border border-line bg-void/25 px-2 font-mono text-[9px] text-ink-faint">
-                Baseline assets {formatCost(baselineCost)} · relative units
-              </span>
-            </Field>
-            <Field label="Total budget">
+            <Field label="Total budget (relative units)">
               <input type="number" min={0} step="10" value={totalBudget} onChange={(event) => setTotalBudget(Math.max(0, Number(event.target.value) || 0))} className={smallInputClass()} />
             </Field>
-            <Field label="Satellite deployment cost">
-              <input type="number" min={0} step="5" value={satelliteCost} onChange={(event) => setSatelliteCost(Math.max(0, Number(event.target.value) || 0))} className={smallInputClass()} />
-            </Field>
-            <Field label="Ground station cost">
-              <input type="number" min={0} step="5" value={groundStationCost} onChange={(event) => setGroundStationCost(Math.max(0, Number(event.target.value) || 0))} className={smallInputClass()} />
-            </Field>
-            <Field label="Capacity upgrade / 100 Mbps">
-              <input type="number" min={0} step="1" value={capacityCost} onChange={(event) => setCapacityCost(Math.max(0, Number(event.target.value) || 0))} className={smallInputClass()} />
-            </Field>
           </div>
 
-          <div className="mt-3 border-t border-line/70 pt-3">
-            <div className={LABEL}>Constraints</div>
-            <div className="mt-2 grid gap-2 sm:grid-cols-3">
-              <Field label="Max satellites">
-                <input type="number" min={0} step="1" value={maxSatellites} onChange={(event) => setMaxSatellites(event.target.value)} className={smallInputClass()} placeholder="none" />
-              </Field>
-              <Field label="Max ground stations">
-                <input type="number" min={0} step="1" value={maxGroundStations} onChange={(event) => setMaxGroundStations(event.target.value)} className={smallInputClass()} placeholder="none" />
-              </Field>
-              <Field label="Min sampled coverage (%)">
-                <input type="number" min={0} max={100} step="1" value={minCoveragePct} onChange={(event) => setMinCoveragePct(event.target.value)} className={smallInputClass()} placeholder="none" />
-              </Field>
-              <Field label="Min network connectivity (%)">
-                <input type="number" min={0} max={100} step="1" value={minNetworkPct} onChange={(event) => setMinNetworkPct(event.target.value)} className={smallInputClass()} placeholder="none" />
-              </Field>
-              <Field label="Min demand served (%)">
-                <input type="number" min={0} max={100} step="1" value={minDemandPct} onChange={(event) => setMinDemandPct(event.target.value)} className={smallInputClass()} placeholder="none" />
-              </Field>
-              <Field label="Required post-disruption score">
-                <input type="number" min={0} max={100} step="1" value={minDisruptionScore} onChange={(event) => setMinDisruptionScore(event.target.value)} className={smallInputClass()} placeholder="none" />
-              </Field>
-            </div>
-            <p className="mt-1.5 text-[9px] leading-relaxed text-ink-faint">
-              Coverage, connectivity, and demand targets are checked at the minimum sampled value across the observation window.
-              The disruption target is checked against the worst selected test. Missing metrics cause rejection, not silent zero.
-            </p>
+          <div className="mt-2.5 flex flex-wrap gap-1.5 text-[10px] text-ink-faint">
+            <span className="rounded border border-line px-1.5 py-0.5">
+              Baseline assets {formatCost(baselineCost)}
+            </span>
+            <span className="rounded border border-line px-1.5 py-0.5">
+              Max sats {maxSatellites || "—"}
+            </span>
+            <span className="rounded border border-line px-1.5 py-0.5">
+              Max stations {maxGroundStations || "—"}
+            </span>
+            <span className="rounded border border-line px-1.5 py-0.5">
+              Coverage ≥ {minCoveragePct || "—"}%
+            </span>
+            <span className="rounded border border-line px-1.5 py-0.5">
+              Network ≥ {minNetworkPct || "—"}%
+            </span>
+            <span className="rounded border border-line px-1.5 py-0.5">
+              Demand ≥ {minDemandPct || "—"}%
+            </span>
+            <span className="rounded border border-line px-1.5 py-0.5">
+              Post-disruption ≥ {minDisruptionScore || "—"}
+            </span>
           </div>
 
-          <div className="mt-3 border-t border-line/70 pt-3">
-            <div className={LABEL}>Observation window and disruption tests</div>
-            <div className="mt-2 grid gap-2 sm:grid-cols-4">
-              <Field label="Window (min)">
-                <input type="number" min={0} step="5" value={windowMinutes} onChange={(event) => setWindowMinutes(Math.max(0, Number(event.target.value) || 0))} className={smallInputClass()} />
+          <Collapsible
+            title="Advanced settings"
+            description="Cost model, constraint inputs, observation window, and disruption tests"
+            className="mt-3 border-t border-line/70 pt-3"
+          >
+            <div className="grid gap-2 sm:grid-cols-3">
+              <Field label="Satellite deployment cost">
+                <input type="number" min={0} step="5" value={satelliteCost} onChange={(event) => setSatelliteCost(Math.max(0, Number(event.target.value) || 0))} className={smallInputClass()} />
               </Field>
-              <Field label="Sample step (min)">
-                <input type="number" min={1} step="5" value={stepMinutes} onChange={(event) => setStepMinutes(Math.max(1, Number(event.target.value) || 1))} className={smallInputClass()} />
+              <Field label="Ground station cost">
+                <input type="number" min={0} step="5" value={groundStationCost} onChange={(event) => setGroundStationCost(Math.max(0, Number(event.target.value) || 0))} className={smallInputClass()} />
               </Field>
-              <Field label="Max evaluations">
-                <input type="number" min={1} step="10" value={maxEvaluations} onChange={(event) => setMaxEvaluations(Math.max(1, Number(event.target.value) || 1))} className={smallInputClass()} />
-              </Field>
-              <Field label="Max iterations">
-                <input type="number" min={0} step="1" value={maxIterations} onChange={(event) => setMaxIterations(Math.max(0, Number(event.target.value) || 0))} className={smallInputClass()} />
+              <Field label="Capacity upgrade / 100 Mbps">
+                <input type="number" min={0} step="1" value={capacityCost} onChange={(event) => setCapacityCost(Math.max(0, Number(event.target.value) || 0))} className={smallInputClass()} />
               </Field>
             </div>
-            <div className="mt-2 grid gap-1 sm:grid-cols-2">
-              {defaultTests.map((test) => (
-                <label key={test.kind} className="flex cursor-pointer items-center gap-2 text-[10px] text-ink-muted">
-                  <input
-                    type="checkbox"
-                    checked={selectedKinds.has(test.kind)}
-                    onChange={() => {
-                      setSelectedKinds((previous) => {
-                        const next = new Set(previous);
-                        if (next.has(test.kind)) next.delete(test.kind);
-                        else next.add(test.kind);
-                        return next;
-                      });
-                    }}
-                    className="accent-sky-400"
-                  />
-                  {test.label}
-                </label>
-              ))}
+
+            <div className="mt-3 border-t border-line/70 pt-3">
+              <div className={LABEL}>Constraints</div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                <Field label="Max satellites">
+                  <input type="number" min={0} step="1" value={maxSatellites} onChange={(event) => setMaxSatellites(event.target.value)} className={smallInputClass()} placeholder="none" />
+                </Field>
+                <Field label="Max ground stations">
+                  <input type="number" min={0} step="1" value={maxGroundStations} onChange={(event) => setMaxGroundStations(event.target.value)} className={smallInputClass()} placeholder="none" />
+                </Field>
+                <Field label="Min sampled coverage (%)">
+                  <input type="number" min={0} max={100} step="1" value={minCoveragePct} onChange={(event) => setMinCoveragePct(event.target.value)} className={smallInputClass()} placeholder="none" />
+                </Field>
+                <Field label="Min network connectivity (%)">
+                  <input type="number" min={0} max={100} step="1" value={minNetworkPct} onChange={(event) => setMinNetworkPct(event.target.value)} className={smallInputClass()} placeholder="none" />
+                </Field>
+                <Field label="Min demand served (%)">
+                  <input type="number" min={0} max={100} step="1" value={minDemandPct} onChange={(event) => setMinDemandPct(event.target.value)} className={smallInputClass()} placeholder="none" />
+                </Field>
+                <Field label="Required post-disruption score">
+                  <input type="number" min={0} max={100} step="1" value={minDisruptionScore} onChange={(event) => setMinDisruptionScore(event.target.value)} className={smallInputClass()} placeholder="none" />
+                </Field>
+              </div>
+              <p className="mt-1.5 text-[10px] leading-relaxed text-ink-faint">
+                Coverage, connectivity, and demand targets are checked at the minimum sampled value. The disruption target uses the worst selected test. Missing metrics reject a candidate.
+              </p>
             </div>
-            <p className="mt-1 text-[9px] leading-relaxed text-ink-faint">
-              Disruption tests use the Phase 4 event engine in isolated engines. The same tests are used in Compare and Design.
-            </p>
-          </div>
+
+            <div className="mt-3 border-t border-line/70 pt-3">
+              <div className={LABEL}>Observation window and disruption tests</div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-4">
+                <Field label="Window (min)">
+                  <input type="number" min={0} step="5" value={windowMinutes} onChange={(event) => setWindowMinutes(Math.max(0, Number(event.target.value) || 0))} className={smallInputClass()} />
+                </Field>
+                <Field label="Sample step (min)">
+                  <input type="number" min={1} step="5" value={stepMinutes} onChange={(event) => setStepMinutes(Math.max(1, Number(event.target.value) || 1))} className={smallInputClass()} />
+                </Field>
+                <Field label="Max evaluations">
+                  <input type="number" min={1} step="10" value={maxEvaluations} onChange={(event) => setMaxEvaluations(Math.max(1, Number(event.target.value) || 1))} className={smallInputClass()} />
+                </Field>
+                <Field label="Max iterations">
+                  <input type="number" min={0} step="1" value={maxIterations} onChange={(event) => setMaxIterations(Math.max(0, Number(event.target.value) || 0))} className={smallInputClass()} />
+                </Field>
+              </div>
+              <div className="mt-2 grid gap-1 sm:grid-cols-2">
+                {defaultTests.map((test) => (
+                  <label key={test.kind} className="flex cursor-pointer items-center gap-2 text-[10px] text-ink-muted">
+                    <input
+                      type="checkbox"
+                      checked={selectedKinds.has(test.kind)}
+                      onChange={() => {
+                        setSelectedKinds((previous) => {
+                          const next = new Set(previous);
+                          if (next.has(test.kind)) next.delete(test.kind);
+                          else next.add(test.kind);
+                          return next;
+                        });
+                      }}
+                      className="accent-sky-400"
+                    />
+                    {test.label}
+                  </label>
+                ))}
+              </div>
+              <p className="mt-1 text-[10px] leading-relaxed text-ink-faint">
+                Tests use isolated copies of the event engine. Compare and Design reuse them.
+              </p>
+            </div>
+          </Collapsible>
 
           {baselineStructure.violations.length > 0 ? (
             <p className="mt-2 rounded border border-warn/30 bg-warn/[0.06] px-2 py-1.5 text-[9px] leading-relaxed text-warn">
@@ -553,10 +579,8 @@ export function OptimizationPanel({
             ) : null}
           </div>
           {optimizerResult === null ? (
-            <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
-              No optimization has been run for this configuration yet. Choose an objective and constraints, then run the optimizer.
-              The result is calculated in a Web Worker using isolated copies of the simulation engine; the active simulation is never changed.
-              The algorithm is a deterministic greedy heuristic and does not claim global optimality.
+            <p className="mt-2 text-[11px] leading-relaxed text-ink-faint">
+              No result yet. Choose an objective and click Run optimizer. The search runs on isolated copies of the simulation; the active scenario is not changed.
             </p>
           ) : (
             <div className="mt-2 space-y-3 text-[10px]">
@@ -587,7 +611,7 @@ export function OptimizationPanel({
                       ["Avg demand served", `${formatFraction(baseSummary?.averageDemandServed ?? null)} → ${formatFraction(bestSummary?.averageDemandServed ?? null)}`],
                       ["Avg resilience score", `${formatScore(baseSummary?.averageResilienceScore ?? null)} → ${formatScore(bestSummary?.averageResilienceScore ?? null)}`],
                       ["Post-disruption (worst)", `${formatScore(baseSummary?.worstPostDisruptionResilience ?? null)} → ${formatScore(bestSummary?.worstPostDisruptionResilience ?? null)}`],
-                    ].map(([label, value]) => (
+                    ].slice(0, 8).map(([label, value]) => (
                       <div key={label} className="rounded border border-line/60 bg-void/25 p-2">
                         <div className="text-[9px] uppercase tracking-[0.08em] text-ink-faint">{label}</div>
                         <div className="mt-0.5 font-mono text-[10px] text-ink">{value}</div>

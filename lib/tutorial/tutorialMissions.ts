@@ -764,7 +764,7 @@ export const TUTORIAL_MISSIONS: readonly TutorialMission[] = [
         missionId: "engineer-system",
         title: "Inspect bottlenecks",
         instruction:
-          "Open the Bottlenecks tab and open the Bottlenecks explanation. Find the top critical node or overloaded link.",
+          "Switch to Analysis, open the Bottlenecks tab, and open the Bottlenecks explanation. Find the top critical node or overloaded link.",
         detail:
           "A bottleneck is a node, link, or resource whose limits or position constrain performance. CONFLUX finds structural bottlenecks with hypothetical single-node removal and reports capacity bottlenecks separately.",
         explanationIds: ["bottlenecks"],
@@ -772,6 +772,7 @@ export const TUTORIAL_MISSIONS: readonly TutorialMission[] = [
           selectors: [
             "[data-explain-id='bottlenecks']",
             "[data-tutorial-id='analytics-tab-bottlenecks']",
+            "[data-tutorial-id='workspace-switch-analysis']",
           ],
           label: "Bottlenecks tab",
         },
@@ -780,7 +781,7 @@ export const TUTORIAL_MISSIONS: readonly TutorialMission[] = [
           { type: "explanation-opened", explanationId: "bottlenecks" },
         ),
         completionMessage: "Bottlenecks inspected.",
-        hint: "Open Bottlenecks, then open the Bottlenecks explanation.",
+        hint: "Switch to Analysis, open Bottlenecks, then open the Bottlenecks explanation.",
         simulationRequirement: {
           scenarioId: RESILIENT_CONSTELLATION_EXPERIMENT_ID,
           description: "This mission uses Experiment D — Design a Resilient Constellation.",
@@ -791,11 +792,14 @@ export const TUTORIAL_MISSIONS: readonly TutorialMission[] = [
         id: "m5-back-optimize",
         missionId: "engineer-system",
         title: "Return to Optimize",
-        instruction: "Open the Optimize tab to configure and run the search.",
+        instruction: "Switch to Optimization and keep Optimize selected to configure and run the search.",
         detail:
           "The baseline is the reduced Experiment D constellation. Candidate additions have simulated costs; the budget limits what can be chosen.",
         target: {
-          selectors: ["[data-tutorial-id='analytics-tab-optimize']"],
+          selectors: [
+            "[data-tutorial-id='analytics-tab-optimize']",
+            "[data-tutorial-id='workspace-switch-optimization']",
+          ],
           label: "Optimize tab",
         },
         completion: {
@@ -805,7 +809,7 @@ export const TUTORIAL_MISSIONS: readonly TutorialMission[] = [
           analyticsTab: "optimize",
         },
         completionMessage: "Optimize tab open.",
-        hint: "Select the Optimize tab above the analysis panels.",
+        hint: "Switch to Optimization above the panels.",
         simulationRequirement: {
           scenarioId: RESILIENT_CONSTELLATION_EXPERIMENT_ID,
           description: "This mission uses Experiment D — Design a Resilient Constellation.",
@@ -836,11 +840,14 @@ export const TUTORIAL_MISSIONS: readonly TutorialMission[] = [
         id: "m5-open-compare",
         missionId: "engineer-system",
         title: "Open Compare",
-        instruction: "Open the Compare tab to compare configurations.",
+        instruction: "Switch to Analysis and open Compare to compare configurations.",
         detail:
           "Comparison evaluates two configurations under the same epoch, sample times, weights, coverage settings, and disruption tests.",
         target: {
-          selectors: ["[data-tutorial-id='analytics-tab-compare']"],
+          selectors: [
+            "[data-tutorial-id='analytics-tab-compare']",
+            "[data-tutorial-id='workspace-switch-analysis']",
+          ],
           label: "Compare tab",
         },
         completion: {
@@ -849,7 +856,7 @@ export const TUTORIAL_MISSIONS: readonly TutorialMission[] = [
           analyticsTab: "compare",
         },
         completionMessage: "Compare tab open.",
-        hint: "Select the Compare tab above the analysis panels.",
+        hint: "Switch to Analysis above the panels, then select Compare.",
         simulationRequirement: {
           scenarioId: RESILIENT_CONSTELLATION_EXPERIMENT_ID,
           description: "This mission uses Experiment D — Design a Resilient Constellation.",

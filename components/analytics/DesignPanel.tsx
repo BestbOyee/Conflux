@@ -8,6 +8,7 @@ import {
   validateConfigurationStructure,
 } from "@/lib/simulation/analysis/configuration";
 import { ExplanationButton } from "@/components/education/ExplanationButton";
+import { Collapsible } from "@/components/ui/Collapsible";
 import { evaluateConfigurationAtTimes } from "@/lib/simulation/analysis/evaluation";
 import { runDisruptionTestSuite } from "@/lib/simulation/analysis/disruptionTesting";
 import {
@@ -251,9 +252,8 @@ export function DesignPanel({
               </div>
               <ExplanationButton explanationId="optimization" />
             </div>
-            <p className="mt-1 max-w-3xl text-[10px] leading-relaxed text-ink-faint">
-              Select proposed additions or changes. Every metric is recomputed by an isolated engine at t = 0, 30, and 60 minutes.
-              Changes stay hypothetical until you preview them; they never modify the active simulation.
+            <p className="mt-1 text-[11px] text-ink-faint">
+              Select proposed changes, then evaluate them in an isolated engine. Nothing changes in the active simulation.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -286,17 +286,20 @@ export function DesignPanel({
       <div className="grid gap-3 lg:grid-cols-[1fr_1fr]">
         <section className={CARD}>
           <div className={LABEL}>Available changes</div>
-          <div className="mt-2 max-h-[420px] space-y-3 overflow-y-auto pr-1">
+          <div className="mt-2 space-y-1.5">
             {groups.map((group) => {
               const indexed = actions
                 .map((action, index) => ({ action, index }))
                 .filter(({ action }) => group.predicate(action));
               if (indexed.length === 0) return null;
+              const selectedCount = indexed.filter(({ index }) => selected.has(index)).length;
               return (
-                <div key={group.title}>
-                  <div className="mb-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-ink-faint">
-                    {group.title} ({indexed.length})
-                  </div>
+                <Collapsible
+                  key={group.title}
+                  title={`${group.title} (${indexed.length}${selectedCount > 0 ? ` · ${selectedCount} selected` : ""})`}
+                  defaultOpen={group.title === "Add satellites"}
+                  className="border-b border-line/50 pb-2 last:border-0"
+                >
                   <ul className="space-y-1">
                     {indexed.map(({ action, index }) => (
                       <li key={`${index}:${action.kind}`}>
@@ -323,7 +326,7 @@ export function DesignPanel({
                       </li>
                     ))}
                   </ul>
-                </div>
+                </Collapsible>
               );
             })}
           </div>

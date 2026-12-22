@@ -8,6 +8,7 @@ import {
   createScenarioById,
 } from "@/lib/scenarios/scenarioRegistry";
 import { ExplanationButton } from "@/components/education/ExplanationButton";
+import { Collapsible } from "@/components/ui/Collapsible";
 import { configurationFromScenario } from "@/lib/simulation/analysis/configuration";
 import { compareConfigurations } from "@/lib/simulation/analysis/comparison";
 import { createDefaultDisruptionTests } from "@/lib/simulation/analysis/disruptionTesting";
@@ -250,9 +251,8 @@ export function ComparisonPanel({
               <div className={LABEL}>Scenario comparison</div>
               <ExplanationButton explanationId="optimization" />
             </div>
-            <p className="mt-1 max-w-3xl text-[10px] leading-relaxed text-ink-faint">
-              Both configurations are evaluated at the same absolute epoch and the same simulation sample times, with the same weights,
-              coverage settings, and disruption tests. Differences in source epoch are normalized to a common epoch.
+            <p className="mt-1 text-[11px] text-ink-faint">
+              Both configurations are evaluated at the same epoch, sample times, weights, coverage settings, and disruption tests.
             </p>
           </div>
           {result !== null ? (
@@ -307,7 +307,12 @@ export function ComparisonPanel({
           </label>
         </div>
 
-        <div className="mt-3 grid gap-2 sm:grid-cols-4">
+        <Collapsible
+          title="Comparison settings"
+          description="Observation window, sample step, and disruption tests"
+          className="mt-3 border-t border-line/70 pt-3"
+        >
+        <div className="grid gap-2 sm:grid-cols-4">
           <label className="flex flex-col gap-1 text-[10px] text-ink-faint">
             Window (min)
             <input
@@ -361,6 +366,7 @@ export function ComparisonPanel({
             </div>
           </div>
         </div>
+        </Collapsible>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -439,6 +445,12 @@ export function ComparisonPanel({
             </p>
           </section>
 
+          <Collapsible
+            title="Charts & detailed breakdown"
+            description="Charts, configuration differences, and disruption test results"
+            className={CARD}
+          >
+          <div className="space-y-3">
           <section className={CARD}>
             <div className={LABEL}>Charts</div>
             <div className="mt-2">
@@ -544,6 +556,8 @@ export function ComparisonPanel({
               )}
             </section>
           </div>
+          </div>
+          </Collapsible>
         </>
       ) : null}
     </div>

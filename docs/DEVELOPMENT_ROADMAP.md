@@ -524,6 +524,43 @@ Remaining limitations:
 - No automated browser E2E suite; manual browser verification is documented in
   the phase report.
 
+## Phase 6 extension — UX simplification and information architecture (complete)
+
+- [x] **UX audit:** inspected all major workspaces on desktop and mobile and wrote
+  `docs/UX_AUDIT.md` with the major density, duplication, navigation, and mobile
+  problems plus proposed solutions.
+- [x] **Five-workspace shell:** compact sidebar/header/navigation focus on
+  Simulation, Infrastructure, Experiments, Analysis, and Optimization, plus
+  CONFLUX Academy; removed sidebar descriptions, legend block, and environment
+  card. Analysis and Optimization share `/analytics` with only the active
+  workspace's tabs visible.
+- [x] **Viewport-first simulation:** dominant 3D viewport, compact status and
+  transport controls, speed presets, compact timeline, docked Layers and Legend/
+  view-info controls, and a narrower 336 px context panel. Below `lg`, a 54dvh
+  viewport and fixed bottom-sheet context panel keep the 3D scene and controls
+  first.
+- [x] **Progressive disclosure:** added accessible `components/ui/Collapsible`;
+  satellite/station/link/network inspectors show essential summaries first;
+  advanced orbit, power, capacity, component, disruption, history/analysis, and
+  scoring/coverage details are expandable. Disruptions stays collapsed until
+  opened, with satellite disable/restore still visible in the inspector.
+- [x] **Analytics and optimization:** Overview emphasizes resilience score and
+  four essential metric cards with visible explanations; scoring weights,
+  coverage settings, and capacity details are expandable. Optimization exposes
+  objective, budget, constraint summary, and Run first; cost model, constraint
+  inputs, window, and tests are under Advanced settings. Bottlenecks and Compare
+  use top findings/collapsed details.
+- [x] **Experiments and onboarding:** catalog leads with title, one-sentence
+  description, learning objective, difficulty, time, and Start action; config,
+  steps, and results are expandable; mobile uses a track selector. Onboarding was
+  shortened to one concise introduction with three paths.
+- [x] **Tutorial compatibility:** updated Mission 5 selectors/instructions for the
+  Analysis/Optimization workspace switch while keeping five missions and 33
+  validated steps.
+- [x] **Validation:** added `tests/uxRedesign.test.tsx`; full suite **31 files,
+  316 tests**. Typecheck, lint, production build, and desktop/mobile production
+  browser checks passed. Final report includes remaining usability limitations.
+
 ## Working agreements
 
 - Do not skip phases. A later UI must not display data that no model computes.

@@ -836,3 +836,35 @@ validation cannot invent simulator values or mutate saved scenarios. The
 tutorial observes the current snapshot plus per-step session interactions; it
 does not reconstruct historical states. First-time onboarding is non-modal and
 reopenable from the header help button.
+
+---
+
+## ADR-035 — Progressive disclosure and five-workspace information architecture
+
+**Date:** 2026-12-21 · **Status:** Accepted
+
+**Context:** CONFLUX had complete simulation, analysis, optimization, experiment,
+and Academy functionality, but default views showed many technical paragraphs,
+controls, metrics, and explanations at once. The simulation viewport competed
+with a wide context panel, analytics tabs mixed Analysis and Optimization tasks,
+and experiment configuration appeared before the experiment's purpose.
+
+**Decision:** Keep the simulation engine, stores, scenario registry, persistence
+keys, and tutorial validation unchanged; change only information architecture and
+presentation. Use five primary workspaces (Simulation, Infrastructure,
+Experiments, Analysis, Optimization) plus Academy. Simulation is viewport-first
+with compact controls/status and a narrower context panel. Below `lg` the context
+panel is a fixed bottom sheet. Analysis and Optimization share `/analytics` but
+show only the active workspace's tabs through a tutorial-compatible workspace
+switch. Use shared `Collapsible` (`aria-expanded`/`aria-controls`) for Level 3
+advanced information; selection opens Level 2 context. Inspectors use a compact
+summary first, then consistent disclosures. Experiments lead with title,
+description, objective, difficulty, and start action; configuration, steps, and
+results are expandable. The audit is in `docs/UX_AUDIT.md`.
+
+**Consequences:** Default views are simpler and mobile layouts avoid horizontal
+overflow. All advanced controls and technical explanations remain available on
+demand. Tutorial selectors were updated for the Analysis/Optimization workspace
+switch and collapse state while keeping 33 steps. New UX tests cover disclosure
+accessibility, compact inspectors, experiment discovery, and workspace tab
+grouping.

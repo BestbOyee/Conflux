@@ -4,22 +4,23 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
-  GraduationCap,
   ChartNoAxesCombined,
   CheckCircle2,
   Circle,
+  Clock,
   FlaskConical,
-  ListChecks,
+  GraduationCap,
   RotateCcw,
   Target,
 } from "lucide-react";
 import type { ScenarioDefinition } from "@/types/scenarios";
 import { GUIDED_EXPERIMENT_TRACKS, type GuidedExperimentTrack } from "@/lib/scenarios/guidedExperiments";
 import { evaluateExperimentProgress } from "@/lib/scenarios/experimentProgress";
-import { createScenarioById, SCENARIO_SUMMARIES } from "@/lib/scenarios/scenarioRegistry";
+import { createScenarioById } from "@/lib/scenarios/scenarioRegistry";
 import { calculateInfrastructureCost, configurationFromScenario } from "@/lib/simulation/analysis/configuration";
 import { evaluateConfigurationAt } from "@/lib/simulation/analysis/evaluation";
 import { formatCost, formatFraction, formatMbps, formatScore } from "@/components/analytics/format";
+import { Collapsible } from "@/components/ui/Collapsible";
 import { useFeedbackStore } from "@/store/feedbackStore";
 import { useAnalyticsStore } from "@/store/analyticsStore";
 import { useInterfaceStore } from "@/store/interfaceStore";
@@ -32,7 +33,7 @@ interface InitialMetrics {
   links: number;
   score: number | null;
   coverage: number | null;
-  groundConnected: number | null;
+  unassigned: number | null;
   unservedMbps: number | null;
   cost: number;
 }
@@ -47,7 +48,7 @@ function computeInitialMetrics(scenario: ScenarioDefinition): InitialMetrics {
       links: sample.state.metrics?.activeLinks ?? 0,
       score: sample.resilience.score,
       coverage: sample.resilience.coverage.selected.selectedCoverageFraction,
-      groundConnected: sample.resilience.connectivity.groundConnectedSatelliteFraction,
+      unassigned: sample.resilience.connectivity.groundConnectedSatelliteFraction,
       unservedMbps: sample.resilience.capacity.unservedDemandMbps,
       cost: calculateInfrastructureCost(config).totalCost,
     };
@@ -58,11 +59,19 @@ function computeInitialMetrics(scenario: ScenarioDefinition): InitialMetrics {
       links: 0,
       score: null,
       coverage: null,
-      groundConnected: null,
+      unassigned: null,
       unservedMbps: null,
       cost: calculateInfrastructureCost(config).totalCost,
     };
   }
+}
+
+function difficultyFor(track: GuidedExperimentTrack): { label: string; minutes: number } {
+  if (track.tag === "Baseline") return { label: "Starter", minutes: 3 };
+  if (track.recommended) return { label: "Starter", minutes: 5 };
+  if (track.tag === "Challenge") return { label: "Intermediate", minutes: 8 };
+  if (track.destination === "analytics") return { label: "Advanced", minutes: 12 };
+  return { label: "Guided", minutes: 6 };
 }
 
 function StatusDot({ complete }: { complete: boolean }) {
@@ -75,8 +84,8 @@ function StatusDot({ complete }: { complete: boolean }) {
 
 /**
  * Guided experiment catalog. Each card opens an existing scenario from the
- * registry and shows its learning objective, initial configuration/metrics,
- * instructions, indicators, completion criteria, and result explanation.
+ * registry and shows its goal, difficulty, and start action first. Detailed
+ * configuration, steps, indicators, and results sit behind disclosures.
  */
 export function ExperimentCatalog() {
   const router = useRouter();
@@ -112,10 +121,7 @@ export function ExperimentCatalog() {
         : { steps: [], completedCount: 0, totalCount: 0, complete: false },
     [isActiveScenario, scenario.id, simulationState],
   );
-  const scenariosById = useMemo(
-    () => new Map(SCENARIO_SUMMARIES.map((summary) => [summary.id, summary])),
-    [],
-  );
+  const difficulty = difficultyFor(selectedTrack);
 
   const selectTrack = (track: GuidedExperimentTrack): void => {
     setSelectedTrackId(track.id);
@@ -154,163 +160,185 @@ export function ExperimentCatalog() {
 
   return (
     <div className="h-full overflow-y-auto" data-explain-id="experiments-catalog">
-      <div className="mx-auto w-full max-w-[1240px] px-4 pb-16 pt-4 sm:px-6">
+      <div className="mx-auto w-full max-w-[1140px] px-4 pb-16 pt-4 sm:px-6">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-accent">
-              <FlaskConical aria-hidden="true" className="h-3.5 w-3.5" />
-              Experiments
-            </div>
-            <h1 className="mt-1 text-xl font-semibold tracking-tight text-ink">Guided experiments</h1>
-            <p className="mt-1 max-w-3xl text-[11px] leading-relaxed text-ink-muted">
-              Space infrastructure is an interconnected system. Each track below uses the same live
-              simulation engine, network graph, and typed event system. Challenge tracks reuse
-              existing scenarios with a different investigative goal.
+            <h1 className="text-xl font-semibold tracking-tight text-ink">Experiments</h1>
+            <p className="mt-1 max-w-2xl text-[12px] text-ink-muted">
+              Run an open-ended experiment in the live simulation. Each experiment uses a registered scenario.
             </p>
           </div>
-          <div className="cf-panel px-3 py-2 text-[10px] text-ink-faint">
-            <div>
-              {GUIDED_EXPERIMENT_TRACKS.length} guided tracks ·{" "}
-              {new Set(GUIDED_EXPERIMENT_TRACKS.map((track) => track.scenarioId)).size} engine scenarios
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line/70 pt-2">
-              <span>These are open-ended normal experiments.</span>
-              <button
-                type="button"
-                onClick={() => router.push("/academy")}
-                className="cf-btn h-7 text-[9px]"
-              >
-                <GraduationCap aria-hidden="true" className="h-3 w-3" />
-                Open CONFLUX Academy
-              </button>
-            </div>
-            <p className="mt-1.5 text-[9px] leading-relaxed text-ink-faint">
-              Academy missions are guided tutorials with validated steps and progress, using these
-              same registered scenarios.
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={() => router.push("/academy")}
+            className="cf-btn h-9 px-3"
+          >
+            <GraduationCap aria-hidden="true" className="h-3.5 w-3.5" />
+            Guided tutorials in Academy
+          </button>
         </header>
 
-        <div className="mt-5 grid gap-4 lg:grid-cols-[290px_minmax(0,1fr)]">
-          <nav aria-label="Experiment tracks" className="space-y-1.5">
-            {GUIDED_EXPERIMENT_TRACKS.map((track) => {
-              const active = track.id === selectedTrack.id;
-              const running = activeScenarioId === track.scenarioId;
-              return (
-                <button
-                  key={track.id}
-                  type="button"
-                  onClick={() => selectTrack(track)}
-                  aria-pressed={active}
-                  className={cn(
-                    "flex w-full cursor-pointer items-start gap-2 rounded-md border px-2.5 py-2 text-left transition-colors",
-                    active
-                      ? "border-accent/45 bg-accent/[0.09]"
-                      : "border-line/70 bg-panel/35 hover:border-line-strong hover:bg-white/[0.025]",
-                  )}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <span className={cn("text-[11px] font-medium leading-tight", active ? "text-ink" : "text-ink-muted")}>
+        <div className="mt-4 grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+          <div>
+            <label className="block lg:hidden">
+              <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+                Choose an experiment
+              </span>
+              <select
+                value={selectedTrack.id}
+                onChange={(event) => {
+                  const next = GUIDED_EXPERIMENT_TRACKS.find((track) => track.id === event.target.value);
+                  if (next !== undefined) selectTrack(next);
+                }}
+                className="cf-input h-9 w-full cursor-pointer font-sans text-[12px]"
+              >
+                {GUIDED_EXPERIMENT_TRACKS.map((track) => (
+                  <option key={track.id} value={track.id}>
+                    {track.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <nav aria-label="Experiment tracks" className="hidden space-y-1 lg:block">
+              {GUIDED_EXPERIMENT_TRACKS.map((track) => {
+                const active = track.id === selectedTrack.id;
+                const running = activeScenarioId === track.scenarioId;
+                const trackDifficulty = difficultyFor(track);
+                return (
+                  <button
+                    key={track.id}
+                    type="button"
+                    onClick={() => selectTrack(track)}
+                    aria-pressed={active}
+                    className={cn(
+                      "flex w-full cursor-pointer items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors",
+                      active
+                        ? "border-accent/45 bg-accent/[0.09]"
+                        : "border-line/70 bg-panel/35 hover:border-line-strong hover:bg-white/[0.025]",
+                    )}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className={cn("block truncate text-[12px] font-medium", active ? "text-ink" : "text-ink-muted")}>
                         {track.title}
                       </span>
-                      {track.recommended ? (
-                        <span className="cf-badge cf-badge-selected">Start here</span>
-                      ) : null}
+                      <span className="mt-0.5 block text-[10px] text-ink-faint">
+                        {trackDifficulty.label}
+                        {running ? <span className="text-signal"> · active</span> : null}
+                      </span>
                     </span>
-                    <span className="mt-0.5 block text-[9px] leading-tight text-ink-faint">
-                      {track.subtitle}
-                    </span>
-                    <span className="mt-1 block text-[9px] leading-tight text-ink-faint">
-                      {scenariosById.get(track.scenarioId)?.name ?? track.scenarioId}
-                      {running ? <span className="text-signal"> · active</span> : null}
-                    </span>
-                  </span>
-                  <ArrowRight aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0 text-ink-faint" />
-                </button>
-              );
-            })}
-          </nav>
+                    {track.recommended ? (
+                      <span className="shrink-0 rounded border border-accent/30 bg-accent/10 px-1.5 py-0.5 font-mono text-[9px] text-accent-strong">
+                        Start here
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
 
-          <article className="cf-panel p-4 sm:p-5" aria-label={`Experiment guide: ${selectedTrack.title}`}>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="cf-badge cf-badge-selected">{selectedTrack.tag}</span>
-                  {isActiveScenario ? (
-                    <span className="cf-badge cf-badge-operational">Scenario active</span>
-                  ) : null}
+          <article className="cf-panel min-w-0 p-4 sm:p-5" aria-label={`Experiment guide: ${selectedTrack.title}`}>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="cf-badge cf-badge-selected normal-case tracking-normal">{selectedTrack.tag}</span>
+              <span className="inline-flex items-center gap-1 rounded border border-line px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
+                <Clock aria-hidden="true" className="h-3 w-3" />
+                {difficulty.label} · ~{difficulty.minutes} min
+              </span>
+              {isActiveScenario ? (
+                <span className="cf-badge cf-badge-operational">Active</span>
+              ) : null}
+            </div>
+
+            <h2 className="mt-2 text-lg font-semibold tracking-tight text-ink">{selectedTrack.title}</h2>
+            <p className="mt-1 text-[12px] leading-relaxed text-ink-muted">{selectedTrack.shortDescription}</p>
+
+            <div className="mt-3 flex gap-2 rounded-md border border-line/70 bg-void/30 px-3 py-2.5">
+              <Target aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
+                  Learning objective
                 </div>
-                <h2 className="mt-1.5 text-[18px] font-semibold tracking-tight text-ink">
-                  {selectedTrack.title}
-                </h2>
-                <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">
-                  {selectedTrack.shortDescription}
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                <div className="cf-section-label">Engine scenario</div>
-                <div className="mt-1 max-w-[220px] text-[11px] font-medium text-ink">
-                  {scenario.name}
-                </div>
-                <div className="mt-0.5 font-mono text-[9px] text-ink-faint">
-                  {scenario.id}
-                </div>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">{selectedTrack.learningObjective}</p>
               </div>
             </div>
 
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
-              <section className="cf-panel-inset p-3">
-                <h3 className="cf-section-label flex items-center gap-1.5">
-                  <Target aria-hidden="true" className="h-3 w-3 text-accent" />
-                  Learning objective
-                </h3>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted">
-                  {selectedTrack.learningObjective}
-                </p>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openTrack(selectedTrack)}
+                className="cf-btn cf-btn-primary h-10 px-4 text-[12px]"
+              >
+                {selectedTrack.destination === "analytics" ? (
+                  <ChartNoAxesCombined aria-hidden="true" className="h-3.5 w-3.5" />
+                ) : (
+                  <FlaskConical aria-hidden="true" className="h-3.5 w-3.5" />
+                )}
+                {isActiveScenario ? "Restart experiment" : "Start experiment"}
+                <ArrowRight aria-hidden="true" className="h-3 w-3" />
+              </button>
+              {isActiveScenario ? (
+                <button type="button" onClick={resetActiveExperiment} className="cf-btn h-10 px-3">
+                  <RotateCcw aria-hidden="true" className="h-3 w-3" />
+                  Reset active experiment
+                </button>
+              ) : null}
+              <p className="max-w-md text-[10px] leading-snug text-ink-faint">
+                Start loads the registered scenario at T+00:00:00 and clears events. Reset restores that same baseline.
+              </p>
+            </div>
+
+            {isActiveScenario && progress.totalCount > 0 ? (
+              <section className="mt-4 rounded-md border border-accent/25 bg-accent/[0.04] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
+                    Live progress
+                  </h3>
+                  <span className="font-mono text-[10px] text-accent-strong">
+                    {progress.completedCount}/{progress.totalCount}
+                  </span>
+                </div>
+                <ul className="mt-2 space-y-1.5">
+                  {progress.steps.map((step) => (
+                    <li key={step.id} className="flex items-start gap-2 text-[11px] leading-snug">
+                      <StatusDot complete={step.complete} />
+                      <span className={step.complete ? "text-ink" : "text-ink-muted"}>
+                        <span className="font-medium">{step.label}.</span>{" "}
+                        <span className="text-ink-faint">{step.detail}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {progress.complete ? (
+                  <p className="mt-2 rounded border border-signal/30 bg-signal/10 px-2 py-1.5 text-[10px] text-signal">
+                    All observed steps for this experiment are complete.
+                  </p>
+                ) : null}
               </section>
-              <section className="cf-panel-inset p-3">
-                <h3 className="cf-section-label">Initial system metrics (t = 0)</h3>
-                <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
+            ) : null}
+
+            <div className="mt-4 space-y-2 border-t border-line/70 pt-3">
+              <Collapsible
+                title="Initial configuration & metrics"
+                description={`${initialMetrics.satellites} satellites · ${initialMetrics.stations} stations · ${initialMetrics.links} active links`}
+                className="border-b border-line/50 pb-2"
+              >
+                <div className="grid grid-cols-3 gap-1.5 text-center sm:grid-cols-6">
                   {[
                     ["Links", String(initialMetrics.links)],
                     ["Resilience", formatScore(initialMetrics.score)],
                     ["Coverage", formatFraction(initialMetrics.coverage)],
-                    ["Ground path", formatFraction(initialMetrics.groundConnected)],
+                    ["Ground path", formatFraction(initialMetrics.unassigned)],
                     ["Unserved", formatMbps(initialMetrics.unservedMbps ?? 0)],
                     ["Cost", formatCost(initialMetrics.cost)],
                   ].map(([label, value]) => (
-                    <div key={label} className="rounded border border-line/70 bg-void/30 px-1.5 py-1.5">
-                      <div className="text-[8px] uppercase tracking-[0.08em] text-ink-faint">{label}</div>
+                    <div key={label} className="rounded border border-line/70 px-1.5 py-1.5">
+                      <div className="text-[9px] text-ink-faint">{label}</div>
                       <div className="mt-0.5 font-mono text-[10px] text-ink">{value}</div>
                     </div>
                   ))}
                 </div>
-              </section>
-            </div>
-
-            <div className="mt-3 grid gap-3 md:grid-cols-2">
-              <section className="cf-panel-inset p-3">
-                <h3 className="cf-section-label">Initial infrastructure</h3>
-                <dl className="mt-2 space-y-1.5 text-[10px]">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <dt className="text-ink-faint">Satellites</dt>
-                    <dd className="font-mono text-ink-muted">
-                      {initialMetrics.satellites}
-                      {scenario.resilienceExperiment !== undefined
-                        ? ` (max ${scenario.resilienceExperiment.constraints.maxSatellites ?? "—"})`
-                        : ""}
-                    </dd>
-                  </div>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <dt className="text-ink-faint">Ground stations</dt>
-                    <dd className="font-mono text-ink-muted">
-                      {initialMetrics.stations}
-                      {scenario.resilienceExperiment !== undefined
-                        ? ` (max ${scenario.resilienceExperiment.constraints.maxGroundStations ?? "—"})`
-                        : ""}
-                    </dd>
-                  </div>
+                <dl className="mt-2 space-y-1 text-[10px]">
                   <div className="flex items-baseline justify-between gap-2">
                     <dt className="text-ink-faint">Inter-satellite links</dt>
                     <dd className="font-mono text-ink-muted">
@@ -325,16 +353,22 @@ export function ExperimentCatalog() {
                         : "Not constrained"}
                     </dd>
                   </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="shrink-0 text-ink-faint">Registered scenario</dt>
+                    <dd className="text-right font-mono text-ink-muted">{scenario.name} · {scenario.id}</dd>
+                  </div>
                 </dl>
-                <p className="mt-2 text-[9px] leading-relaxed text-ink-faint">
-                  {initialMetrics.satellites} satellites:{" "}
+                <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
                   {scenario.satellites.map((satellite) => satellite.name).join(", ")}
                 </p>
-              </section>
+              </Collapsible>
 
-              <section className="cf-panel-inset p-3">
-                <h3 className="cf-section-label">What you do</h3>
-                <ol className="mt-2 space-y-1.5 text-[10px] leading-relaxed text-ink-muted">
+              <Collapsible
+                title="How to run this experiment"
+                description={`${selectedTrack.instructions.length} steps · ${selectedTrack.indicators.length} indicators`}
+                className="border-b border-line/50 pb-2"
+              >
+                <ol className="space-y-1.5 text-[10px] leading-relaxed text-ink-muted">
                   {selectedTrack.instructions.map((instruction, index) => (
                     <li key={instruction} className="flex gap-1.5">
                       <span className="font-mono text-ink-faint">{index + 1}.</span>
@@ -342,93 +376,39 @@ export function ExperimentCatalog() {
                     </li>
                   ))}
                 </ol>
-              </section>
-            </div>
-
-            <div className="mt-3 grid gap-3 md:grid-cols-2">
-              <section className="cf-panel-inset p-3">
-                <h3 className="cf-section-label">Performance indicators</h3>
-                <ul className="mt-1.5 flex flex-wrap gap-1.5">
-                  {selectedTrack.indicators.map((indicator) => (
-                    <li key={indicator} className="cf-badge normal-case tracking-normal">
-                      {indicator}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-              <section className="cf-panel-inset p-3">
-                <h3 className="cf-section-label flex items-center gap-1.5">
-                  <ListChecks aria-hidden="true" className="h-3 w-3 text-accent" />
-                  Completion criteria
-                </h3>
-                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[10px] leading-relaxed text-ink-muted">
-                  {selectedTrack.completionCriteria.map((criterion) => (
-                    <li key={criterion}>{criterion}</li>
-                  ))}
-                </ul>
-              </section>
-            </div>
-
-            {isActiveScenario && progress.totalCount > 0 ? (
-              <section className="mt-3 rounded-md border border-accent/25 bg-accent/[0.04] p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="cf-section-label">Live progress for the active simulation</h3>
-                  <span className="font-mono text-[10px] text-accent-strong">
-                    {progress.completedCount}/{progress.totalCount}
-                  </span>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <div className="text-[9px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
+                      Indicators to watch
+                    </div>
+                    <ul className="mt-1 flex flex-wrap gap-1.5">
+                      {selectedTrack.indicators.map((indicator) => (
+                        <li key={indicator} className="cf-badge normal-case tracking-normal">
+                          {indicator}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div>
+                    <div className="text-[9px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
+                      Completion criteria
+                    </div>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[10px] leading-relaxed text-ink-muted">
+                      {selectedTrack.completionCriteria.map((criterion) => (
+                        <li key={criterion}>{criterion}</li>
+                      ))}
+                    </ul>
+                  </div>
                 </div>
-                <ul className="mt-2 space-y-1.5">
-                  {progress.steps.map((step) => (
-                    <li key={step.id} className="flex items-start gap-2 text-[10px] leading-relaxed">
-                      <StatusDot complete={step.complete} />
-                      <span className={step.complete ? "text-ink" : "text-ink-muted"}>
-                        <span className="font-medium">{step.label}.</span>{" "}
-                        <span className="text-ink-faint">{step.detail}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                {progress.complete ? (
-                  <p className="mt-2 rounded border border-signal/30 bg-signal/10 px-2 py-1.5 text-[10px] leading-relaxed text-signal">
-                    All observed steps for this track are complete. Review what you learned below,
-                    or reset to try another configuration.
-                  </p>
-                ) : null}
-              </section>
-            ) : null}
+              </Collapsible>
 
-            <section className="mt-3 cf-panel-inset p-3">
-              <h3 className="cf-section-label">What the results mean</h3>
-              <p className="mt-1.5 text-[10px] leading-relaxed text-ink-muted">
-                {selectedTrack.explanation}
-              </p>
-            </section>
-
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => openTrack(selectedTrack)}
-                className="cf-btn cf-btn-primary h-9 px-3 text-[11px] font-medium"
+              <Collapsible
+                title="What the results mean"
+                description="Interpretation and model limits"
+                className="pb-1"
               >
-                {selectedTrack.destination === "analytics" ? (
-                  <ChartNoAxesCombined aria-hidden="true" className="h-3.5 w-3.5" />
-                ) : (
-                  <FlaskConical aria-hidden="true" className="h-3.5 w-3.5" />
-                )}
-                {selectedTrack.destination === "analytics"
-                  ? "Open in Analysis workspace"
-                  : "Start experiment in Simulation"}
-                <ArrowRight aria-hidden="true" className="h-3 w-3" />
-              </button>
-              {isActiveScenario ? (
-                <button type="button" onClick={resetActiveExperiment} className="cf-btn h-9 px-3">
-                  <RotateCcw aria-hidden="true" className="h-3 w-3" />
-                  Reset active experiment
-                </button>
-              ) : null}
-              <span className="text-[9px] leading-snug text-ink-faint">
-                Sets the active scenario to its initial state at T+00:00:00 and clears events.
-              </span>
+                <p className="text-[10px] leading-relaxed text-ink-muted">{selectedTrack.explanation}</p>
+              </Collapsible>
             </div>
           </article>
         </div>

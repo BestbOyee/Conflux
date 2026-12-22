@@ -1,0 +1,31 @@
+# CONFLUX UX Audit and Simplification Plan
+
+This audit covers the five primary workspaces (Simulation, Infrastructure, Experiments, Analysis, Optimization), Academy, and the shared shell. The redesign keeps the existing engine, stores, scenario registry, persistence keys, and tutorial validation.
+
+## Most significant usability problems
+
+| Area | Problem found | Proposed solution |
+|---|---|---|
+| Shell and navigation | The sidebar repeats the scene legend, an "active environment" card, phase labels, and descriptions under every workspace link. The header shows a second "Mission console" breadcrumb. | Keep the five primary workspaces and Academy as the only sidebar destinations. Remove the duplicate legend, environment card, and link descriptions. Keep a compact workspace title and simulation clock in the header. |
+| Simulation workspace | The default view competes with the viewport: a three-line status card, frame chip, legend, long hint line, verbose control details, timeline notes, and a 360 px right panel that stacks selected object, scenario notes, disruption controls, event history, and before/after analysis. | Give the viewport the dominant area. Reduce the status overlay to clock, rate, and three essential counts. Move scale/frame details into the legend popover. Make the inspector narrower and collapse secondary sections. |
+| Inspectors | Satellite, station, and link inspectors expose every metric and explanation together. Network reference-model paragraphs are visible by default. | Show a compact summary first: name, status, two or three primary values, and primary action. Put orbital elements, position, power details, full connection lists, editing forms, and methodology behind expandable sections. Keep concept explanations visible but compact. |
+| Disruptions and events | Disruption controls expose all target types, power overrides, demand overrides, help text, and reset together. | Default to a compact "Disruptions" disclosure with one simple path: choose satellite, disable or restore. Put station, link, power, demand, and reset controls in a secondary "More disruption types" disclosure. Show event history only when useful and keep direct/indirect effects scannable. |
+| Analysis | The Overview opens with a large score formula, four sliders, four metric cards, coverage definitions with four inputs, and a capacity table. The header contains a long paragraph and the tab row mixes six Analysis and Optimization views. | Show the score, four key metrics, and baseline comparison first. Put weighting, coverage definitions, capacity details, and methodology in expandable sections. Split the tab row into an explicit Analysis/Optimization switch with only that workspace's tabs below. |
+| Optimization | Objective, budget model, three cost fields, six constraints, observation window, four run limits, disruption tests, and results are all visible. | Default to objective, total budget, a readable constraint summary, and the primary Run action. Put cost model, individual constraints, observation window, disruption tests, and run limits under "Advanced settings". |
+| Comparison and bottlenecks | Comparison exposes window, sampling, disruption tests, and large tables before a result exists. Bottlenecks shows an eight-column table plus articulation and capacity details together. | Show A/B selection and Compare first; move test settings under "Comparison settings". After running, show key deltas, then chart and detailed tables. In Bottlenecks, show top critical nodes and capacity alerts, with articulation points and full removal tables collapsed. |
+| Experiments | Each experiment shows initial metrics, initial infrastructure, instructions, indicators, completion criteria, and result explanations before the start action. | Use a compact card list/selector. Each experiment shows title, one-sentence description, learning objective, difficulty and time, and a primary Start action first. Put configuration, steps, indicators, completion criteria, and results in progressive sections. |
+| Text and visual hierarchy | Primary surfaces use very small type, heavy uppercase tracking, nested bordered cards, and repeated explanatory paragraphs. | Raise primary copy to 11–13 px, keep 10 px only for overlines and badges, reduce nested cards and borders, shorten instructions, and reserve strong color for status and primary actions. |
+| Mobile | The desktop shell is mostly shrunk. The context panel sits below the viewport and controls, so a selected object opens off-screen. Experiments stack eight track cards before the selected guide. | Keep the mobile viewport at the top, use a bottom sheet for the context panel when opened or when an object is selected, use a selector for experiments instead of a long card stack, and keep analytics tabs horizontally scrollable. |
+| Onboarding and help | Onboarding is already non-modal and dismissible, but the new hierarchy needs to work without long instructional paragraphs. | Keep the three-path welcome card, use short empty states and hints, keep explanation buttons next to terms, keep "What am I looking at?" in the header, and do not add repeated onboarding interruptions. |
+
+## Desktop and mobile focus
+
+**Desktop:** viewport first; compact transport controls; a narrow, scannable inspector; expanded-by-default only for the current task. Analytics and experiments lead with findings and start actions, not methodology.
+
+**Mobile:** primary navigation stays in the drawer; viewport and transport controls stay first; selected-object details open as a dismissible bottom sheet; experiment selection uses a dropdown; tables scroll horizontally inside their cards; no page-level horizontal scrolling.
+
+## Preserved behavior
+
+- All five workspaces, Academy, scenario loading, simulation controls, layer preferences, inspectors, management, disruption events, analytics, optimizer, comparison, design builder, and experiment progress.
+- Tutorial hooks (`data-tutorial-id`, `data-explain-id`, and `data-tutorial-action`) and explanation IDs. Tutorial copy and targets are updated where the redesigned UI changes a sequence, without changing validation rules or step count.
+- Storage keys and separation between tutorial progress, layer preferences, and simulation/saved scenario state.

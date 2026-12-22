@@ -7,11 +7,11 @@ import { formatSpeedMultiplier, formatUtcTimestamp } from "@/lib/format/time";
 import { cn } from "@/lib/utils/cn";
 import { useInterfaceStore } from "@/store/interfaceStore";
 
-const ROUTE_TITLES: Record<string, { section: string; title: string; shortTitle: string }> = {
-  "/simulation": { section: "Workspace", title: "Simulation Workspace", shortTitle: "Simulation" },
-  "/experiments": { section: "Workspace", title: "Guided Experiments", shortTitle: "Experiments" },
-  "/analytics": { section: "Workspace", title: "Resilience Analysis", shortTitle: "Analysis" },
-  "/academy": { section: "Learn", title: "CONFLUX Academy", shortTitle: "Academy" },
+const ROUTE_TITLES: Record<string, { title: string; shortTitle: string }> = {
+  "/simulation": { title: "Simulation", shortTitle: "Simulation" },
+  "/experiments": { title: "Experiments", shortTitle: "Experiments" },
+  "/analytics": { title: "Analysis", shortTitle: "Analysis" },
+  "/academy": { title: "CONFLUX Academy", shortTitle: "Academy" },
 };
 
 export function Header() {
@@ -24,14 +24,14 @@ export function Header() {
   const toggleWhatAmILookingAt = useInterfaceStore((state) => state.toggleWhatAmILookingAt);
 
   const baseRoute =
-    ROUTE_TITLES[pathname] ?? { section: "CONFLUX", title: "Workspace", shortTitle: "Workspace" };
+    ROUTE_TITLES[pathname] ?? { title: "Workspace", shortTitle: "Workspace" };
   const route =
-    pathname === "/experiments" || pathname === "/academy"
-      ? baseRoute
-      : workspaceMode === "infrastructure" && pathname === "/simulation"
-        ? { section: "Workspace", title: "Infrastructure Workspace", shortTitle: "Infrastructure" }
-        : workspaceMode === "optimization" && pathname === "/analytics"
-          ? { section: "Workspace", title: "Optimization Workspace", shortTitle: "Optimization" }
+    pathname === "/simulation" && workspaceMode === "infrastructure"
+      ? { title: "Infrastructure", shortTitle: "Infrastructure" }
+      : pathname === "/analytics" && workspaceMode === "optimization"
+        ? { title: "Optimization", shortTitle: "Optimization" }
+        : pathname === "/analytics"
+          ? { title: "Analysis", shortTitle: "Analysis" }
           : baseRoute;
 
   const statusLabel = clockState.running
@@ -41,7 +41,7 @@ export function Header() {
       : "Standby";
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-abyss/90 px-3 backdrop-blur sm:px-4">
+    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-abyss/95 px-3 sm:px-4">
       <button
         type="button"
         onClick={() => setSidebarOpen(true)}
@@ -52,14 +52,7 @@ export function Header() {
       </button>
 
       <div className="min-w-0">
-        <div className="flex items-center gap-2 text-[9px] font-semibold uppercase tracking-[0.18em] text-ink-faint">
-          <span className="hidden sm:inline">{route.section}</span>
-          <span aria-hidden="true" className="hidden text-line-strong sm:inline">
-            /
-          </span>
-          <span className="text-accent/80">Mission console</span>
-        </div>
-        <h1 className="truncate text-[13px] font-semibold leading-tight text-ink sm:text-sm">
+        <h1 className="truncate text-sm font-semibold leading-tight text-ink sm:text-[15px]">
           <span className="sm:hidden">{route.shortTitle}</span>
           <span className="hidden sm:inline">{route.title}</span>
         </h1>
@@ -74,7 +67,7 @@ export function Header() {
           title="What am I looking at?"
           data-explain-id="what-am-i-looking-at"
           className={cn(
-            "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-[10px] font-medium transition-colors sm:px-2.5",
+            "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-[11px] font-medium transition-colors sm:px-2.5",
             whatAmILookingAtOpen
               ? "border-accent/45 bg-accent/10 text-accent-strong"
               : "border-line text-ink-muted hover:bg-white/[0.04] hover:text-ink",
@@ -96,25 +89,26 @@ export function Header() {
 
         <div
           data-explain-id="header-clock"
-          className="flex items-center gap-2 rounded-md border border-line bg-panel/60 px-2.5 py-1.5 sm:gap-2.5 sm:px-3"
-          aria-label="Simulation clock"
+          className="flex items-center gap-1.5 rounded-md border border-line px-2 py-1.5 sm:gap-2 sm:px-2.5"
+          aria-label={`Simulation clock: ${statusLabel}`}
+          title={`${statusLabel} · ${formatUtcTimestamp(clockState.epochUnixSeconds + clockState.timeSeconds)}`}
         >
           <span
             aria-hidden="true"
             className={cn(
               "h-1.5 w-1.5 shrink-0 rounded-full",
               clockState.running
-                ? "animate-pulse bg-signal"
+                ? "bg-signal"
                 : clockState.timeSeconds > 0
                   ? "bg-warn"
                   : "bg-ink-faint",
             )}
           />
-          <span className="font-mono text-[10px] leading-none tabular-nums text-ink sm:text-[11px]">
+          <span className="hidden font-mono text-[10px] leading-none tabular-nums text-ink-muted sm:inline">
             {formatUtcTimestamp(clockState.epochUnixSeconds + clockState.timeSeconds)}
           </span>
-          <span className="hidden text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-faint md:inline">
-            {statusLabel}
+          <span className="font-mono text-[10px] leading-none text-ink-muted sm:hidden">
+            {clockState.running ? formatSpeedMultiplier(clockState.speedMultiplier) : clockState.timeSeconds > 0 ? "Paused" : "Ready"}
           </span>
         </div>
       </div>

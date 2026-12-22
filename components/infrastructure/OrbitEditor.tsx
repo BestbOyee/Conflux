@@ -210,10 +210,8 @@ export function OrbitEditor({ satellite }: OrbitEditorProps) {
           </p>
         ) : null}
 
-        <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
-          Sends one ORBIT_MODIFIED event at the current time. Circular orbits only; mean anomaly is
-          at the orbit epoch. Altitude {MIN_ALTITUDE_KM.toLocaleString("en-US")}–
-          {MAX_ALTITUDE_KM.toLocaleString("en-US")} km.
+        <p className="mt-2 text-[10px] text-ink-faint">
+          Circular orbits only · altitude {MIN_ALTITUDE_KM.toLocaleString("en-US")}–{MAX_ALTITUDE_KM.toLocaleString("en-US")} km.
         </p>
       </form>
     </div>

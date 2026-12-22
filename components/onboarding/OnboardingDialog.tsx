@@ -120,27 +120,10 @@ export function OnboardingDialog() {
         </button>
       </div>
 
-      <p id="onboarding-message" className="mt-3 text-[11px] leading-relaxed text-ink">
-        CONFLUX is an interactive simulation of satellites, ground stations, and their live
-        communication links. You can change one component and see how the consequences spread
-        through the network.
+      <p id="onboarding-message" className="mt-3 text-[12px] leading-relaxed text-ink-muted">
+        Explore a live satellite network. Select an object, change the simulation, or trigger a
+        disruption to see what changes.
       </p>
-
-      <div className="mt-3 space-y-1.5 text-[10px] leading-relaxed text-ink-muted">
-        <p>
-          <span className="font-medium text-ink">What the simulation represents:</span> a spherical
-          Earth, circular satellite orbits, ground stations, line-of-sight links, and simplified
-          communication demand and power models.
-        </p>
-        <p>
-          <span className="font-medium text-ink">What you can investigate:</span> orbital motion,
-          network links, disruptions, resilience metrics, bottlenecks, and design tradeoffs.
-        </p>
-        <p>
-          <span className="font-medium text-ink">How to begin:</span> follow the guided Academy
-          missions, or jump into a sample experiment on your own.
-        </p>
-      </div>
 
       <div className="mt-3.5 space-y-2">
         <button
@@ -152,7 +135,7 @@ export function OnboardingDialog() {
           <GraduationCap aria-hidden="true" className="h-4 w-4 shrink-0" />
           <span className="min-w-0">
             <span className="block text-[11px] font-medium">Start CONFLUX Academy</span>
-            <span className="block text-[9px] text-accent/75">
+            <span className="block text-[10px] text-accent/75">
               Five guided missions with validated steps
             </span>
           </span>
@@ -165,7 +148,7 @@ export function OnboardingDialog() {
           <FlaskConical aria-hidden="true" className="h-4 w-4 shrink-0" />
           <span className="min-w-0">
             <span className="block text-[11px] font-medium">Open a sample experiment</span>
-            <span className="block text-[9px] text-ink-faint">
+            <span className="block text-[10px] text-ink-faint">
               The Missing Satellite — about two minutes
             </span>
           </span>
@@ -179,10 +162,8 @@ export function OnboardingDialog() {
         </button>
       </div>
 
-      <p className="mt-3 text-[9px] leading-relaxed text-ink-faint">
-        This panel does not block the application. It appears once for new users and can be reopened
-        from the help button in the header. Tutorial guidance is optional and can be paused or
-        exited at any time.
+      <p className="mt-3 text-[10px] text-ink-faint">
+        Reopen this guide from the ? button. Tutorial guidance is optional.
       </p>
     </section>
   );

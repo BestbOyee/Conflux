@@ -300,10 +300,8 @@ export function SatelliteForm({
         </p>
       ) : null}
 
-      <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
-        Circular orbit, altitude {MIN_ALTITUDE_KM.toLocaleString("en-US")}–
-        {MAX_ALTITUDE_KM.toLocaleString("en-US")} km. Power threshold must stay below battery
-        capacity. All changes dispatch typed events and rebuild the live network.
+      <p className="mt-2 text-[10px] text-ink-faint">
+        Altitude {MIN_ALTITUDE_KM.toLocaleString("en-US")}–{MAX_ALTITUDE_KM.toLocaleString("en-US")} km · threshold below battery capacity. Changes rebuild the live network.
       </p>
     </form>
   );

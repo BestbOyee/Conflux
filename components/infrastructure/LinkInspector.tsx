@@ -10,13 +10,14 @@ import {
   formatPercent,
 } from "@/lib/format/geo";
 import { ExplanationButton } from "@/components/education/ExplanationButton";
+import { Collapsible } from "@/components/ui/Collapsible";
 import { useSimulationStore } from "@/store/simulationStore";
 
 function MetricTile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded border border-line/70 bg-panel/40 px-2 py-1.5">
-      <div className="text-[9px] font-medium uppercase tracking-[0.12em] text-ink-faint">{label}</div>
-      <div className="mt-1 font-mono text-[11px] leading-none tabular-nums text-ink">{value}</div>
+    <div className="rounded border border-line/70 px-2.5 py-2">
+      <div className="text-[10px] font-medium text-ink-faint">{label}</div>
+      <div className="mt-1 font-mono text-[12px] leading-none tabular-nums text-ink">{value}</div>
     </div>
   );
 }
@@ -33,9 +34,8 @@ function DataRow({ term, value }: { term: string; value: string }) {
 }
 
 /**
- * Inspector for a selected communication link. Links are selected from the 3D
- * scene or from the network inspector list. Active links can be interrupted;
- * failed links stay unavailable until restored.
+ * Inspector for a selected communication link. Primary action and capacity
+ * summary come first; detailed geometry sits behind a disclosure.
  */
 export function LinkInspector({ linkId, onClear }: { linkId: string; onClear: () => void }) {
   const satellites = useSimulationStore((state) => state.simulationState.satellites);
@@ -56,12 +56,8 @@ export function LinkInspector({ linkId, onClear }: { linkId: string; onClear: ()
 
   const labelByKey = useMemo(() => {
     const labels = new Map<string, string>();
-    for (const satellite of satellites) {
-      labels.set(`satellite:${satellite.id}`, satellite.name);
-    }
-    for (const station of groundStations) {
-      labels.set(`ground-station:${station.id}`, station.name);
-    }
+    for (const satellite of satellites) labels.set(`satellite:${satellite.id}`, satellite.name);
+    for (const station of groundStations) labels.set(`ground-station:${station.id}`, station.name);
     return labels;
   }, [satellites, groundStations]);
 
@@ -74,27 +70,23 @@ export function LinkInspector({ linkId, onClear }: { linkId: string; onClear: ()
       ? "Failed — disabled by disruption"
       : "Geometrically unavailable";
   const statusClass = active
-    ? "border-signal/30 bg-signal/10 text-signal"
+    ? "cf-badge cf-badge-operational"
     : failed
-      ? "border-danger/30 bg-danger/10 text-danger"
-      : "border-line bg-void/40 text-ink-faint";
+      ? "cf-badge cf-badge-failed"
+      : "cf-badge cf-badge-inactive";
 
   return (
     <div
-      className="mt-3 overflow-hidden rounded-md border border-line bg-void/40"
+      className="mt-2.5 overflow-hidden rounded-md border border-line bg-void/35"
       data-explain-id="link-inspector"
     >
       <div className="flex items-start justify-between gap-2 border-b border-line px-3 py-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="truncate text-[12px] font-semibold text-ink">
+            <span className="truncate text-[13px] font-semibold text-ink">
               {link?.type === "inter-satellite" ? "Inter-satellite link" : "Satellite-ground link"}
             </span>
-            <span
-              className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em] ${statusClass}`}
-            >
-              {active ? "Active" : failed ? "Failed" : "Unavailable"}
-            </span>
+            <span className={statusClass}>{active ? "Active" : failed ? "Failed" : "Unavailable"}</span>
           </div>
           <div className="mt-1 flex items-center gap-1.5 truncate font-mono text-[9px] text-ink-faint">
             <Cable aria-hidden="true" className="h-3 w-3 shrink-0" strokeWidth={1.75} />
@@ -113,7 +105,7 @@ export function LinkInspector({ linkId, onClear }: { linkId: string; onClear: ()
       </div>
 
       <div className="space-y-3 px-3 py-3">
-        <p className="text-[10px] leading-relaxed text-ink-muted">{statusLabel}.</p>
+        <p className="text-[11px] text-ink-muted">{statusLabel}.</p>
         <div className="flex flex-wrap items-center gap-1.5">
           <ExplanationButton explanationId="communication-links" mode="chip" />
           <ExplanationButton explanationId="line-of-sight" mode="chip" />
@@ -127,37 +119,37 @@ export function LinkInspector({ linkId, onClear }: { linkId: string; onClear: ()
                 value={`${endpointLabel(link.source)} ↔ ${endpointLabel(link.destination)}`}
               />
               <DataRow term="Type" value={LINK_TYPE_LABELS[link.type]} />
-              {failureRecord?.description !== undefined ? (
-                <DataRow term="Failure" value={failureRecord.description} />
-              ) : null}
             </dl>
 
             <div className="grid grid-cols-2 gap-2">
               <MetricTile label="Capacity" value={formatMegabitsPerSecond(link.capacityMbps)} />
               <MetricTile label="Utilization" value={formatPercent(link.utilization, 1)} />
-              <MetricTile label="Offered" value={formatMegabitsPerSecond(link.offeredDemandMbps)} />
               <MetricTile label="Allocated" value={formatMegabitsPerSecond(link.allocatedDemandMbps)} />
               <MetricTile label="Unserved" value={formatMegabitsPerSecond(link.unservedDemandMbps)} />
-              <MetricTile label="Remaining" value={formatMegabitsPerSecond(link.remainingCapacityMbps)} />
             </div>
 
-            <dl className="space-y-1.5 border-t border-line/70 pt-2.5 text-[11px]">
-              <DataRow term="Distance" value={formatKilometers(link.distanceMeters, 1)} />
-              <DataRow
-                term="Elevation"
-                value={link.elevationRad === null ? "—" : formatAngleDeg(link.elevationRad, 2)}
-              />
-              <DataRow
-                term="Latency"
-                value={link.latencyMs === null ? "—" : `${link.latencyMs.toFixed(2)} ms`}
-              />
-            </dl>
+            <Collapsible
+              title="Link details"
+              description="Offered demand, remaining capacity, geometry, and latency"
+              className="border-t border-line/70 pt-2.5"
+            >
+              <dl className="space-y-1.5 text-[11px]">
+                <DataRow term="Offered demand" value={formatMegabitsPerSecond(link.offeredDemandMbps)} />
+                <DataRow term="Remaining capacity" value={formatMegabitsPerSecond(link.remainingCapacityMbps)} />
+                <DataRow term="Distance" value={formatKilometers(link.distanceMeters, 1)} />
+                <DataRow term="Elevation" value={link.elevationRad === null ? "—" : formatAngleDeg(link.elevationRad, 2)} />
+                <DataRow term="Latency" value={link.latencyMs === null ? "—" : `${link.latencyMs.toFixed(2)} ms`} />
+                {failureRecord?.description !== undefined ? (
+                  <DataRow term="Failure record" value={failureRecord.description} />
+                ) : null}
+              </dl>
+            </Collapsible>
           </>
         ) : (
           <p className="text-[10px] leading-relaxed text-ink-faint">
             {failed
-              ? "This link is marked failed, but its endpoints are offline or its geometry is not currently available. Restoring it removes the failure mark; a new active link appears only when visibility and endpoint status permit it."
-              : "No active or failed link with this id exists at the current simulated time. It may have passed beyond range or an endpoint may be offline."}
+              ? "This link is marked failed, but its endpoints or geometry are not currently available. Restoring removes the failure mark."
+              : "No active or failed link with this id exists at the current simulated time."}
           </p>
         )}
 
@@ -173,11 +165,11 @@ export function LinkInspector({ linkId, onClear }: { linkId: string; onClear: ()
                 );
                 setMessage(
                   outcome.accepted
-                    ? { tone: "ok", text: "Link marked failed. Visibility rebuilds will not recreate it until restored." }
+                    ? { tone: "ok", text: "Link marked failed." }
                     : { tone: "error", text: `Event rejected: ${outcome.reason}` },
                 );
               }}
-              className="inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-danger/35 bg-danger/10 text-[11px] font-medium text-danger transition-colors hover:bg-danger/15 disabled:cursor-not-allowed disabled:opacity-40"
+              className="cf-btn cf-btn-danger h-9 flex-1 disabled:opacity-40"
             >
               <PowerOff aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
               Interrupt link
@@ -198,7 +190,7 @@ export function LinkInspector({ linkId, onClear }: { linkId: string; onClear: ()
                     : { tone: "error", text: `Event rejected: ${outcome.reason}` },
                 );
               }}
-              className="inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-signal/35 bg-signal/10 text-[11px] font-medium text-signal transition-colors hover:bg-signal/15 disabled:cursor-not-allowed disabled:opacity-40"
+              className="cf-btn h-9 flex-1 border-signal/35 bg-signal/10 text-signal hover:bg-signal/15 disabled:opacity-40"
             >
               <Power aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
               Restore link
@@ -214,10 +206,6 @@ export function LinkInspector({ linkId, onClear }: { linkId: string; onClear: ()
               {message.text}
             </p>
           ) : null}
-          <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
-            A failed link is removed from the active graph but its failure mark persists across
-            visibility rebuilds. Restoring checks current visibility and endpoint status.
-          </p>
         </div>
       </div>
     </div>

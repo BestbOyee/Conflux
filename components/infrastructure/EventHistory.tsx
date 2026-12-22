@@ -9,7 +9,7 @@ import { useSimulationStore } from "@/store/simulationStore";
 import type { SimulationEventRecord, SimulationEventSource } from "@/types/simulation";
 
 const SECTION_LABEL_CLASS =
-  "text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-faint";
+  "text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-faint";
 
 const SOURCE_LABELS: Record<SimulationEventSource, string> = {
   user: "User",
@@ -27,7 +27,7 @@ function sourceBadge(record: SimulationEventRecord) {
   return (
     <span
       className={cn(
-        "shrink-0 rounded border px-1 py-0.5 font-mono text-[8px] uppercase tracking-[0.1em]",
+        "shrink-0 rounded border px-1 py-0.5 font-mono text-[9px] uppercase tracking-[0.06em]",
         SOURCE_STYLES[record.source],
       )}
     >
@@ -37,9 +37,8 @@ function sourceBadge(record: SimulationEventRecord) {
 }
 
 /**
- * Chronological event history and inspector. Shows user/scenario actions and
- * automatically generated events separately, with direct effects and explained
- * indirect consequences. Times and ordering come from simulation time.
+ * Chronological event history and selected-event details. Shows direct
+ * effects separately from indirect network consequences.
  */
 export function EventHistory() {
   const eventHistory = useSimulationStore((state) => state.simulationState.eventHistory);
@@ -51,7 +50,7 @@ export function EventHistory() {
 
   return (
     <section
-      className="border-b border-line px-4 py-4"
+      className="border-b border-line px-4 py-3"
       aria-label="Event history"
       data-tutorial-id="event-history"
       data-explain-id="event-history"
@@ -61,22 +60,19 @@ export function EventHistory() {
           <h3 className={SECTION_LABEL_CLASS}>Event history</h3>
           <ExplanationButton explanationId="cascading-failures" />
         </div>
-        <span className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-faint">
+        <span className="inline-flex items-center gap-1 font-mono text-[10px] text-ink-faint">
           <History aria-hidden="true" className="h-3 w-3" strokeWidth={1.75} />
           {eventHistory.length} {eventHistory.length === 1 ? "event" : "events"}
         </span>
       </div>
 
       {eventHistory.length === 0 ? (
-        <p className="mt-2 text-[11px] leading-relaxed text-ink-faint">
-          No events yet. Apply a disruption to start a chronological, deterministic record.
+        <p className="mt-1.5 text-[11px] text-ink-faint">
+          No events yet. Apply a disruption to start the record.
         </p>
       ) : (
         <>
-          <ul
-            aria-label="Event chronology"
-            className="mt-2 max-h-44 space-y-1 overflow-y-auto pr-1"
-          >
+          <ul aria-label="Event chronology" className="mt-2 max-h-36 space-y-1 overflow-y-auto pr-1">
             {eventHistory.map((record) => {
               const isSelected = selected?.id === record.id;
               return (
@@ -107,7 +103,7 @@ export function EventHistory() {
           </ul>
 
           {selected !== null ? (
-            <div className="mt-3 rounded-md border border-line/70 bg-void/40 px-3 py-2.5">
+            <div className="mt-2.5 rounded-md border border-line/70 bg-void/35 px-3 py-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-mono text-[10px] text-ink">{selected.eventType}</div>
@@ -117,12 +113,12 @@ export function EventHistory() {
                 </div>
                 {sourceBadge(selected)}
               </div>
-              <p className="mt-2 text-[10px] leading-relaxed text-ink-muted">
+              <p className="mt-1.5 text-[10px] leading-relaxed text-ink-muted">
                 {selected.description}
               </p>
               {selected.causedByEventId !== null ? (
-                <p className="mt-1.5 text-[9px] leading-relaxed text-ink-faint">
-                  Caused by event{" "}
+                <p className="mt-1 text-[10px] text-ink-faint">
+                  Caused by{" "}
                   <button
                     type="button"
                     onClick={() => setSelectedId(selected.causedByEventId)}
@@ -130,15 +126,12 @@ export function EventHistory() {
                   >
                     {selected.causedByEventId}
                   </button>
-                  .
                 </p>
               ) : null}
 
               <div className="mt-2 border-t border-line/70 pt-2">
-                <div className="text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
-                  Direct effects
-                </div>
-                <ul className="mt-1 list-disc space-y-1 pl-3.5 text-[10px] leading-relaxed text-ink-muted">
+                <div className="text-[10px] font-semibold text-ink-faint">Direct effects</div>
+                <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[10px] leading-relaxed text-ink-muted">
                   {selected.directEffects.map((effect, index) => (
                     <li key={`${selected.id}-direct-${index}`}>{effect}</li>
                   ))}
@@ -146,21 +139,21 @@ export function EventHistory() {
               </div>
 
               <div className="mt-2 border-t border-line/70 pt-2">
-                <div className="text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
+                <div className="text-[10px] font-semibold text-ink-faint">
                   Indirect consequences · {selected.consequences.length}
                 </div>
                 {selected.consequences.length === 0 ? (
                   <p className="mt-1 text-[10px] leading-relaxed text-ink-faint">
-                    No indirect connectivity or demand consequences were detected.
+                    No indirect consequences detected.
                   </p>
                 ) : (
-                  <ul className="mt-1 space-y-1.5">
+                  <ul className="mt-1 space-y-1">
                     {selected.consequences.map((consequence) => (
                       <li
                         key={consequence.id}
                         className="rounded border border-warn/20 bg-warn/[0.04] px-2 py-1.5 text-[10px] leading-relaxed text-ink-muted"
                       >
-                        <div className="font-mono text-[9px] uppercase tracking-[0.1em] text-warn">
+                        <div className="font-mono text-[9px] uppercase tracking-[0.06em] text-warn">
                           {consequence.kind} · {consequence.targetId}
                         </div>
                         <div className="mt-0.5">{consequence.description}</div>
@@ -171,7 +164,7 @@ export function EventHistory() {
               </div>
 
               {selected.affectedNodeKeys.length > 0 || selected.affectedLinkIds.length > 0 ? (
-                <div className="mt-2 border-t border-line/70 pt-2 text-[9px] leading-relaxed text-ink-faint">
+                <div className="mt-2 border-t border-line/70 pt-2 text-[10px] text-ink-faint">
                   Affected nodes: {selected.affectedNodeKeys.length} · affected links:{" "}
                   {selected.affectedLinkIds.length}
                 </div>

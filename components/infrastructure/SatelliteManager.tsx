@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Pencil, Plus, Power, PowerOff, Satellite as SatelliteIcon, Trash2 } from "lucide-react";
+import { Pencil, Plus, Power, PowerOff, Trash2 } from "lucide-react";
 import { SATELLITE_CATEGORY_COLORS, SATELLITE_CATEGORY_LABELS } from "@/components/space/satelliteVisuals";
 import { createConfiguredSatellite, createSatelliteId, type SatelliteChanges } from "@/lib/simulation/space/satellites";
 import type { Satellite, SatelliteCategory, OperationalStatus } from "@/types/space";
@@ -379,12 +379,6 @@ export function SatelliteManager() {
           })}
         </ul>
       )}
-
-      <p className="mt-2.5 text-[10px] leading-relaxed text-ink-faint">
-        <SatelliteIcon aria-hidden="true" className="mr-1 inline h-3 w-3 align-[-2px]" />
-        Select a satellite to inspect it in the scene or edit its orbit. Add, edit, disable, restore,
-        and remove actions dispatch validated engine events.
-      </p>
 
       <ConfirmDialog
         open={removeTarget !== null}

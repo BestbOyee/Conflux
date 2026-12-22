@@ -648,7 +648,7 @@ TutorialOverlay / AcademyCatalog / ExplanationDialog ◄──────┘
   `resolve.tsconfigPaths` (no extra path plugin). Config: `vitest.config.mts`.
 - React Testing Library covers navigation, layer controls, contextual panel,
   status badges, dialogs, and toast components in addition to pure-module tests.
-- Suites (30 files, 312 tests):
+- Suites (31 files, 316 tests):
   - `tests/simulationClock.test.ts` — construction, validation, accumulation,
     clamping, backlog, stepping, reset, deterministic slicing, snapshots.
   - `tests/coordinateTransforms.test.ts` — units, geodetic/ECEF/ECI round trips,
@@ -719,6 +719,10 @@ TutorialOverlay / AcademyCatalog / ExplanationDialog ◄──────┘
     real simulation, disruption, analytics, and optimizer state.
   - `tests/tutorialComponents.test.tsx` — onboarding, overlay gating/pause/skip,
     explanation dialog/help panel, inspector access, provider click wiring.
+  - `tests/uxRedesign.test.tsx` — accessible `Collapsible` disclosure, compact
+    satellite inspector summary plus hidden advanced controls, experiment
+    discovery/collapsed details/mobile selector, Analysis/Optimization workspace
+    tab grouping.
 
 ## 9. Application shell and routes
 
@@ -726,13 +730,18 @@ TutorialOverlay / AcademyCatalog / ExplanationDialog ◄──────┘
 | --- | --- | --- |
 | `/` | Redirect | Forwards to `/simulation` |
 | `/simulation` | Active | Primary 3D workspace with Earth, satellites, ground stations, active/failed links, controls, timeline, inspectors, disruption controls/history/analysis, network metrics, station management, scenario selector |
-| `/experiments` | Active | Scenario Lab catalog for Experiments A–D with objectives, criteria, and buttons to open Simulation or Analytics |
-| `/analytics` | Active | Resilience workspace with Overview, Bottlenecks, Optimize, My Design, Compare, and Time Series tabs; 3D highlight/preview links to `/simulation` |
+| `/experiments` | Active | Compact experiment catalog: title, one-sentence description, learning objective, difficulty, start action, live progress; configuration, steps, and results behind disclosures; mobile track selector |
+| `/analytics` | Active | Analysis/Optimization workspace switch. Analysis shows Overview, Bottlenecks, Compare, and Time series; Optimization shows Optimize and My design. Detailed settings and charts use disclosures; 3D highlight/preview links return to `/simulation` |
 | `/academy` | Active | CONFLUX Academy catalog: five guided missions, saved progress, resume/replay, linked registered scenarios, concept chips, reset progress |
 
-The shell is responsive: desktop shows a fixed 224 px sidebar, viewport, control
-dock, and 360 px inspector; small screens and tablets hide the sidebar behind a
-drawer, stack the viewport, dock, and context panel vertically, and make the
-context panel collapsible until an object is selected. The visual system uses
-semantic tokens in `app/globals.css` and shared `cf-*` component primitives;
-status information is never communicated by color alone.
+The shell is responsive: desktop shows a fixed 224 px sidebar, dominant
+viewport, compact control dock, and 336 px context panel. Below `lg`, the sidebar
+is a drawer, the simulation viewport keeps a 54dvh share, controls stay compact,
+and the context panel opens as a scrollable bottom sheet (up to 82dvh) when
+shown or when an object is selected; analytics tabs wrap and experiments use a
+select. Progressive disclosure follows `docs/UX_AUDIT.md`: `components/ui/Collapsible`
+provides labelled `aria-expanded`/`aria-controls` disclosures for advanced
+inspector fields, disruption controls, analytics settings/details, and
+experiment configuration/instructions/results. The visual system uses semantic
+tokens in `app/globals.css` and shared `cf-*` component primitives; status
+information is never communicated by color alone.

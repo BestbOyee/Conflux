@@ -3,10 +3,7 @@
 import { useMemo, useState } from "react";
 import { Power, PowerOff, X } from "lucide-react";
 import { SATELLITE_CATEGORY_LABELS } from "@/components/space/satelliteVisuals";
-import {
-  eciToGeodetic,
-  type GeodeticCoordinates,
-} from "@/lib/simulation/space/coordinateTransforms";
+import { eciToGeodetic, type GeodeticCoordinates } from "@/lib/simulation/space/coordinateTransforms";
 import { normalizeAngleRad } from "@/lib/simulation/shared/units";
 import { computeOrbitalPeriodSeconds } from "@/lib/simulation/space/orbitalMechanics";
 import {
@@ -19,14 +16,15 @@ import { useInterfaceStore } from "@/store/interfaceStore";
 import { useSimulationStore } from "@/store/simulationStore";
 import type { OperationalStatus, Satellite } from "@/types/space";
 import { ExplanationButton } from "@/components/education/ExplanationButton";
+import { Collapsible } from "@/components/ui/Collapsible";
 import { OrbitEditor } from "./OrbitEditor";
 
 const RAD_TO_DEG = 180 / Math.PI;
 
 const STATUS_STYLES: Record<OperationalStatus, string> = {
-  operational: "border-signal/30 bg-signal/10 text-signal",
-  degraded: "border-warn/30 bg-warn/10 text-warn",
-  offline: "border-danger/30 bg-danger/10 text-danger",
+  operational: "cf-badge cf-badge-operational",
+  degraded: "cf-badge cf-badge-degraded",
+  offline: "cf-badge cf-badge-failed",
 };
 
 const STATUS_LABELS: Record<OperationalStatus, string> = {
@@ -36,9 +34,9 @@ const STATUS_LABELS: Record<OperationalStatus, string> = {
 };
 
 const CONNECTIVITY_LABELS: Record<SatelliteConnectivityStatus, string> = {
-  offline: "Offline — not part of the network",
-  "ground-connected": "Connected to the ground network",
-  "relay-only": "Relay only — no operational ground path",
+  offline: "Offline — not in the network",
+  "ground-connected": "Connected to ground network",
+  "relay-only": "Relay only — no ground path",
   isolated: "Isolated — no active links",
 };
 
@@ -81,23 +79,20 @@ function formatPeriod(seconds: number): string {
 
 function MetricTile({ label, value, explanationId }: { label: string; value: string; explanationId?: string }) {
   return (
-    <div className="rounded border border-line/70 bg-panel/40 px-2 py-1.5">
-      <div className="flex items-center gap-1 text-[9px] font-medium uppercase tracking-[0.12em] text-ink-faint">
+    <div className="rounded border border-line/70 px-2.5 py-2">
+      <div className="flex items-center gap-1 text-[10px] font-medium text-ink-faint">
         <span>{label}</span>
         {explanationId !== undefined ? <ExplanationButton explanationId={explanationId} /> : null}
       </div>
-      <div className="mt-1 font-mono text-[11px] leading-none tabular-nums text-ink">{value}</div>
+      <div className="mt-1 font-mono text-[12px] leading-none tabular-nums text-ink">{value}</div>
     </div>
   );
 }
 
-function DataRow({ term, value, explanationId }: { term: string; value: string; explanationId?: string }) {
+function DataRow({ term, value }: { term: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <dt className="flex shrink-0 items-center gap-1 text-ink-faint">
-        <span>{term}</span>
-        {explanationId !== undefined ? <ExplanationButton explanationId={explanationId} /> : null}
-      </dt>
+      <dt className="shrink-0 text-ink-faint">{term}</dt>
       <dd className="text-right font-mono text-[10px] leading-relaxed tabular-nums text-ink-muted">{value}</dd>
     </div>
   );
@@ -109,10 +104,8 @@ interface SatelliteInspectorProps {
 }
 
 /**
- * Live inspector for the selected satellite. Physical values come from the
- * engine's simulation state; geodetic coordinates are derived from the ECI
- * position with the same GMST model that orients the Earth. Orbital
- * configuration controls dispatch validated ORBIT_MODIFIED events.
+ * Live inspector for the selected satellite. Shows the essential summary first
+ * and keeps orbital editing, power, and detailed connectivity behind disclosures.
  */
 export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorProps) {
   const simulationTimeSeconds = useSimulationStore((state) => state.clockState.timeSeconds);
@@ -136,16 +129,12 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
   );
   const satelliteNameById = useMemo(() => {
     const names = new Map<string, string>();
-    for (const entry of satellites) {
-      names.set(entry.id, entry.name);
-    }
+    for (const entry of satellites) names.set(entry.id, entry.name);
     return names;
   }, [satellites]);
   const stationNameById = useMemo(() => {
     const names = new Map<string, string>();
-    for (const entry of groundStations) {
-      names.set(entry.id, entry.name);
-    }
+    for (const entry of groundStations) names.set(entry.id, entry.name);
     return names;
   }, [groundStations]);
   const incidentLinks = useMemo(
@@ -194,19 +183,15 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
 
   return (
     <div
-      className="mt-3 overflow-hidden rounded-md border border-line bg-void/40"
+      className="mt-2.5 overflow-hidden rounded-md border border-line bg-void/35"
       data-tutorial-id="satellite-inspector"
       data-explain-id="satellite-inspector"
     >
       <div className="flex items-start justify-between gap-2 border-b border-line px-3 py-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="truncate text-[12px] font-semibold text-ink">{satellite.name}</span>
-            <span
-              className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em] ${STATUS_STYLES[satellite.status]}`}
-            >
-              {STATUS_LABELS[satellite.status]}
-            </span>
+            <span className="truncate text-[13px] font-semibold text-ink">{satellite.name}</span>
+            <span className={STATUS_STYLES[satellite.status]}>{STATUS_LABELS[satellite.status]}</span>
           </div>
           <div className="mt-1 truncate font-mono text-[10px] text-ink-faint">
             {satellite.id} · {SATELLITE_CATEGORY_LABELS[satellite.category]}
@@ -226,155 +211,124 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
       <div className="space-y-3 px-3 py-3">
         <div className="grid grid-cols-2 gap-2">
           <MetricTile label="Altitude" value={formatKilometers(geodetic.altitudeMeters, 1)} explanationId="orbital-altitude" />
-          <MetricTile label="Speed" value={formatSpeed(speedMetersPerSecond)} />
-          <MetricTile label="Latitude" value={formatLatitude(geodetic.latitudeRad)} />
-          <MetricTile label="Longitude" value={formatLongitude(geodetic.longitudeRad)} />
+          <MetricTile label="Period" value={formatPeriod(periodSeconds)} explanationId="orbital-period" />
+          <MetricTile label="Inclination" value={formatDegrees(satellite.orbit.inclinationRad)} explanationId="orbital-inclination" />
+          <MetricTile label="Active links" value={String(incidentLinks.length)} />
         </div>
 
-        <dl className="space-y-1.5 text-[11px]">
-          <DataRow term="Orbital period" value={formatPeriod(periodSeconds)} explanationId="orbital-period" />
-          <DataRow term="Inclination" value={formatDegrees(satellite.orbit.inclinationRad)} explanationId="orbital-inclination" />
-          <DataRow term="RAAN" value={formatDegrees(normalizeAngleRad(satellite.orbit.raanRad))} />
-          <DataRow
-            term="Orbital plane"
-            value={`Circular · r ${formatPositionKm(satellite.orbit.semiMajorAxisMeters)}`}
+        <div className="flex items-start gap-1.5 text-[11px] text-ink-muted">
+          <span
+            aria-hidden="true"
+            className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
+              connectivity !== null ? CONNECTIVITY_DOT_CLASSES[connectivity.status] : "bg-ink-faint"
+            }`}
           />
-          <DataRow term="Eccentricity" value={satellite.orbit.eccentricity.toFixed(3)} />
-        </dl>
-
-        <dl className="space-y-1.5 border-t border-line/70 pt-2.5 text-[11px]">
-          <DataRow term="ECI X" value={formatPositionKm(satellite.positionEciMeters.x)} />
-          <DataRow term="ECI Y" value={formatPositionKm(satellite.positionEciMeters.y)} />
-          <DataRow term="ECI Z" value={formatPositionKm(satellite.positionEciMeters.z)} />
-        </dl>
-
-        <div className="border-t border-line/70 pt-2.5">
-          <div className="flex items-center gap-1.5">
-            <h4 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
-              Network connectivity
-            </h4>
-            <ExplanationButton explanationId="network-connectivity" />
-            <ExplanationButton explanationId="redundancy" />
-          </div>
-          {connectivity !== null ? (
-            <>
-              <div className="mt-1.5 flex items-start gap-1.5 text-[11px] text-ink-muted">
-                <span
-                  aria-hidden="true"
-                  className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${CONNECTIVITY_DOT_CLASSES[connectivity.status]}`}
-                />
-                <span>{CONNECTIVITY_LABELS[connectivity.status]}</span>
-              </div>
-              <dl className="mt-2 space-y-1.5 text-[11px]">
-                <DataRow
-                  term="Visible stations"
-                  value={
-                    connectivity.visibleGroundStationIds.length === 0
-                      ? "None"
-                      : connectivity.visibleGroundStationIds
-                          .map((stationId) => stationNameById.get(stationId) ?? stationId)
-                          .join(", ")
-                  }
-                />
-                <DataRow
-                  term="Connected satellites"
-                  value={
-                    connectivity.connectedSatelliteIds.length === 0
-                      ? "None"
-                      : connectivity.connectedSatelliteIds
-                          .map((satelliteId) => satelliteNameById.get(satelliteId) ?? satelliteId)
-                          .join(", ")
-                  }
-                />
-                <DataRow term="Active links" value={String(incidentLinks.length)} />
-              </dl>
-              {incidentLinks.length === 0 ? (
-                <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
-                  No active links. Links are created only when visibility, range, and operational
-                  rules pass.
-                </p>
-              ) : (
-                <ul className="mt-2 max-h-28 space-y-1 overflow-y-auto pr-1">
-                  {incidentLinks.map((link) => {
-                    const otherRef =
-                      link.source.kind === "satellite" && link.source.id === satellite.id
-                        ? link.destination
-                        : link.source;
-                    const counterpart =
-                      otherRef.kind === "ground-station"
-                        ? (stationNameById.get(otherRef.id) ?? otherRef.id)
-                        : (satelliteNameById.get(otherRef.id) ?? otherRef.id);
-                    return (
-                      <li
-                        key={link.id}
-                        className="flex items-center justify-between gap-2 rounded border border-line/70 bg-panel/30 px-2 py-1 text-[10px]"
-                      >
-                        <span className="min-w-0 truncate font-mono text-ink-muted">
-                          {counterpart}
-                        </span>
-                        <span className="shrink-0 font-mono text-[9px] tabular-nums text-ink-faint">
-                          {link.type === "satellite-ground" ? "ground" : "relay"} ·{" "}
-                          {formatPercent(link.utilization)}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </>
-          ) : (
-            <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
-              No connectivity data for this satellite.
-            </p>
-          )}
+          <span>
+            {connectivity !== null
+              ? CONNECTIVITY_LABELS[connectivity.status]
+              : "No connectivity data for this satellite."}
+          </span>
         </div>
 
-        <div className="border-t border-line/70 pt-2.5">
-          <h4 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
-            Power and demand
-          </h4>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <MetricTile
-              label="Battery"
-              value={`${satellite.currentPowerWh.toFixed(0)} / ${satellite.powerCapacityWh.toFixed(0)} Wh`}
-            />
-            <MetricTile
-              label="Threshold"
-              value={`${satellite.operationalPowerThresholdWh.toFixed(0)} Wh`}
-            />
+        {powerDepleted ? (
+          <p className="rounded border border-danger/30 bg-danger/10 px-2 py-1.5 text-[10px] leading-relaxed text-danger">
+            Battery is below the operational threshold. Restore power to reconnect.
+          </p>
+        ) : null}
+
+        <Collapsible
+          title="Orbit, position & editing"
+          description="Orbital elements, coordinates, and orbit changes"
+          className="border-t border-line/70 pt-2.5"
+        >
+          <dl className="space-y-1.5 text-[11px]">
+            <DataRow term="Speed" value={formatSpeed(speedMetersPerSecond)} />
+            <DataRow term="Latitude" value={formatLatitude(geodetic.latitudeRad)} />
+            <DataRow term="Longitude" value={formatLongitude(geodetic.longitudeRad)} />
+            <DataRow term="RAAN" value={formatDegrees(normalizeAngleRad(satellite.orbit.raanRad))} />
+            <DataRow term="Orbital plane" value={`Circular · r ${formatPositionKm(satellite.orbit.semiMajorAxisMeters)}`} />
+            <DataRow term="Eccentricity" value={satellite.orbit.eccentricity.toFixed(3)} />
+            <DataRow term="ECI X / Y / Z" value={`${formatPositionKm(satellite.positionEciMeters.x)} / ${formatPositionKm(satellite.positionEciMeters.y)} / ${formatPositionKm(satellite.positionEciMeters.z)}`} />
+          </dl>
+          <OrbitEditor satellite={satellite} />
+        </Collapsible>
+
+        <Collapsible
+          title="Power & connections"
+          description={`Battery ${satellite.currentPowerWh.toFixed(0)} / ${satellite.powerCapacityWh.toFixed(0)} Wh · ${incidentLinks.length} links`}
+          className="border-t border-line/70 pt-2.5"
+        >
+          <div className="grid grid-cols-2 gap-2">
+            <MetricTile label="Battery" value={`${satellite.currentPowerWh.toFixed(0)} / ${satellite.powerCapacityWh.toFixed(0)} Wh`} />
+            <MetricTile label="Threshold" value={`${satellite.operationalPowerThresholdWh.toFixed(0)} Wh`} />
             <MetricTile label="Consumption" value={`${satellite.powerConsumptionRateWatts.toFixed(0)} W`} />
             <MetricTile label="Generation" value={`${satellite.powerGenerationRateWatts.toFixed(0)} W`} />
           </div>
           <dl className="mt-2 space-y-1.5 text-[11px]">
-            <DataRow
-              term="Net power rate"
-              value={`${netPowerWatts >= 0 ? "+" : ""}${netPowerWatts.toFixed(0)} W`}
-            />
+            <DataRow term="Net power" value={`${netPowerWatts >= 0 ? "+" : ""}${netPowerWatts.toFixed(0)} W`} />
             <DataRow
               term="Demand"
+              value={explicitDemand === undefined ? "Default link demand" : `${explicitDemand.toFixed(1)} Mbps (explicit)`}
+            />
+            <DataRow
+              term="Visible stations"
               value={
-                explicitDemand === undefined
-                  ? "Default link demand"
-                  : `${explicitDemand.toFixed(1)} Mbps (explicit)`
+                connectivity === null || connectivity.visibleGroundStationIds.length === 0
+                  ? "None"
+                  : connectivity.visibleGroundStationIds.map((id) => stationNameById.get(id) ?? id).join(", ")
+              }
+            />
+            <DataRow
+              term="Connected satellites"
+              value={
+                connectivity === null || connectivity.connectedSatelliteIds.length === 0
+                  ? "None"
+                  : connectivity.connectedSatelliteIds.map((id) => satelliteNameById.get(id) ?? id).join(", ")
               }
             />
           </dl>
-          {powerDepleted ? (
-            <p className="mt-2 rounded border border-danger/30 bg-danger/10 px-2 py-1.5 text-[10px] leading-relaxed text-danger">
-              Battery is below the operational threshold. The satellite is offline and takes no
-              part in links until power is restored.
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <ExplanationButton explanationId="network-connectivity" mode="chip" />
+            <ExplanationButton explanationId="redundancy" mode="chip" />
+          </div>
+          {incidentLinks.length === 0 ? (
+            <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
+              No active links at this simulated time.
             </p>
-          ) : null}
-        </div>
-
-        <OrbitEditor satellite={satellite} />
+          ) : (
+            <ul className="mt-2 max-h-28 space-y-1 overflow-y-auto pr-1">
+              {incidentLinks.map((link) => {
+                const otherRef =
+                  link.source.kind === "satellite" && link.source.id === satellite.id
+                    ? link.destination
+                    : link.source;
+                const counterpart =
+                  otherRef.kind === "ground-station"
+                    ? (stationNameById.get(otherRef.id) ?? otherRef.id)
+                    : (satelliteNameById.get(otherRef.id) ?? otherRef.id);
+                return (
+                  <li
+                    key={link.id}
+                    className="flex items-center justify-between gap-2 rounded border border-line/70 px-2 py-1 text-[10px]"
+                  >
+                    <span className="min-w-0 truncate font-mono text-ink-muted">{counterpart}</span>
+                    <span className="shrink-0 font-mono text-[9px] tabular-nums text-ink-faint">
+                      {link.type === "satellite-ground" ? "ground" : "relay"} · {formatPercent(link.utilization)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Collapsible>
 
         <div className="border-t border-line/70 pt-2.5">
           <button
             type="button"
             data-tutorial-id="disable-selected-satellite"
             onClick={handleToggle}
-            className={`inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border text-[11px] font-medium transition-colors ${
+            title="Dispatches a real simulation event. Disabled satellites stay in orbit but leave the network."
+            className={`inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border text-[12px] font-medium transition-colors ${
               offline
                 ? "border-signal/35 bg-signal/10 text-signal hover:bg-signal/15"
                 : "border-danger/35 bg-danger/10 text-danger hover:bg-danger/15"
@@ -392,14 +346,10 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
               Event rejected: {rejectionReason}
             </p>
           ) : null}
-          <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
-            The button dispatches a typed simulation event. Disabled satellites stay on orbit but are
-            marked offline. Dynamics: two-body circular model.
-          </p>
           <button
             type="button"
             onClick={() => setInspectorTab("manage")}
-            className="cf-btn mt-2 h-7 w-full"
+            className="cf-btn mt-2 h-8 w-full"
           >
             Edit or remove in Manage
           </button>

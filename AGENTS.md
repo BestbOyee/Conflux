@@ -76,15 +76,15 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 | `app/experiments/page.tsx`, `app/analytics/page.tsx` | Scenario Lab catalog (Experiments A–D) and Phase 5 resilience workspace |
 | `app/academy/page.tsx` | CONFLUX Academy catalog route (five guided missions, progress, replay/reset, concept links) |
 | `components/analytics/` | Overview, Bottlenecks, Optimize, My Design, Compare, Time Series panels, Recharts charts, 3D visual helpers, formatting (Optimization/Design/Comparison/Time Series lazy-loaded in `ResilienceWorkspace`) |
-| `components/experiments/` | `ExperimentCatalog` (eight guided tracks with initial metrics, criteria, live progress, reset) and `ExperimentRibbon` (compact active-track strip above the viewport) |
+| `components/experiments/` | `ExperimentCatalog` (compact discovery and start flow for eight guided tracks: title, one-sentence description, learning objective, difficulty, live progress, reset; mobile selector; config, steps, and results behind disclosures) and `ExperimentRibbon` (compact active-track strip above the viewport) |
 | `components/education/` | `ExplanationButton` + `openExplanationForUser`, shared `ExplanationDialog`, persistent non-blocking `WhatAmILookingAt` inspect/search help panel |
 | `components/tutorial/` | `TutorialProvider` (observation bridge and annotated-control click listener), `TutorialOverlay` (spotlight card, pause/exit, progress, mission-complete actions), `AcademyCatalog`, `useAcademyLauncher` (real scenario loading + entry routing) |
 | `components/onboarding/` | Non-blocking, dismissible/reopenable first-time `OnboardingDialog` with three paths: start CONFLUX Academy, open The Missing Satellite sample experiment, or explore independently |
-| `components/ui/` | Shared `StatusBadge`/`LinkStatusBadge`, `ConfirmDialog`, and `ToastRegion` |
-| `components/layout/` | App shell, sidebar, header, navigation |
-| `components/simulation/` | Workspace composition, viewport, `LayerControls` popover, controls, timeline, status |
+| `components/ui/` | Shared `StatusBadge`/`LinkStatusBadge`, `ConfirmDialog`, `ToastRegion`, and accessible `Collapsible` disclosure |
+| `components/layout/` | App shell, compact sidebar, header, and five-workspace navigation plus Academy |
+| `components/simulation/` | Viewport-first workspace composition, viewport with docked Layers and Legend/view info, compact controls, timeline, and status metrics |
 | `components/space/` | `EarthScene` (client-only), `Earth`, `SpaceEnvironment`, `SatelliteLayer`, `Satellite`, `OrbitalPath`, `GroundStationLayer`, `GroundStationMarker`, `CommunicationLinkLayer`, `CommunicationLink`, `CoverageLayer`, `PreviewInfrastructureLayer`, `satelliteVisuals` (category/plane colours), `networkVisuals` (station/link colours), scene constants |
-| `components/infrastructure/` | `InfrastructurePanel` (scenario selector, Inspect/Manage/Network tabs, selected inspector, disruption workflow/history/analysis, network analytics, reference model; collapsible context body below `lg`), `SatelliteManager` + `SatelliteForm` (search/filter/add/edit/disable/restore/remove), `SatelliteInspector` (orbit, connectivity, power/demand, events), `OrbitEditor`, `NetworkInspector` (metrics, clickable active/failed links, components, isolated nodes, nodes), `GroundStationManager`, `GroundStationInspector`, `GroundStationForm`, `DisruptionPanel`, `EventHistory`, `DisruptionAnalysis`, `LinkInspector` |
+| `components/infrastructure/` | `InfrastructurePanel` (scenario selector, Inspect/Manage/Network tabs, selected-object inspector, collapsed Disruptions and analysis; fixed bottom sheet below `lg`), `SatelliteManager` + `SatelliteForm`, `SatelliteInspector` (visible Altitude/Period/Inclination/Active links/link state; orbit/position/editor and power/connections disclosures), `OrbitEditor`, `NetworkInspector` (connectivity status, key stats, visible Connections list; detailed components/nodes disclosure), `GroundStationManager`, `GroundStationInspector`, `GroundStationForm`, `DisruptionPanel`, `EventHistory`, `DisruptionAnalysis`, `LinkInspector` |
 | `lib/simulation/core/SimulationClock.ts` | Deterministic fixed-step clock |
 | `lib/simulation/core/SimulationEngine.ts` | Environment-agnostic engine contract |
 | `lib/simulation/core/SimulationOrchestrator.ts` | Binds clock steps to engine steps; throttles snapshots |
@@ -233,6 +233,7 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   `loadWorkingScenario`; never overwrite a registry baseline. Reset restores the
   working starting configuration; leaving a working scenario is confirmed and
   discards the in-memory copy.
+- **Progressive disclosure.** Follow `docs/UX_AUDIT.md`. Default views show essential task information only; selection or opening a panel reveals contextual details; advanced parameters, calculations, and long explanations go behind `Collapsible` (or Basic/Advanced controls). Do not add technical paragraphs to default views when an expandable section or `ExplanationButton` can hold them. Keep primary actions visible and actionable without expanding advanced sections.
 - **Accessibility and responsiveness.** Use native labelled controls and
   `aria-label`/`aria-pressed`/`aria-expanded` as appropriate, keep visible
   `:focus-visible` styling, preserve reduced-motion support, and make touch
@@ -549,7 +550,7 @@ npm run test:watch   # Vitest watch mode
 
 Run this check set before finishing any change:
 `npm run typecheck && npm run lint && npm test && npm run build`. Current test
-suite: **30 files, 312 tests**.
+suite: **31 files, 316 tests**.
 The app requires no backend, authentication, or external API keys. Node.js 24.15
 or later is recommended (Vitest 5 / jsdom 31 requirement).
 

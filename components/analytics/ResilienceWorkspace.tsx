@@ -54,9 +54,9 @@ const TABS: { id: AnalyticsTabId; label: string; icon: typeof ChartNoAxesCombine
   { id: "overview", label: "Overview", icon: ChartNoAxesCombined, group: "analysis" },
   { id: "bottlenecks", label: "Bottlenecks", icon: GitBranch, group: "analysis" },
   { id: "compare", label: "Compare", icon: GitCompareArrows, group: "analysis" },
-  { id: "time", label: "Time Series", icon: Activity, group: "analysis" },
+  { id: "time", label: "Time series", icon: Activity, group: "analysis" },
   { id: "optimize", label: "Optimize", icon: SlidersHorizontal, group: "optimization" },
-  { id: "design", label: "My Design", icon: Wrench, group: "optimization" },
+  { id: "design", label: "My design", icon: Wrench, group: "optimization" },
 ];
 
 export function ResilienceWorkspace() {
@@ -75,6 +75,7 @@ export function ResilienceWorkspace() {
   const criteriaOpen = useAnalyticsStore((state) => state.criteriaOpen);
   const toggleCriteria = useAnalyticsStore((state) => state.toggleCriteria);
   const setWorkspaceMode = useInterfaceStore((state) => state.setWorkspaceMode);
+  const workspaceMode = useInterfaceStore((state) => state.workspaceMode);
 
   const scenario = activeScenario;
   const baseline = useMemo(() => configurationFromScenario(scenario), [scenario]);
@@ -142,77 +143,76 @@ export function ResilienceWorkspace() {
     setWorkspaceMode(next === "optimize" || next === "design" ? "optimization" : "analysis");
   };
 
+  const workspaceGroup = workspaceMode === "optimization" ? "optimization" : "analysis";
+  const visibleTabs = TABS.filter((entry) => entry.group === workspaceGroup);
+  const displayedTab = visibleTabs.some((entry) => entry.id === tab)
+    ? tab
+    : (visibleTabs[0]?.id ?? "overview");
+  const selectWorkspace = (group: "analysis" | "optimization"): void => {
+    setWorkspaceMode(group);
+    if (group === "optimization") {
+      if (tab !== "optimize" && tab !== "design") setTab("optimize");
+    } else if (tab === "optimize" || tab === "design") {
+      setTab("overview");
+    }
+  };
+
   return (
     <div className="h-full overflow-y-auto" data-explain-id="analytics-workspace">
-      <div className="mx-auto w-full max-w-[1400px] px-4 pb-16 pt-4 sm:px-6">
+      <div className="mx-auto w-full max-w-[1320px] px-4 pb-16 pt-4 sm:px-6">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-accent">
-              {tab === "optimize" || tab === "design" ? "Optimization workspace" : "Analysis workspace"}
-            </div>
-            <h1 className="mt-1 text-xl font-semibold tracking-tight text-ink">
-              Resilience analysis, optimization, and comparison
+            <h1 className="text-xl font-semibold tracking-tight text-ink">
+              {workspaceGroup === "optimization" ? "Optimization" : "Analysis"}
             </h1>
-            <p className="mt-1 max-w-3xl text-[11px] leading-relaxed text-ink-muted">
-              Measure availability, connectivity, capacity, and geographic coverage separately, inspect hypothetical node-removal bottlenecks,
-              optimize a configuration under explicit budgets and constraints, compare configurations under equivalent conditions, and evaluate how orbital motion changes performance over time.
+            <p className="mt-1 max-w-2xl text-[12px] text-ink-muted">
+              {workspaceGroup === "optimization"
+                ? "Configure constraints, run the optimizer, and compare designs."
+                : "Measure resilience, compare scenarios, and find weak points."}
             </p>
           </div>
-          <div className="rounded-lg border border-line bg-panel/50 px-3 py-2 text-right">
-            <div className="text-[9px] uppercase tracking-[0.14em] text-ink-faint">Active scenario</div>
+          <div className="rounded-md border border-line px-3 py-2 text-right">
+            <div className="text-[10px] text-ink-faint">Active scenario</div>
             <div className="mt-0.5 text-[12px] font-medium text-ink">{scenario.name}</div>
-            <div className="mt-0.5 font-mono text-[9px] text-ink-faint">
+            <div className="mt-0.5 font-mono text-[10px] text-ink-faint">
               {baseline.satellites.length} sats · {baseline.groundStations.length} stations · {formatCost(baseline.budget.totalBudget)} budget
             </div>
           </div>
         </header>
 
         {experiment !== null ? (
-          <section className="mt-4 rounded-lg border border-accent/25 bg-accent/[0.045] p-3">
-            <div className="flex flex-wrap items-start justify-between gap-2">
+          <section className="mt-3 rounded-lg border border-accent/25 bg-accent/[0.04] px-3.5 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-accent-strong">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-accent-strong">
                   <FlaskConical aria-hidden="true" className="h-3.5 w-3.5" />
                   Experiment D · Design a Resilient Constellation
                 </div>
-                <p className="mt-1 max-w-3xl text-[10px] leading-relaxed text-ink-muted">{experiment.explanation}</p>
-                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[9px] text-ink-faint">
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10px] text-ink-faint">
                   <span>Budget {formatCost(experiment.budget.totalBudget)}</span>
-                  <span>Target coverage {formatFraction(experiment.targetCoverage)}</span>
-                  <span>Target ground-connected {formatFraction(experiment.targetGroundConnectivity)}</span>
-                  <span>Post-disruption target {formatScore(experiment.constraints.minPerformanceAfterDisruption ?? null)}</span>
-                  <span>{experiment.disruptionTests.map((test) => test.label).join(" · ")}</span>
+                  <span>Coverage {formatFraction(experiment.targetCoverage)}</span>
+                  <span>Ground {formatFraction(experiment.targetGroundConnectivity)}</span>
+                  <span>Post-disruption {formatScore(experiment.constraints.minPerformanceAfterDisruption ?? null)}</span>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={toggleCriteria}
-                className="cf-btn"
-              >
+              <button type="button" onClick={toggleCriteria} className="cf-btn h-8">
                 <CircleHelp aria-hidden="true" className="h-3 w-3" />
                 {criteriaOpen ? "Hide criteria" : "Completion criteria"}
               </button>
             </div>
             {criteriaOpen ? (
-              <div className="mt-2 border-t border-line/60 pt-2 text-[10px]">
-                <ul className="list-inside list-disc space-y-0.5 text-ink-muted">
+              <div className="mt-2.5 border-t border-line/60 pt-2.5 text-[11px]">
+                <p className="text-ink-muted">{experiment.explanation}</p>
+                <ul className="mt-2 list-inside list-disc space-y-0.5 text-[10px] text-ink-muted">
                   {experiment.completionCriteria.map((criterion) => (
                     <li key={criterion}>{criterion}</li>
                   ))}
                 </ul>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => selectTab("design")}
-                    className="cf-btn cf-btn-primary"
-                  >
+                  <button type="button" onClick={() => selectTab("design")} className="cf-btn cf-btn-primary h-8">
                     Build my design
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => selectTab("optimize")}
-                    className="cf-btn"
-                  >
+                  <button type="button" onClick={() => selectTab("optimize")} className="cf-btn h-8">
                     Run optimizer
                   </button>
                 </div>
@@ -222,49 +222,90 @@ export function ResilienceWorkspace() {
         ) : null}
 
         <div className="sticky top-0 z-10 -mx-4 mt-4 border-b border-line bg-abyss/95 px-4 backdrop-blur sm:-mx-6 sm:px-6">
-          <div className="flex gap-1 overflow-x-auto py-2" role="tablist" aria-label="Analysis and optimization views">
-            {TABS.map((entry, index) => {
-              const Icon = entry.icon;
-              const active = tab === entry.id;
-              const startsOptimization = entry.group === "optimization" && index > 0 && TABS[index - 1]?.group === "analysis";
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  role="tab"
-                  data-tutorial-id={`analytics-tab-${entry.id}`}
-                  aria-selected={active}
-                  onClick={() => selectTab(entry.id)}
-                  className={cn(
-                    "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] transition-colors",
-                    startsOptimization && "ml-3",
-                    active
-                      ? "border-accent/40 bg-accent/[0.1] text-accent-strong"
-                      : "border-transparent text-ink-muted hover:bg-white/[0.035] hover:text-ink",
-                  )}
-                >
-                  <Icon aria-hidden="true" className="h-3.5 w-3.5" />
-                  {entry.label}
-                  {entry.id === "design" && experiment !== null && customDesign !== null ? (
-                    <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-label="Design saved" />
-                  ) : null}
-                  {entry.id === "optimize" && optimizerResult !== null ? (
-                    <span
-                      className={cn(
-                        "h-1.5 w-1.5 rounded-full",
-                        optimizerResult.status === "feasible" ? "bg-signal" : "bg-danger",
-                      )}
-                      aria-label="Optimizer result ready"
-                    />
-                  ) : null}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2">
+            <div
+              role="group"
+              aria-label="Workspace"
+              className="inline-flex shrink-0 rounded-md border border-line bg-void/40 p-0.5"
+            >
+              <button
+                type="button"
+                data-tutorial-id="workspace-switch-analysis"
+                aria-pressed={workspaceGroup === "analysis"}
+                onClick={() => selectWorkspace("analysis")}
+                className={cn(
+                  "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded px-2.5 text-[11px] font-medium transition-colors",
+                  workspaceGroup === "analysis"
+                    ? "bg-accent/15 text-accent-strong"
+                    : "text-ink-faint hover:text-ink",
+                )}
+              >
+                <ChartNoAxesCombined aria-hidden="true" className="h-3.5 w-3.5" />
+                Analysis
+              </button>
+              <button
+                type="button"
+                data-tutorial-id="workspace-switch-optimization"
+                aria-pressed={workspaceGroup === "optimization"}
+                onClick={() => selectWorkspace("optimization")}
+                className={cn(
+                  "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded px-2.5 text-[11px] font-medium transition-colors",
+                  workspaceGroup === "optimization"
+                    ? "bg-accent/15 text-accent-strong"
+                    : "text-ink-faint hover:text-ink",
+                )}
+              >
+                <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5" />
+                Optimization
+              </button>
+            </div>
+
+            <div
+              className="flex min-w-0 flex-wrap gap-1"
+              role="tablist"
+              aria-label={workspaceGroup === "optimization" ? "Optimization views" : "Analysis views"}
+            >
+              {visibleTabs.map((entry) => {
+                const Icon = entry.icon;
+                const active = displayedTab === entry.id;
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    role="tab"
+                    data-tutorial-id={`analytics-tab-${entry.id}`}
+                    aria-selected={active}
+                    onClick={() => selectTab(entry.id)}
+                    className={cn(
+                      "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-[11px] transition-colors",
+                      active
+                        ? "border-accent/40 bg-accent/[0.1] text-accent-strong"
+                        : "border-transparent text-ink-muted hover:bg-white/[0.035] hover:text-ink",
+                    )}
+                  >
+                    <Icon aria-hidden="true" className="h-3.5 w-3.5" />
+                    {entry.label}
+                    {entry.id === "design" && experiment !== null && customDesign !== null ? (
+                      <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-label="Design saved" />
+                    ) : null}
+                    {entry.id === "optimize" && optimizerResult !== null ? (
+                      <span
+                        className={cn(
+                          "h-1.5 w-1.5 rounded-full",
+                          optimizerResult.status === "feasible" ? "bg-signal" : "bg-danger",
+                        )}
+                        aria-label="Optimizer result ready"
+                      />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
         <div className="mt-4">
-          {tab === "overview" ? (
+          {displayedTab === "overview" ? (
             <OverviewPanel
               weights={weights}
               onWeightsChange={setWeights}
@@ -273,10 +314,10 @@ export function ResilienceWorkspace() {
               activeScenarioName={scenario.name}
             />
           ) : null}
-          {tab === "bottlenecks" ? (
+          {displayedTab === "bottlenecks" ? (
             <BottleneckPanel interSatelliteLinksEnabled={baseline.interSatelliteLinksEnabled} />
           ) : null}
-          {tab === "optimize" ? (
+          {displayedTab === "optimize" ? (
             <OptimizationPanel
               key={`optimize-${activeScenarioId}`}
               baseline={baseline}
@@ -287,7 +328,7 @@ export function ResilienceWorkspace() {
               onResult={handleOptimizerResult}
             />
           ) : null}
-          {tab === "design" ? (
+          {displayedTab === "design" ? (
             <DesignPanel
               key={`design-${activeScenarioId}`}
               baseline={baseline}
@@ -301,7 +342,7 @@ export function ResilienceWorkspace() {
               onDesignChange={handleDesignChange}
             />
           ) : null}
-          {tab === "compare" ? (
+          {displayedTab === "compare" ? (
             <ComparisonPanel
               key={`compare-${activeScenarioId}`}
               activeScenarioId={activeScenarioId}
@@ -313,7 +354,7 @@ export function ResilienceWorkspace() {
               coverage={coverageOptions}
             />
           ) : null}
-          {tab === "time" ? (
+          {displayedTab === "time" ? (
             <TimeSeriesPanel
               baseline={baseline}
               scenarioName={scenario.name}

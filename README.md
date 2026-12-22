@@ -20,7 +20,9 @@ Experiments A–C, and resilience/bottleneck/optimization/experiment D analytics
 Phase 6 integrates those systems into one cohesive, accessible, responsive
 workspace with a design-token system, five mode-based sections, ten independent
 3D visualization layers, guided experiments, first-time onboarding, visual
-feedback, collapsible mobile inspectors, and engine-backed satellite management.
+feedback, collapsible mobile inspectors, engine-backed satellite management, and
+a UX simplification pass with progressive disclosure across inspectors, controls,
+analytics, and experiments (see `docs/UX_AUDIT.md`).
 
 ### Working now
 
@@ -31,8 +33,10 @@ feedback, collapsible mobile inspectors, and engine-backed satellite management.
   and color together.
 - **Five workspace modes**: Simulation, Infrastructure, Experiments, Analysis,
   and Optimization use one application shell and shared state instead of
-  duplicate pages. On desktop a persistent sidebar, compact header, large
-  viewport, control dock, and 360 px contextual panel share one screen.
+  duplicate pages. On desktop a compact sidebar, simplified header, dominant
+  viewport, compact control dock, and 336 px contextual panel share one screen.
+  Analysis and Optimization share `/analytics` with a workspace switch and show
+  only the active group's tabs.
 - **Independent 3D visualization layers**: Earth surface, atmosphere, orbital
   trajectories, satellite markers, ground-station markers, active communication
   links, network connectivity highlighting, geographic coverage sampling grid,
@@ -46,10 +50,11 @@ feedback, collapsible mobile inspectors, and engine-backed satellite management.
   tab shows a selected link's endpoints, type, capacity, utilization, distance,
   demand, status, and failure reason.
 - **Clarified time controls:** labelled Play/Pause, fixed 1 s step, Reset with
-  confirmation, speed presets with plain-language descriptions
-  (for example `60× = 1 simulated minute per second`), live UTC/T+ readouts, and
-  timeline event markers. History is not stored for reconstruction, so there is
-  no fake timeline scrubber; the UI states this boundary.
+  confirmation, speed presets with plain-language descriptions in tooltips and
+  accessible labels (for example `60× = 1 simulated minute per second`), live
+  UTC/T+ readouts, and timeline event markers. History is not stored for
+  reconstruction, so there is no fake timeline scrubber; the UI states this
+  boundary.
 - **Engine-backed satellite management:** search, category and status filters,
   add, edit (orbit, capacity, range, power), disable, restore, and confirmed
   remove all dispatch typed engine events (`SATELLITE_ADDED`,
@@ -63,26 +68,29 @@ feedback, collapsible mobile inspectors, and engine-backed satellite management.
   The Coverage Challenge, The Communication Blackout, The Global Ground Network,
   The Missing Satellite (recommended), The Ground Network Blackout, The Capacity
   Crisis, and Design a Resilient Constellation — reuse the existing scenario
-  registry without duplicate scenario implementations. Each track shows its
-  learning objective, initial infrastructure and real engine metrics,
-  instructions, indicators, completion criteria, and result explanation. Live
-  progress for Experiments A–C appears in the catalog and the compact simulation
-  ribbon.
-- **First-time onboarding:** a dismissible welcome dialog explains the
-  interconnected-system idea, Earth interaction, selection, time controls,
-  disruptions, and experiments, recommends The Missing Satellite, and can be
-  reopened from the header help button.
+  registry without duplicate scenario implementations. The catalog leads with a
+  clear title, one-sentence description, learning objective, estimated difficulty,
+  time estimate, and primary start action; initial configuration/metrics,
+  instructions/criteria, and result explanations are expandable. A track selector
+  replaces the sidebar list below `lg`. Live progress for Experiments A–C appears
+  in the catalog and the compact simulation ribbon.
+- **First-time onboarding:** a non-blocking, dismissible welcome card gives one
+  concise introduction and three clear paths: CONFLUX Academy, The Missing
+  Satellite sample experiment, or independent exploration. It can be reopened
+  from the header help button.
 - **Optimization progress and working scenario:** the worker reports live
   candidate-evaluation progress and accepted steps; results are explicitly
   labelled heuristic best-found, not a global optimum. `Apply to working
   scenario` loads the best-found configuration into an in-memory working
   scenario while preserving the baseline scenario in the registry.
-- **Responsive and accessible:** touch-friendly controls, a mobile navigation
-  drawer, full-width mobile viewport, and a collapsible context panel on small
-  screens and tablets (it opens automatically when an object is selected).
-  Keyboard focus rings, native labelled controls, Escape-closable Layers and
-  dialogs, reduced-motion support, non-color status markers, and list/panel
-  alternatives to 3D selection are included.
+- **Responsive and accessible:** on narrow screens the viewport, compact
+  controls, and context-panel header stay first; the context panel opens as a
+  scrollable bottom sheet when expanded or when an object is selected. The
+  navigation drawer uses the five workspaces plus Academy, analytics tabs wrap
+  instead of overflowing, and experiments use a mobile track selector. Keyboard
+  focus rings, native labelled controls, accessible disclosures,
+  Escape-closable Layers and dialogs, reduced-motion support, and non-color
+  status markers are included.
 - **Performance-aware interface:** analytics panels are lazily loaded, the
   optimizer runs in a Web Worker with progress, 3D rendering still reads the
   clock per frame without React updates, and the app was exercised with a
@@ -224,13 +232,14 @@ feedback, collapsible mobile inspectors, and engine-backed satellite management.
   real engine, not scripted.
 - **Scenario persistence layer**: storage adapter abstraction with localStorage
   and in-memory adapters, versioned envelope, corrupt-data and failure handling.
-- **277 passing tests** across 26 suites covering clock, transforms, orbits,
+- **316 passing tests** across 31 suites covering clock, transforms, orbits,
   ground stations, visibility, graph, network, engines, scenarios, storage,
   events, disruptions, cascades, resilience metrics, bottlenecks, optimization,
   comparison, time series, Experiment D, satellite CRUD, layer/interface state,
-  guided experiments and progress, working-scenario isolation, and React
-  component tests for navigation, layers, contextual panels, dialogs, status
-  badges, and toasts.
+  guided experiments and progress, working-scenario isolation, Academy engine and
+  workflow, and React component tests for progressive disclosures, inspectors,
+  experiments, analytics workspace switching, navigation, layers, contextual
+  panels, dialogs, status badges, and toasts.
 
 ### Not implemented yet (by design)
 
@@ -293,8 +302,8 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 | --- | --- |
 | `/` | Redirects to `/simulation` |
 | `/simulation` | Primary workspace: 3D Earth, ten visualization layers, satellites, ground stations, active/failed links, simulation controls, timeline, Inspect/Manage/Network context panel, satellite and station management, disruption workflow, event history, and scenario selector |
-| `/experiments` | Guided experiments catalog: eight named tracks built on the existing scenario registry, with learning objectives, initial metrics, instructions, criteria, live progress, and reset |
-| `/analytics` | Analysis and optimization workspace: Overview, Bottlenecks, Compare, Time Series, Optimize, My Design |
+| `/experiments` | Compact experiment catalog: eight tracks built on the existing scenario registry with title, description, learning objective, difficulty, start action, live progress, and expandable configuration/instructions/results |
+| `/analytics` | Analysis and optimization workspace with a workspace switch: Analysis shows Overview, Bottlenecks, Compare, Time Series; Optimization shows Optimize and My Design |
 | `/academy` | CONFLUX Academy: five interactive guided missions using the real simulation and registered scenarios, saved progress, resume/replay, concept explanations, and reset progress |
 
 ### Try it
@@ -317,7 +326,7 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
    satellites pass over stations and cross the horizon, and the Network tab
    updates counts, components, isolated nodes, and reachable stations. Press
    **Pause** to stop.
-5. Open **Disruptions** in the Inspect tab (or select a station first, which
+5. Expand **Disruptions** in the Inspect tab (or select a station first, which
    preselects it as the target). Press **Disable station**. Its active links
    disappear, the disruption counter rises, the Latest change summary and Event
    history update, and network metrics change immediately. Press **Restore
@@ -329,11 +338,12 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
    capacity, range, power), disable, restore, and confirmed remove in **Manage →
    Satellites**.
 7. Click a satellite marker or choose one in **Manage → Satellites**, then open
-   **Inspect**. The inspector shows orbital state, network connectivity,
-   power/demand, and orbit editing. The selected object gets a 3D label and its
-   active links are highlighted.
-8. Use the **Active scenario** selector to switch scenarios. Open the
-   **Experiment guide** for objective, completion criteria, and concepts.
+   **Inspect**. The compact inspector first shows altitude, period, inclination,
+   active links, and status. Open **Orbit, position & editing** or **Power &
+   connections** when you need advanced details. The selected object gets a 3D
+   label and its active links are highlighted.
+8. Use the **Scenario** selector to switch scenarios. Expand **About this
+   scenario** for its description and reference notes.
 9. Open `/experiments` to choose one of eight guided tracks. **The Missing
    Satellite** is recommended; the active track shows live progress above the
    viewport and in the catalog.
@@ -381,7 +391,7 @@ components/
                               TimeSeriesPanel, Recharts charts, 3D helpers
   experiments/                ExperimentCatalog, ExperimentRibbon
   onboarding/                 OnboardingDialog (non-modal, three starting paths)
-  ui/                         StatusBadge, ConfirmDialog, ToastRegion
+  ui/                         StatusBadge, ConfirmDialog, ToastRegion, Collapsible
 lib/
   simulation/
     core/                     SimulationClock, SimulationConfig, SimulationState,
@@ -410,7 +420,7 @@ store/                        simulationStore (clock + orchestrator + scenario),
 hooks/                        useSimulationClock, useSimulation, useSelectedEntity, useClientReady
 types/                        space, network, simulation, scenarios, analysis, interface
 tests/                        Vitest suites
-docs/                         Architecture, models, roadmap, decisions
+docs/                         Architecture, models, roadmap, decisions, UX audit
 public/assets/earth/          Local Earth textures + ATTRIBUTION.md
 ```
 
@@ -538,8 +548,9 @@ npm test
 | `tests/tutorialPersistence.test.ts` | Save/load current step and skips, completion persistence, pause/exit, replay, reset, corrupt/version handling, isolation from simulation state and saved scenario storage |
 | `tests/tutorialWorkflow.test.ts` | Complete five-mission workflow against the real simulation: scenario loads, satellite/link selection, real satellite disable and event history, baseline/analytics metrics, and real optimizer execution |
 | `tests/tutorialComponents.test.tsx` | Onboarding three paths, overlay validation/pause/skip/mission complete, explanation dialog and help panel inspect/search, inspector explanation access + real disable action, provider click recording on SimulationControls |
+| `tests/uxRedesign.test.tsx` | Accessible disclosure behavior, compact satellite inspector with collapsed advanced controls, simplified experiment discovery and mobile selector, Analysis/Optimization workspace tab grouping |
 
-Current result: **30 files, 312 tests, all passing.**
+Current result: **31 files, 316 tests, all passing.**
 
 ## Documentation
 

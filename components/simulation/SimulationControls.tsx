@@ -23,7 +23,7 @@ function IconButton({ label, onClick, children }: IconButtonProps) {
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-line bg-void/40 text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
+      className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-md border border-line text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
     >
       {children}
     </button>
@@ -31,8 +31,8 @@ function IconButton({ label, onClick, children }: IconButtonProps) {
 }
 
 /**
- * Transport controls and labelled time-acceleration presets for the simulation
- * clock. Reset is confirmed because it clears events and infrastructure edits.
+ * Compact transport controls and time-rate presets for the simulation clock.
+ * Reset asks for confirmation because it clears events and infrastructure edits.
  */
 export function SimulationControls() {
   const running = useSimulationStore((state) => state.clockState.running);
@@ -64,30 +64,30 @@ export function SimulationControls() {
       <div
         data-tutorial-id="simulation-controls"
         data-explain-id="simulation-controls"
-        className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-3 py-2.5 sm:px-4"
+        className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-4"
       >
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={running ? pause : start}
             aria-label={running ? "Pause simulation" : "Play simulation"}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-accent/35 bg-accent/15 px-3 text-[12px] font-medium text-accent-strong transition-colors hover:bg-accent/20"
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-accent/40 bg-accent/15 px-3.5 text-[12px] font-semibold text-accent-strong transition-colors hover:bg-accent/20"
           >
             {running ? (
-              <Pause aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
+              <Pause aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
             ) : (
-              <Play aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
+              <Play aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
             )}
             {running ? "Pause" : "Play"}
           </button>
           <IconButton label="Advance one fixed simulation step" onClick={step}>
-            <StepForward aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <StepForward aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
           </IconButton>
           <IconButton
             label="Reset simulation to T+00:00:00 (asks to confirm)"
             onClick={() => setConfirmReset(true)}
           >
-            <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <RotateCcw aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
           </IconButton>
         </div>
 
@@ -96,7 +96,7 @@ export function SimulationControls() {
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span
             id="time-acceleration-label"
-            className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint"
+            className="text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-faint"
           >
             Time rate
           </span>
@@ -118,9 +118,9 @@ export function SimulationControls() {
                   aria-label={`${formatSpeedMultiplier(option)} speed: ${description}`}
                   title={`${formatSpeedMultiplier(option)} = ${description}`}
                   className={cn(
-                    "h-7 cursor-pointer rounded px-2 font-mono text-[11px] leading-none tabular-nums transition-colors",
+                    "h-8 cursor-pointer rounded px-2 font-mono text-[11px] leading-none tabular-nums transition-colors",
                     isActive
-                      ? "bg-accent/15 text-accent-strong shadow-[inset_0_0_0_1px_rgba(56,189,248,0.25)]"
+                      ? "bg-accent/15 text-accent-strong"
                       : "text-ink-faint hover:text-ink",
                   )}
                 >
@@ -129,14 +129,8 @@ export function SimulationControls() {
               );
             })}
           </div>
-          <span className="text-[10px] leading-tight text-ink-faint">
-            {formatSpeedMultiplier(speed)} = {formatSpeedDescription(speed)}
-          </span>
         </div>
 
-        <p className="ml-auto hidden text-[10px] leading-relaxed text-ink-faint xl:block">
-          Fixed 1 s step · history cannot be scrubbed
-        </p>
       </div>
 
       <ConfirmDialog

@@ -20,46 +20,15 @@ interface NavItem {
   mode: WorkspaceMode;
   href: string;
   label: string;
-  description: string;
   icon: LucideIcon;
 }
 
 const NAV_ITEMS: readonly NavItem[] = [
-  {
-    mode: "simulation",
-    href: "/simulation",
-    label: "Simulation",
-    description: "3D environment & controls",
-    icon: Orbit,
-  },
-  {
-    mode: "infrastructure",
-    href: "/simulation",
-    label: "Infrastructure",
-    description: "Satellites, stations & network",
-    icon: Satellite,
-  },
-  {
-    mode: "experiments",
-    href: "/experiments",
-    label: "Experiments",
-    description: "Guided scenarios",
-    icon: FlaskConical,
-  },
-  {
-    mode: "analysis",
-    href: "/analytics",
-    label: "Analysis",
-    description: "Resilience, bottlenecks, compare",
-    icon: ChartNoAxesCombined,
-  },
-  {
-    mode: "optimization",
-    href: "/analytics",
-    label: "Optimization",
-    description: "Objectives, constraints, designs",
-    icon: SlidersHorizontal,
-  },
+  { mode: "simulation", href: "/simulation", label: "Simulation", icon: Orbit },
+  { mode: "infrastructure", href: "/simulation", label: "Infrastructure", icon: Satellite },
+  { mode: "experiments", href: "/experiments", label: "Experiments", icon: FlaskConical },
+  { mode: "analysis", href: "/analytics", label: "Analysis", icon: ChartNoAxesCombined },
+  { mode: "optimization", href: "/analytics", label: "Optimization", icon: SlidersHorizontal },
 ];
 
 interface NavigationProps {
@@ -72,7 +41,6 @@ export function Navigation({ onNavigate }: NavigationProps) {
   const setWorkspaceMode = useInterfaceStore((state) => state.setWorkspaceMode);
   const setInspectorTab = useInterfaceStore((state) => state.setInspectorTab);
   const setAnalyticsTab = useAnalyticsStore((state) => state.setActiveTab);
-  const analyticsTab = useAnalyticsStore((state) => state.activeTab);
 
   const effectiveMode = (item: NavItem): boolean => {
     if (item.mode === "experiments") {
@@ -99,22 +67,18 @@ export function Navigation({ onNavigate }: NavigationProps) {
     } else if (item.mode === "infrastructure") {
       setInspectorTab("manage");
     } else if (item.mode === "optimization") {
-      if (analyticsTab !== "optimize" && analyticsTab !== "design") {
-        setAnalyticsTab("optimize");
-      }
+      setAnalyticsTab("optimize");
     } else if (item.mode === "analysis") {
-      if (analyticsTab === "optimize" || analyticsTab === "design") {
-        setAnalyticsTab("overview");
-      }
+      setAnalyticsTab("overview");
     }
   };
 
   const onAcademy = pathname === "/academy" || pathname.startsWith("/academy/");
 
   return (
-    <nav aria-label="Primary workspace modes" data-explain-id="navigation" className="flex flex-col gap-0.5 px-3">
-      <div className="px-2 pb-2 pt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-faint">
-        Workspace
+    <nav aria-label="Primary workspace modes" data-explain-id="navigation" className="flex flex-col gap-1 px-3">
+      <div className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
+        Workspaces
       </div>
       {NAV_ITEMS.map((item) => {
         const isActive = effectiveMode(item);
@@ -131,10 +95,10 @@ export function Navigation({ onNavigate }: NavigationProps) {
             }}
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "group relative flex items-center gap-2.5 rounded-md px-2.5 py-2 transition-colors",
+              "group relative flex min-h-9 items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] transition-colors",
               isActive
-                ? "bg-accent/[0.09] text-accent-strong"
-                : "text-ink-muted hover:bg-white/[0.035] hover:text-ink",
+                ? "bg-accent/[0.09] font-medium text-accent-strong"
+                : "text-ink-muted hover:bg-white/[0.04] hover:text-ink",
             )}
           >
             {isActive ? (
@@ -151,25 +115,13 @@ export function Navigation({ onNavigate }: NavigationProps) {
               )}
               strokeWidth={1.75}
             />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[12px] font-medium leading-tight">
-                {item.label}
-              </span>
-              <span
-                className={cn(
-                  "mt-0.5 block truncate text-[9px] leading-tight",
-                  isActive ? "text-accent/70" : "text-ink-faint",
-                )}
-              >
-                {item.description}
-              </span>
-            </span>
+            <span className="truncate">{item.label}</span>
           </Link>
         );
       })}
 
       <div className="mt-4 border-t border-line pt-3">
-        <div className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-faint">
+        <div className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
           Learn
         </div>
         <Link
@@ -179,10 +131,10 @@ export function Navigation({ onNavigate }: NavigationProps) {
           onClick={() => onNavigate?.()}
           aria-current={onAcademy ? "page" : undefined}
           className={cn(
-            "group relative flex items-center gap-2.5 rounded-md px-2.5 py-2 transition-colors",
+            "group relative flex min-h-9 items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] transition-colors",
             onAcademy
-              ? "bg-accent/[0.09] text-accent-strong"
-              : "text-ink-muted hover:bg-white/[0.035] hover:text-ink",
+              ? "bg-accent/[0.09] font-medium text-accent-strong"
+              : "text-ink-muted hover:bg-white/[0.04] hover:text-ink",
           )}
         >
           {onAcademy ? (
@@ -199,19 +151,7 @@ export function Navigation({ onNavigate }: NavigationProps) {
             )}
             strokeWidth={1.75}
           />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[12px] font-medium leading-tight">
-              CONFLUX Academy
-            </span>
-            <span
-              className={cn(
-                "mt-0.5 block truncate text-[9px] leading-tight",
-                onAcademy ? "text-accent/70" : "text-ink-faint",
-              )}
-            >
-              5 guided missions & concepts
-            </span>
-          </span>
+          <span className="min-w-0 flex-1 truncate">CONFLUX Academy</span>
         </Link>
       </div>
     </nav>

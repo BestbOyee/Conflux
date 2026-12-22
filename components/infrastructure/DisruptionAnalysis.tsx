@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { Scale } from "lucide-react";
 import { ExplanationButton } from "@/components/education/ExplanationButton";
+import { Collapsible } from "@/components/ui/Collapsible";
 import { formatMegabitsPerSecond, formatPercent } from "@/lib/format/geo";
 import {
   buildDisruptionComparison,
@@ -78,19 +79,21 @@ export function DisruptionAnalysis() {
 
   return (
     <section
-      className="border-b border-line px-4 py-4"
+      className="border-b border-line px-4 py-3"
       aria-label="Before-and-after analysis"
       data-explain-id="before-after-analysis"
     >
-      <div className="flex items-center justify-between gap-2">
-        <h3 className={SECTION_LABEL_CLASS}>Before / after</h3>
-        <span className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-faint">
-          <Scale aria-hidden="true" className="h-3 w-3" strokeWidth={1.75} />
-          Baseline vs current
-          <ExplanationButton explanationId="baseline-performance" />
-        </span>
-      </div>
-
+      <Collapsible
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            <Scale aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
+            Before / after
+          </span>
+        }
+        description="Baseline vs current metrics and hypothetical node removal"
+        headerRight={<ExplanationButton explanationId="baseline-performance" />}
+      >
+      <div>
       {rows === null ? (
         <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
           No baseline and current metrics are available for this state.
@@ -208,6 +211,8 @@ export function DisruptionAnalysis() {
           </div>
         )}
       </div>
+      </div>
+      </Collapsible>
     </section>
   );
 }

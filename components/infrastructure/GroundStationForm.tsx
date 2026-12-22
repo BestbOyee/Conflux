@@ -255,10 +255,8 @@ export function GroundStationForm({
         </p>
       ) : null}
 
-      <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
-        Latitude ±90°, longitude ±180°, elevation -1,000 to 10,000 m, minimum elevation 0–90°,
-        range 1–200,000 km, capacity up to 1,000,000 Mbps. Changes dispatch one typed
-        ground-station event.
+      <p className="mt-2 text-[10px] text-ink-faint">
+        Latitude ±90° · range 1–200,000 km · capacity up to 1,000,000 Mbps. Changes update the live network.
       </p>
     </form>
   );

@@ -198,10 +198,6 @@ export function GroundStationManager() {
         )}
       </div>
 
-      <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
-        Click a station in the scene or list to inspect, edit, disable, or remove it from the
-        Selected object tab. Changes update the live communication graph.
-      </p>
     </section>
   );
 }

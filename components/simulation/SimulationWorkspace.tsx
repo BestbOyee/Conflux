@@ -19,10 +19,10 @@ export function SimulationWorkspace() {
     >
       <div className="flex shrink-0 flex-col lg:min-h-0 lg:flex-1 lg:shrink">
         <ExperimentRibbon />
-        <div className="relative h-[52vh] min-h-[320px] shrink-0 lg:h-auto lg:min-h-0 lg:flex-1">
+        <div className="relative h-[54dvh] min-h-[300px] shrink-0 lg:h-auto lg:min-h-0 lg:flex-1">
           <SimulationViewport />
         </div>
-        <div className="shrink-0 border-t border-line bg-panel/80">
+        <div className="shrink-0 border-t border-line bg-panel/70">
           <SimulationControls />
           <SimulationTimeline />
         </div>
@@ -30,7 +30,7 @@ export function SimulationWorkspace() {
 
       <aside
         aria-label="Contextual inspection panel"
-        className="flex w-full shrink-0 flex-col border-t border-line bg-panel/50 lg:min-h-0 lg:w-[var(--panel-width-context)] lg:overflow-y-auto lg:border-l lg:border-t-0"
+        className="flex w-full min-w-0 shrink-0 flex-col lg:min-h-0 lg:w-[var(--panel-width-context)] lg:overflow-y-auto lg:border-l lg:border-line lg:bg-panel/40"
       >
         <InfrastructurePanel />
       </aside>

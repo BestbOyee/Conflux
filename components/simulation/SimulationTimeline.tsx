@@ -40,14 +40,11 @@ export function computeTimelineScale(elapsedSeconds: number): {
 }
 
 /**
- * Live session timeline: a rescaled ruler from T+0 to the current simulation
- * time with non-interactive event markers from the deterministic event
- * history. Historical scrubbing is intentionally not offered because the
- * engine does not reconstruct past states. Reset the run to observe it again.
+ * Compact live session timeline from T+0 to the current simulation time.
+ * Event markers are informational; historical scrubbing is not supported.
  */
 export function SimulationTimeline() {
   const timeSeconds = useSimulationStore((state) => state.clockState.timeSeconds);
-  const fixedStepSeconds = useSimulationStore((state) => state.clockState.fixedStepSeconds);
   const eventHistory = useSimulationStore((state) => state.simulationState.eventHistory);
 
   const { intervalSeconds, endSeconds } = useMemo(() => computeTimelineScale(timeSeconds), [timeSeconds]);
@@ -61,9 +58,8 @@ export function SimulationTimeline() {
     () =>
       eventHistory.map((record) => ({
         id: record.id,
-        description: record.description,
-        source: record.source,
         label: `${formatElapsedSeconds(record.occurredAtSimSeconds)} · ${record.description}`,
+        source: record.source,
         leftPercent: Math.min(100, Math.max(0, (record.occurredAtSimSeconds / endSeconds) * 100)),
       })),
     [eventHistory, endSeconds],
@@ -71,30 +67,25 @@ export function SimulationTimeline() {
 
   return (
     <div
-      className="border-t border-line/70 px-3 py-2.5 sm:px-4"
+      className="border-t border-line/70 px-3 py-2 sm:px-4"
       data-explain-id="timeline"
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
-            Timeline
-          </span>
-          <span className="font-mono text-[11px] leading-none tabular-nums text-ink-muted">
-            {formatElapsedSeconds(timeSeconds)}
-          </span>
-          <span className="text-[9px] uppercase tracking-[0.1em] text-ink-faint">
-            live · {markers.length} {markers.length === 1 ? "event" : "events"}
-          </span>
-        </div>
-        <span className="hidden font-mono text-[10px] uppercase tracking-wider text-ink-faint sm:inline">
-          Fixed step · {fixedStepSeconds} s · no historical scrubbing
+      <div className="flex items-center gap-2">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+          Timeline
+        </span>
+        <span className="font-mono text-[11px] leading-none tabular-nums text-ink-muted">
+          {formatElapsedSeconds(timeSeconds)}
+        </span>
+        <span className="ml-auto text-[10px] text-ink-faint">
+          {markers.length} {markers.length === 1 ? "event" : "events"}
         </span>
       </div>
 
       <div
         role="img"
         aria-label={`Live timeline at ${formatElapsedSeconds(timeSeconds)} with ${markers.length} recorded event markers. Events apply once at their simulation time; earlier states are not reconstructed.`}
-        className="relative mt-2 h-8 select-none"
+        className="relative mt-1.5 h-7 select-none"
       >
         <div aria-hidden="true" className="absolute inset-x-0 top-2 h-px bg-line" />
 
@@ -114,6 +105,7 @@ export function SimulationTimeline() {
             <span
               className={cn(
                 "absolute top-4 whitespace-nowrap font-mono text-[9px] leading-none tabular-nums text-ink-faint",
+                index % 2 === 0 ? "inline" : "hidden sm:inline",
                 index === TICK_SEGMENTS
                   ? "-translate-x-full"
                   : index === 0
@@ -141,7 +133,7 @@ export function SimulationTimeline() {
           className="absolute top-1 h-3 w-px bg-accent transition-[left] duration-100 ease-linear motion-reduce:transition-none"
           style={{ left: `${playheadPercent}%` }}
         >
-          <span className="absolute -left-[2.5px] -top-0.5 h-1.5 w-1.5 rotate-45 rounded-[1px] bg-accent shadow-[0_0_8px_rgba(56,189,248,0.8)]" />
+          <span className="absolute -left-[2.5px] -top-0.5 h-1.5 w-1.5 rotate-45 rounded-[1px] bg-accent" />
         </div>
       </div>
     </div>

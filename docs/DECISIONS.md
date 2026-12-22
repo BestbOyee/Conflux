@@ -599,3 +599,208 @@ zero denominators are handled honestly. Hypothetical analysis cannot be confused
 with failure events. Experiment outcomes emerge from simulation rules, and the
 same experiment definitions are reusable by future Scenario Lab UI. Completion
 criteria are guidance, not automatically graded conditions.
+
+---
+
+## ADR-026 — Separate resilience dimensions, transparent score, and sampled coverage
+
+**Date:** 2026-12-21 · **Status:** Accepted
+
+**Context:** Phase 5 must measure resilience without conflating availability,
+connectivity, capacity, and geographic coverage, and without inventing values
+for missing measurements.
+
+**Decision:** Model availability, network connectivity, capacity/demand, and
+geographic coverage as separate normalized dimensions in pure modules. Missing
+or zero-denominator metrics are `null`; if any score component is missing, or
+weights are invalid, the composite score is `null`/“Not measurable” rather than
+zero. Score `R = 100(w_a A + w_c C + w_g G + w_b B)` uses 0.25 neutral default
+weights; weights are validated (finite, non-negative, sum 1 ± 1e-6) and scaled
+proportionally in the UI. Baseline-relative performance `P = Q_after /
+Q_baseline` with `Q = allocated demand Mbps` is reported separately and returns
+`null` for zero baseline. Geographic coverage uses a deterministic lat/lon sample
+grid (default 15°, explicit minimum elevation, spherical line-of-sight via the
+existing visibility geometry) and reports geometric, operational, and
+ground-network-access fractions separately; Global/regional/custom areas are
+supported. Capacity totals count each node once to avoid shared-endpoint double
+counting; local Phase 3/4 link allocation limitations remain.
+
+**Consequences:** Users see each dimension and its contribution, and weight
+changes express priorities rather than a universal standard. Coverage and
+capacity results are explicitly sampled/model-limited, not continuous service
+guarantees or routing solutions.
+
+---
+
+## ADR-027 — Deterministic greedy optimizer in a Web Worker over isolated engines
+
+**Date:** 2026-12-21 · **Status:** Accepted
+
+**Context:** Optimization must reuse the real simulation/event systems, respect
+budgets and constraints, avoid mutating the active simulation, and avoid
+claiming global optimality or blocking the UI.
+
+**Decision:** Use immutable cloned configurations and a deterministic greedy
+local search (no random seed) evaluating each candidate with a fresh isolated
+`SpaceSimulationEngine` at shared sample times; disruption constraints use the
+existing typed event system. Simulated relative costs: satellite 100, ground
+station 60, capacity upgrade 10 per 100 Mbps above reference capacities
+(1,000/800 Mbps). Supported actions add satellites/stations, adjust orbits,
+increase capacity, and change demand; six objectives and explicit budget/count/
+coverage/connectivity/demand/post-disruption constraints are supported. The
+search enforces structural and performance constraints, rejects invalid
+configurations, reports `no-feasible-solution` with reasons when none exists,
+and labels successful output best-found (not global proof). Search runs in a
+Web Worker with evaluation/iteration limits and a 15 s UI timeout.
+
+**Consequences:** The UI stays responsive and recommendations are computed by
+the real engine. Greedy search may miss combinations needing a non-improving
+first step; candidate sets and limits bound the search space. If the baseline
+already satisfies constraints, the optimizer may return it unchanged.
+
+---
+
+## ADR-028 — Shared-condition comparison, sampled time series, and Experiment D
+
+**Date:** 2026-12-21 · **Status:** Accepted
+
+**Context:** Comparing orbital configurations at arbitrary favorable phases or
+relying on single snapshots can mislead; Experiment D needs an honest,
+non-scripted design challenge.
+
+**Decision:** Compare two configurations at a shared absolute epoch and identical
+sample times with the same weights, coverage options, and disruption tests;
+normalize differing source epochs and label that fact. Rows with missing metrics
+stay `null` with `null` deltas. Time-series evaluation samples a configurable
+window/step, holds values piecewise-constant between samples, reports averages/
+minimums, full-connectivity fraction, outage intervals, total outage duration,
+and maximum uninterrupted outage duration, and documents sampling dependence.
+Experiment D (`experiment-resilient-constellation`) provides an 8-satellite /
+4-station baseline, 1,400 budget, targets, candidate additions/orbit changes,
+and a disable-satellite test; users build a design interactively (evaluated by
+the real engine), run the optimizer for a best-found recommendation, and compare
+both under identical conditions. Workspace UI state lives in `analyticsStore` so
+results survive navigation to the 3D highlight/preview view; results are gated
+by scenario/settings provenance.
+
+**Consequences:** Comparisons and time-series results are repeatable and
+explicitly sampled; Experiment D grades no scripted answer. Workspace state is
+in-memory only and not persisted across full reloads in Phase 5.
+
+---
+
+## ADR-029 — Workspace modes and one tabbed contextual panel
+
+**Date:** 2026-12-21 · **Status:** Accepted
+
+**Context:** Phase 6 required five primary modes and a cohesive workspace rather
+than duplicate pages, while preserving the existing routes and working pieces.
+
+**Decision:** Keep `/simulation`, `/experiments`, and `/analytics` as the only
+primary routes. The sidebar links switch `interfaceStore.workspaceMode` plus the
+relevant store tab: Simulation and Infrastructure share `/simulation` (with the
+context panel's Inspect/Manage/Network tabs), Experiments is `/experiments`, and
+Analysis and Optimization share `/analytics` (with the analytics tabs). No
+route is duplicated for a mode. The context panel is a single component with a
+shared scenario selector; below the `lg` breakpoint its body is collapsible from
+its header and opens automatically when an entity is selected.
+
+**Consequences:** Deep links still work on three routes and selected state is
+shared across modes. A future mode can be added by extending the mode/tab store
+without copying a page. On desktop all controls remain visible; on mobile and
+tablet the viewport stays readable without hiding the inspector entirely.
+
+---
+
+## ADR-030 — Presentation-only visualization layers with browser preferences
+
+**Date:** 2026-12-21 · **Status:** Accepted
+
+**Context:** Users need control over scene clutter without layer toggles
+affecting the authoritative simulation, and preferences should survive reloads.
+
+**Decision:** Declare ten layers in `types/interface.ts` with metadata and safe
+defaults (analysis overlays off by default). Store `layerVisibility` in
+`interfaceStore` with save/load/reset actions persisted under
+`conflux:layer-preferences:v1`. Each 3D layer reads its flag for rendering only;
+no layer action touches the simulation stores or engine. Coverage rendering uses
+the existing pure coverage sampler; connectivity highlighting lives in a pure
+helper. Failed infrastructure rendering reuses engine offline/failed statuses.
+
+**Consequences:** Turning any layer off never changes simulation state, metrics,
+network links, or history. Corrupt or partial stored preferences fall back to
+defaults. New visualization layers must follow the same store-only pattern and
+add metadata/defaults/tests.
+
+---
+
+## ADR-031 — Guided experiment tracks reuse registered scenarios
+
+**Date:** 2026-12-21 · **Status:** Accepted
+
+**Context:** Six named experiments were required to become guided learning
+experiences (eight tracks including challenges) without duplicating scenario
+implementations or inventing outcomes.
+
+**Decision:** Define eight tracks in `lib/scenarios/guidedExperiments.ts` that
+reference existing `scenarioRegistry` ids. Challenge tracks share an existing
+scenario with a different investigative goal and criteria. The catalog derives
+initial metrics by evaluating the real configuration at t = 0; live progress
+for A–C is a pure function of event history, current metrics, and baseline
+metrics (`lib/scenarios/experimentProgress.ts`). Progress is a learning aid,
+not an automatic grade. Reset clears history and returns to initial state.
+
+**Consequences:** Adding a track requires no engine or scenario copy. Initial
+metrics and progress are deterministic and consistent with the engine. A–C
+progress uses event history plus state derivation; complex Experiment D and
+coverage tracks are guided in the Analysis workspace rather than fake graded
+progress.
+
+---
+
+## ADR-032 — Satellite CRUD through typed engine events and isolated working scenario
+
+**Date:** 2026-12-21 · **Status:** Accepted
+
+**Context:** Satellite add/edit/remove must update the live simulation and
+network, be validated in one place, and not mutate baseline scenarios when an
+optimizer result is applied for exploration.
+
+**Decision:** Add `SATELLITE_ADDED`, `SATELLITE_MODIFIED`, and `SATELLITE_REMOVED`
+to the typed event union with central validation. Pure helpers in
+`lib/simulation/space/satellites.ts` build validated definitions and apply
+partial changes; the engine applies events, rebuilds the network, and cleans
+incident links/failed marks/disruptions/demand on removal. UI forms and store
+actions use only this path. `loadWorkingScenario(config, name)` installs an
+in-memory initial state under `working-scenario` derived from an immutable
+configuration; registry scenarios stay unchanged, reset restores the working
+configuration, and switching away asks for confirmation before discarding it.
+
+**Consequences:** All infrastructure edits are event-driven, deterministic, and
+immediately reflected in 3D/inspectors. Baseline registry data cannot be
+corrupted by optimizer application. Working scenarios do not persist across
+full reloads yet, and this is stated in the UI.
+
+---
+
+## ADR-033 — Honest feedback, onboarding, no fake scrubbing, worker progress
+
+**Date:** 2026-12-21 · **Status:** Accepted
+
+**Context:** Phase 6 requires visible feedback, first-time guidance, understandable
+optimization progress, and a timeline policy that does not mislead users.
+
+**Decision:** Use a bounded `feedbackStore` toast queue for concise success,
+info, warning, and error feedback; use `ConfirmDialog` only for destructive or
+consequential actions. Onboarding is a dismissible dialog persisted under
+`conflux:onboarding-dismissed:v1`, always reopenable from the header help
+button, and recommends The Missing Satellite. Do not add a timeline scrubber:
+the engine records event history but does not reconstruct past states. The
+timeline displays live event markers and states the no-scrubbing boundary.
+Optimizer worker results emit progress snapshots (evaluated, max, accepted
+steps) and remain labelled heuristic best-found, not global optimal.
+
+**Consequences:** Users get immediate, non-blocking feedback without alert
+spam. Guidance never blocks returning users permanently. The interface does not
+pretend unsupported historical reconstruction exists; adding real scrubbing
+later requires a replay/history architecture first.

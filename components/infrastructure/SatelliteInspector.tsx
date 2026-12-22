@@ -14,6 +14,8 @@ import {
   type SatelliteConnectivityStatus,
 } from "@/lib/simulation/network/networkModel";
 import { formatPercent } from "@/lib/format/geo";
+import { useFeedbackStore } from "@/store/feedbackStore";
+import { useInterfaceStore } from "@/store/interfaceStore";
 import { useSimulationStore } from "@/store/simulationStore";
 import type { OperationalStatus, Satellite } from "@/types/space";
 import { OrbitEditor } from "./OrbitEditor";
@@ -116,6 +118,8 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
   const links = useSimulationStore((state) => state.simulationState.links);
   const activeDisruptions = useSimulationStore((state) => state.simulationState.activeDisruptions);
   const demandByNodeKey = useSimulationStore((state) => state.simulationState.demandByNodeKey);
+  const setInspectorTab = useInterfaceStore((state) => state.setInspectorTab);
+  const notify = useFeedbackStore((state) => state.notify);
 
   const [rejectionReason, setRejectionReason] = useState<string | null>(null);
 
@@ -167,6 +171,18 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
         ? enableSatellite(satellite.id)
         : disableSatellite(satellite.id, "Disabled by operator from the inspector.");
     setRejectionReason(outcome.accepted ? null : outcome.reason);
+    if (outcome.accepted) {
+      notify({
+        kind: powerDepleted || offline ? "success" : "warning",
+        message: powerDepleted
+          ? `${satellite.name} power restored.`
+          : offline
+            ? `${satellite.name} restored to operational status.`
+            : `${satellite.name} disabled; its links were removed.`,
+      });
+    } else {
+      notify({ kind: "error", message: "Satellite change rejected.", detail: outcome.reason });
+    }
   };
 
   return (
@@ -364,6 +380,13 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
             The button dispatches a typed simulation event. Disabled satellites stay on orbit but are
             marked offline. Dynamics: two-body circular model.
           </p>
+          <button
+            type="button"
+            onClick={() => setInspectorTab("manage")}
+            className="cf-btn mt-2 h-7 w-full"
+          >
+            Edit or remove in Manage
+          </button>
         </div>
       </div>
     </div>

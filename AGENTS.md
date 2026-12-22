@@ -49,8 +49,12 @@ lib/simulation/space/      coordinate transforms, orbital mechanics, ground stat
                            visibility, space engine
 lib/simulation/network/    communication graph, demand/capacity allocation, network model/metrics
 lib/simulation/failures/   power model, event validation, consequence evaluation, comparison
+lib/simulation/analysis/   resilience, coverage, bottlenecks, isolated evaluation, disruption tests, comparison
+lib/simulation/optimization/ candidate generation, deterministic greedy optimizer, worker protocol
 lib/simulation/shared/     constants, random, units, validation, type re-exports
-lib/scenarios/             scenario definitions (demonstration, Global Ground Network, experiments A/B/C)
+lib/scenarios/             scenario definitions (demonstration, Global Ground Network, experiments A/B/C and D),
+                           guided tracks and live experiment progress
+workers/                   Web Worker entry for optimization
 lib/format/                display-only time and geographic formatting
 ```
 
@@ -67,11 +71,15 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 | Path | Responsibility |
 | --- | --- |
 | `app/simulation/page.tsx` | Primary workspace route |
-| `app/experiments/page.tsx`, `app/analytics/page.tsx` | Scheduled modules (honest notices, no fake data) |
+| `app/experiments/page.tsx`, `app/analytics/page.tsx` | Scenario Lab catalog (Experiments A–D) and Phase 5 resilience workspace |
+| `components/analytics/` | Overview, Bottlenecks, Optimize, My Design, Compare, Time Series panels, Recharts charts, 3D visual helpers, formatting (Optimization/Design/Comparison/Time Series lazy-loaded in `ResilienceWorkspace`) |
+| `components/experiments/` | `ExperimentCatalog` (eight guided tracks with initial metrics, criteria, live progress, reset) and `ExperimentRibbon` (compact active-track strip above the viewport) |
+| `components/onboarding/` | Dismissible/reopenable first-time `OnboardingDialog` with recommended Missing Satellite start |
+| `components/ui/` | Shared `StatusBadge`/`LinkStatusBadge`, `ConfirmDialog`, and `ToastRegion` |
 | `components/layout/` | App shell, sidebar, header, navigation |
-| `components/simulation/` | Workspace composition, viewport, controls, timeline, status |
-| `components/space/` | `EarthScene` (client-only), `Earth`, `SpaceEnvironment`, `SatelliteLayer`, `Satellite`, `OrbitalPath`, `GroundStationLayer`, `GroundStationMarker`, `CommunicationLinkLayer`, `CommunicationLink`, `satelliteVisuals` (category/plane colours), `networkVisuals` (station/link colours), scene constants |
-| `components/infrastructure/` | `InfrastructurePanel` (scenario selector, experiment guide, counts, selected inspector, disruption controls/history/analysis, network analytics, station management, constellation list, assumptions), `SatelliteInspector` (orbit, connectivity, power/demand, disable/enable/restore power), `OrbitEditor`, `NetworkInspector` (metrics, clickable active/failed links, components, isolated nodes, nodes), `GroundStationManager`, `GroundStationInspector`, `GroundStationForm`, `DisruptionPanel`, `EventHistory`, `DisruptionAnalysis`, `LinkInspector` |
+| `components/simulation/` | Workspace composition, viewport, `LayerControls` popover, controls, timeline, status |
+| `components/space/` | `EarthScene` (client-only), `Earth`, `SpaceEnvironment`, `SatelliteLayer`, `Satellite`, `OrbitalPath`, `GroundStationLayer`, `GroundStationMarker`, `CommunicationLinkLayer`, `CommunicationLink`, `CoverageLayer`, `PreviewInfrastructureLayer`, `satelliteVisuals` (category/plane colours), `networkVisuals` (station/link colours), scene constants |
+| `components/infrastructure/` | `InfrastructurePanel` (scenario selector, Inspect/Manage/Network tabs, selected inspector, disruption workflow/history/analysis, network analytics, reference model; collapsible context body below `lg`), `SatelliteManager` + `SatelliteForm` (search/filter/add/edit/disable/restore/remove), `SatelliteInspector` (orbit, connectivity, power/demand, events), `OrbitEditor`, `NetworkInspector` (metrics, clickable active/failed links, components, isolated nodes, nodes), `GroundStationManager`, `GroundStationInspector`, `GroundStationForm`, `DisruptionPanel`, `EventHistory`, `DisruptionAnalysis`, `LinkInspector` |
 | `lib/simulation/core/SimulationClock.ts` | Deterministic fixed-step clock |
 | `lib/simulation/core/SimulationEngine.ts` | Environment-agnostic engine contract |
 | `lib/simulation/core/SimulationOrchestrator.ts` | Binds clock steps to engine steps; throttles snapshots |
@@ -80,9 +88,14 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 | `lib/simulation/space/orbitalMechanics.ts` | Two-body circular propagation, period/speed, altitude ↔ radius conversion, validated orbit configuration, path sampling, plane keys |
 | `lib/simulation/space/groundStations.ts` | Validated ground-station builder and edits, geodetic → ECEF/ECI positions, local upward vector, deterministic ids |
 | `lib/simulation/space/visibility.ts` | Satellite-ground elevation/range/LOS rules, segment-sphere Earth obstruction, satellite-satellite visibility |
-| `lib/simulation/network/communicationGraph.ts` | Pure graph structure and algorithms: nodes/edges, neighbors, components, reachability, latency-weighted Dijkstra |
+| `lib/simulation/space/satellites.ts` | Validated satellite builder, deterministic unused-id helper, partial change application used by satellite CRUD events/forms |
+| `lib/simulation/network/communicationGraph.ts` | Pure graph structure and algorithms: nodes/edges, neighbors, components, reachability, latency-weighted Dijkstra, Tarjan articulation points |
+| `lib/simulation/analysis/` | Pure resilience/coverage/bottleneck/evaluation/disruption/comparison modules; no React/Zustand/Three imports |
+| `lib/simulation/optimization/` | Pure candidate generation, deterministic greedy optimizer, worker protocol |
+| `workers/optimization.worker.ts` | Off-main-thread optimizer execution |
 | `lib/simulation/network/capacity.ts` | Demand overrides, local offered-demand allocation, endpoint capacity constraints, unserved demand |
 | `lib/simulation/network/networkModel.ts` | Pair evaluation, failed-link marks, link construction, station lists, demand/overload metrics, graph analysis |
+| `lib/simulation/network/connectivityHighlight.ts` | Pure network-connectivity layer highlighting helpers |
 | `lib/simulation/failures/power.ts` | Deterministic battery energy stepping, threshold test, net-rate helpers |
 | `lib/simulation/failures/eventValidation.ts` | Central payload validation for every event type |
 | `lib/simulation/failures/impact.ts` | Pure consequence evaluation, lost links, hypothetical node-removal impact |
@@ -91,11 +104,14 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 | `lib/scenarios/demonstrationConstellation.ts` | Seeded 12-satellite / 3-plane demonstration scenario with varied altitudes, inclinations, and categories |
 | `lib/scenarios/globalGroundNetwork.ts` | "The Global Ground Network": 12 satellites + 6 regional stations + inter-satellite links enabled; investigation prompts |
 | `lib/scenarios/disruptionExperiments.ts` | Registered Experiments A/B/C built on the Global Ground Network and event engine |
-| `lib/scenarios/scenarioRegistry.ts` | Available scenario summaries (including experiments) and fresh scenario builder by id |
+| `lib/scenarios/resilienceExperiment.ts` | Registered Experiment D — Design a Resilient Constellation |
+| `lib/scenarios/guidedExperiments.ts` | Eight named guided tracks mapped onto existing registered scenarios (no duplicate scenario implementations) |
+| `lib/scenarios/experimentProgress.ts` | Live progress for Experiments A–C derived from event history and current/baseline metrics |
+| `lib/scenarios/scenarioRegistry.ts` | Available scenario summaries (including experiments A–D) and fresh scenario builder by id |
 | `lib/simulation/shared/` | Physical constants, seeded PRNG, validation, unit helpers |
-| `store/` | `simulationStore` (clock + orchestrator + scenario loading/event actions), `interfaceStore`, `scenarioStore` |
-| `types/` | Domain models: space, network, simulation, scenarios |
-| `tests/` | Vitest suites for clock, coordinates, orbital mechanics, ground stations, visibility, graph, network integration, engine, orchestrator, scenarios, config, storage |
+| `store/` | `simulationStore` (clock + orchestrator + scenario/working-scenario loading + satellite/station/event actions), `interfaceStore` (workspace mode, inspector tab, selection, layers/preferences, onboarding, mobile panel state), `feedbackStore` (bounded toasts), `scenarioStore`, `analyticsStore` (workspace UI state preserved across navigation) |
+| `types/` | Domain models: space, network, simulation, scenarios, analysis, interface (layers/modes/toasts) |
+| `tests/` | Vitest suites for clock, coordinates, orbital mechanics, ground stations, visibility, graph, network integration, engine, orchestrator, scenarios, config, storage, Phase 5 analytics/optimization/Experiment D, and Phase 6 satellite CRUD/layers/guided experiments/working scenario/component tests |
 | `docs/` | Architecture, models, roadmap, decisions |
 | `public/assets/earth/` | Local Earth textures + attribution |
 
@@ -152,6 +168,71 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   for rendering when the data is not in the throttled snapshot (for example,
   `Satellite` and `OrbitalPath` use the same `propagateOrbit` /
   `sampleCircularOrbitEci` as the engine).
+- **Phase 5 analysis boundary:** Keep all analytical/optimization logic in
+  `lib/simulation/analysis/**` and `lib/simulation/optimization/**` (pure; no
+  React/Next/Zustand/Three imports). Clone `InfrastructureConfiguration` before
+  editing; evaluate hypothetical configurations with fresh isolated engines or
+  isolated graph copies, never the active simulation runtime. Use existing
+  visibility/network/event systems; do not create a second failure/physics
+  implementation. Use explicit `null` for missing/zero-denominator metrics and
+  never substitute zero for a missing component of the resilience score. Label
+  optimizer output as best-found, never as a proven global optimum unless a
+  mathematical guarantee exists. Run heavy optimization in the existing Web
+  Worker with explicit evaluation/iteration limits and timeout handling.
+
+## Design-system and interface conventions (Phase 6+)
+
+- **Tokens first.** Use the semantic tokens in `app/globals.css`
+  (`bg-abyss`, `bg-void`, `bg-panel`, `border-line`, `text-ink`, `text-ink-muted`,
+  `text-ink-faint`, `text-accent`, `text-accent-strong`, `signal`, `warn`,
+  `danger`) and shared primitives (`cf-panel`, `cf-panel-inset`, `cf-input`,
+  `cf-btn`, `cf-btn-primary`, `cf-btn-danger`, `cf-badge*`, `cf-section-label`).
+  Do not introduce near-duplicate hardcoded colors or spacing values.
+- **Color is never the only signal.** Operational state must include text and,
+  where useful, a symbol (`StatusBadge`, `LinkStatusBadge`). Keep failure,
+  degradation, selection, and offline states distinguishable in grayscale.
+- **One selection path.** Use `useInterfaceStore.selectEntity` with a
+  discriminated `{ kind, id }` for satellites, ground stations, and links.
+  3D markers, Manage/Network lists, and disruption targets all read/write that
+  store key. Inspectors subscribe to the active simulation snapshot and render
+  only relevant fields; avoid local duplicate selection state.
+- **Mode-based navigation.** `workspaceMode` plus store tabs (`inspectorTab`,
+  `analyticsStore.activeTab`) are the single source of truth for which workspace
+  section is active. Do not add duplicate pages purely to create a mode. Update
+  `workspaceMode` when a navigation or editor tab changes.
+- **Layers are presentation only.** Add layer ids/metadata/defaults to
+  `types/interface.ts`, store toggles/preferences in `interfaceStore` (saved at
+  `conflux:layer-preferences:v1`), and make 3D components read the flag for
+  drawing only. Layer toggles must not touch `simulationStore`, engine state, or
+  analytics results.
+- **Engine-backed CRUD.** Infrastructure add/edit/remove goes through typed
+  engine events and validated pure builders (`lib/simulation/space/satellites.ts`,
+  `groundStations.ts`); components and stores never mutate arrays directly or
+  duplicate validation. Accepted edits rebuild the network in the engine.
+- **Feedback and confirmations.** Use `feedbackStore.notify` / `ToastRegion` for
+  concise success, warning, error, and info messages; keep the queue short (max
+  4). Use `ConfirmDialog` only for destructive or consequential actions (reset,
+  remove, discarding a working scenario). Do not add placeholder controls; if a
+  feature is not implemented (for example timeline scrubbing), say so in the UI.
+- **Guided experiments reuse scenarios.** Tracks live in
+  `lib/scenarios/guidedExperiments.ts` and reference registry scenario ids. Do not
+  copy scenario implementations. Progress helpers must derive only from actual
+  engine state/history and stay deterministic; reset clears it. Catalog copy
+  should present initial metrics from the real engine.
+- **Working scenario isolation.** Apply optimizer/design configurations only via
+  `loadWorkingScenario`; never overwrite a registry baseline. Reset restores the
+  working starting configuration; leaving a working scenario is confirmed and
+  discards the in-memory copy.
+- **Accessibility and responsiveness.** Use native labelled controls and
+  `aria-label`/`aria-pressed`/`aria-expanded` as appropriate, keep visible
+  `:focus-visible` styling, preserve reduced-motion support, and make touch
+  targets usable. Below `lg`, the sidebar is a drawer and the context panel body
+  is collapsible from its header (it auto-opens on selection); keep mobile layouts
+  free of horizontal overflow and keep essential controls out of hover-only
+  paths. Complex analytics must remain scrollable and usable on small screens.
+- **Performance.** Keep clock reads inside R3F `useFrame`; use narrow Zustand
+  selectors; lazy-load heavy analytics panels; run optimization in the existing
+  worker and surface progress; do not add main-thread heavy work to components.
 
 ## Simulation assumptions (current)
 
@@ -172,10 +253,11 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   snapshots. Supported events: `SATELLITE_DISABLED`, `SATELLITE_ENABLED`,
   `ORBIT_MODIFIED`, `GROUND_STATION_DISABLED`, `GROUND_STATION_ENABLED`,
   `GROUND_STATION_ADDED`, `GROUND_STATION_MODIFIED`,
-  `GROUND_STATION_REMOVED`, `COMMUNICATION_FAILURE`,
-  `COMMUNICATION_RESTORED`, `POWER_DEPLETED`, `POWER_RESTORED`,
-  `SATELLITE_POWER_CHANGED`, and `DEMAND_CHANGED`. Duplicate ids and invalid
-  events are rejected without committing state.
+  `GROUND_STATION_REMOVED`, `SATELLITE_ADDED`, `SATELLITE_MODIFIED`,
+  `SATELLITE_REMOVED`, `COMMUNICATION_FAILURE`, `COMMUNICATION_RESTORED`,
+  `POWER_DEPLETED`, `POWER_RESTORED`, `SATELLITE_POWER_CHANGED`, and
+  `DEMAND_CHANGED`. Duplicate ids and invalid events are rejected without
+  committing state.
 - **Ground stations:** spherical geodetic latitude/longitude/elevation converted
   through the shared geodetic → ECEF → ECI chain with GMST Earth rotation.
   Bounds: latitude ±90°, longitude wrapped, elevation −1,000 to 10,000 m, minimum
@@ -257,12 +339,35 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   step cap with backlog retention.
 - **Illustrative, not simulated:** sun direction for scene lighting, star field,
   Earth textures and atmosphere shader.
-- **Not implemented yet:** elliptical orbits; event replay; automatic
-  recovery/optimization; separate recovery-process states; capacity-aware
-  routing/flow and congestion dynamics; overload-triggered secondary failures;
-  eclipse/power subsystem; coverage grids; resilience score, bottleneck
-  analytics, and optimization; Recharts Analytics page. Do not render or claim
-  these until the corresponding engine exists.
+- **Phase 6 interface (implemented):** five workspace modes, ten presentation-only
+  visualization layers with saved preferences, selection/inspector store path,
+  engine-backed satellite CRUD events, in-memory working scenario for optimizer
+  results, eight guided tracks over six registered scenarios, live A–C progress,
+  onboarding, toasts, confirmations, collapsible mobile/tablet context panel,
+  keyboard/focus/reduced-motion support, lazy analytics panels, and worker
+  progress. Timeline scrubbing is not implemented because past state cannot be
+  reconstructed; the UI says so.
+- **Phase 5 analytics (implemented):** separate resilience dimensions
+  (availability, connectivity, capacity/demand, geographic coverage), composite
+  score `R = 100(w_a A + w_c C + w_g G + w_b B)` with 0.25 neutral defaults and
+  explicit missing-metric handling, separate baseline-relative performance
+  `P = Q_after / Q_baseline` with zero-baseline handling, geographic coverage
+  sample grids (default 15°, explicit minimum elevation, spherical LOS) for
+  global/regions/custom areas, Tarjan articulation points and non-mutating
+  hypothetical node removal, deterministic greedy optimization under simulated
+  budget/constraints (best-found, not global proof) in a Web Worker, disruption
+  tests via existing typed events, shared-condition scenario comparison,
+  multi-time sampled metrics/outage intervals, and Experiment D. Known limits:
+  sampled coverage grid, local link allocation without routing, heuristic
+  optimizer, piecewise-constant outage durations, relative simulated costs.
+- **Not implemented yet:** elliptical orbits; event replay / timeline scrubbing;
+  automatic in-run recovery policies; separate recovery-process states;
+  capacity-aware routing/flow and congestion dynamics; overload-triggered
+  secondary failures; eclipse/power subsystem; persistence of custom designs,
+  optimizer results, and working scenarios through `scenarioStorage` (they are
+  in-memory only across client navigation); instanced marker rendering for very
+  large constellations. Do not render or claim these until the corresponding
+  model exists.
 
 Full detail: `docs/SIMULATION_MODELS.md`.
 
@@ -281,7 +386,7 @@ npm run test:watch   # Vitest watch mode
 
 Run this check set before finishing any change:
 `npm run typecheck && npm run lint && npm test && npm run build`. Current test
-suite: **15 files, 199 tests**.
+suite: **26 files, 277 tests**.
 The app requires no backend, authentication, or external API keys. Node.js 24.15
 or later is recommended (Vitest 5 / jsdom 31 requirement).
 
@@ -289,9 +394,10 @@ or later is recommended (Vitest 5 / jsdom 31 requirement).
 
 1. Inspect existing code and docs first. Do not overwrite working work.
 2. Follow the phase order in `docs/DEVELOPMENT_ROADMAP.md`. Do not jump ahead to
-   visual features while the underlying engine is missing. Phase 4 is complete;
-   the next implementation phase is Phase 5 (resilience, coverage, optimization,
-   and advanced analytics).
+   visual features while the underlying engine is missing. Phase 6 is complete;
+   the next implementation phase is Phase 7 (history/replay if timeline scrubbing
+   is wanted, optional persistence, instancing for very large constellations, and
+   deployment checks).
 3. For every new model, add: pure functions in `lib/simulation/**`, unit tests in
    `tests/`, documentation in `docs/SIMULATION_MODELS.md`, and an entry in
    `docs/DECISIONS.md` when a significant choice is made.

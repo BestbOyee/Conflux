@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Plus, RadioTower } from "lucide-react";
 import { GROUND_STATION_COLOR } from "@/components/space/networkVisuals";
 import { createConfiguredGroundStation, createGroundStationId } from "@/lib/simulation/space/groundStations";
+import type { OperationalStatus } from "@/types/space";
+import { cn } from "@/lib/utils/cn";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { useFeedbackStore } from "@/store/feedbackStore";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import { useSimulationStore } from "@/store/simulationStore";
-import { cn } from "@/lib/utils/cn";
 import { GroundStationForm } from "./GroundStationForm";
 
 /**
@@ -19,20 +22,66 @@ export function GroundStationManager() {
   const addGroundStation = useSimulationStore((state) => state.addGroundStation);
   const selectedEntity = useInterfaceStore((state) => state.selectedEntity);
   const selectEntity = useInterfaceStore((state) => state.selectEntity);
+  const notify = useFeedbackStore((state) => state.notify);
 
   const [isAdding, setIsAdding] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | OperationalStatus>("all");
 
   const onlineCount = groundStations.filter((station) => station.status !== "offline").length;
 
+  const filtered = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return groundStations.filter((station) => {
+      if (statusFilter !== "all" && station.status !== statusFilter) return false;
+      if (query.length === 0) return true;
+      return (
+        station.name.toLowerCase().includes(query) ||
+        station.id.toLowerCase().includes(query) ||
+        (station.region ?? "").toLowerCase().includes(query) ||
+        (station.country ?? "").toLowerCase().includes(query)
+      );
+    });
+  }, [groundStations, search, statusFilter]);
+
   return (
-    <section className="border-b border-line px-4 py-4">
+    <section className="border-b border-line px-4 py-4" aria-label="Ground station management">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-faint">
-          Ground stations
-        </h3>
+        <h3 className="cf-section-label">Ground stations</h3>
         <span className="font-mono text-[10px] tabular-nums text-ink-faint">
           {onlineCount}/{groundStations.length} online
         </span>
+      </div>
+
+      <div className="mt-2 space-y-1.5">
+        <label className="block">
+          <span className="sr-only">Search ground stations</span>
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search name, id, region, or country"
+            className="cf-input w-full font-sans"
+          />
+        </label>
+        <div className="flex items-center justify-between gap-2">
+          <label className="flex flex-1 items-center gap-1.5 text-[9px] uppercase tracking-[0.1em] text-ink-faint">
+            Status
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value as "all" | OperationalStatus)}
+              className="cf-input flex-1 cursor-pointer font-sans normal-case tracking-normal"
+            >
+              <option value="all">All statuses</option>
+              <option value="operational">Operational</option>
+              <option value="degraded">Degraded</option>
+              <option value="offline">Offline</option>
+            </select>
+          </label>
+          <span className="shrink-0 text-[9px] text-ink-faint">
+            {filtered.length}/{groundStations.length}
+          </span>
+        </div>
       </div>
 
       {groundStations.length === 0 ? (
@@ -40,9 +89,13 @@ export function GroundStationManager() {
           No ground stations in this scenario. Add one to start creating satellite-to-ground
           links.
         </p>
+      ) : filtered.length === 0 ? (
+        <p className="mt-2 text-[11px] leading-relaxed text-ink-faint">
+          No ground stations match the current search and status filter.
+        </p>
       ) : (
         <ul className="mt-2 space-y-1" aria-label="Ground stations">
-          {groundStations.map((station) => {
+          {filtered.map((station) => {
             const isSelected =
               selectedEntity?.kind === "ground-station" && selectedEntity.id === station.id;
             const offline = station.status === "offline";
@@ -70,7 +123,6 @@ export function GroundStationManager() {
                       className={cn(
                         "block truncate font-mono text-[10px]",
                         isSelected ? "text-ink" : "text-ink-muted",
-                        offline && "line-through decoration-ink-faint/60",
                       )}
                     >
                       {station.name}
@@ -80,13 +132,7 @@ export function GroundStationManager() {
                       {station.activeLinkIds.length === 1 ? "link" : "links"}
                     </span>
                   </span>
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "h-1.5 w-1.5 shrink-0 rounded-full",
-                      offline ? "bg-ink-faint" : station.status === "degraded" ? "bg-warn" : "bg-signal",
-                    )}
-                  />
+                  <StatusBadge status={station.status} />
                 </button>
               </li>
             );
@@ -126,6 +172,11 @@ export function GroundStationManager() {
                 }
                 selectEntity({ kind: "ground-station", id });
                 setIsAdding(false);
+                notify({
+                  kind: "success",
+                  message: `${station.name} added.`,
+                  detail: `Assigned id ${id}; network links recalculated.`,
+                });
                 return null;
               }}
             />
@@ -134,7 +185,7 @@ export function GroundStationManager() {
           <button
             type="button"
             onClick={() => setIsAdding(true)}
-            className="inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-accent/35 bg-accent/10 text-[11px] font-medium text-accent-strong transition-colors hover:bg-accent/15"
+            className="cf-btn cf-btn-primary h-8 w-full font-medium"
           >
             <Plus aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
             Add ground station
@@ -143,8 +194,8 @@ export function GroundStationManager() {
       </div>
 
       <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
-        Click a station in the scene or list to inspect and edit it. Adding, editing, disabling, or
-        removing a station changes the live communication graph.
+        Click a station in the scene or list to inspect, edit, disable, or remove it from the
+        Selected object tab. Changes update the live communication graph.
       </p>
     </section>
   );

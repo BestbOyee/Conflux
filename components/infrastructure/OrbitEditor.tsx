@@ -15,6 +15,7 @@ import {
   createConfiguredCircularOrbit,
   orbitalRadiusToAltitudeMeters,
 } from "@/lib/simulation/space/orbitalMechanics";
+import { useFeedbackStore } from "@/store/feedbackStore";
 import { useSimulationStore } from "@/store/simulationStore";
 import type { OrbitalElements, Satellite } from "@/types/space";
 
@@ -99,6 +100,7 @@ interface OrbitEditorProps {
  */
 export function OrbitEditor({ satellite }: OrbitEditorProps) {
   const modifyOrbit = useSimulationStore((state) => state.modifyOrbit);
+  const notify = useFeedbackStore((state) => state.notify);
   const { orbit } = satellite;
   const currentSignature = signatureOf(satellite.id, orbit);
 
@@ -154,6 +156,7 @@ export function OrbitEditor({ satellite }: OrbitEditorProps) {
     }
     setErrorMessage(null);
     setFields(orbitToFields(nextOrbit));
+    notify({ kind: "success", message: `${satellite.name} orbit updated.`, detail: "Position and links recalculated." });
   };
 
   return (

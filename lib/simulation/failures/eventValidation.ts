@@ -72,6 +72,23 @@ export function validateSimulationEventPayload(event: SimulationEvent): EventVal
       return isNonEmptyString(payload.satelliteId)
         ? VALID
         : invalid(`${event.type} requires a non-empty satelliteId.`);
+    case "SATELLITE_ADDED":
+      return typeof payload.satellite === "object" && payload.satellite !== null
+        ? VALID
+        : invalid("SATELLITE_ADDED requires a valid satellite definition.");
+    case "SATELLITE_MODIFIED":
+      if (!isNonEmptyString(payload.satelliteId)) {
+        return invalid("SATELLITE_MODIFIED requires a non-empty satelliteId.");
+      }
+      return typeof payload.changes === "object" &&
+        payload.changes !== null &&
+        !Array.isArray(payload.changes)
+        ? VALID
+        : invalid("SATELLITE_MODIFIED requires a changes object.");
+    case "SATELLITE_REMOVED":
+      return isNonEmptyString(payload.satelliteId)
+        ? VALID
+        : invalid("SATELLITE_REMOVED requires a non-empty satelliteId.");
     case "POWER_RESTORED":
       if (!isNonEmptyString(payload.satelliteId)) {
         return invalid("POWER_RESTORED requires a non-empty satelliteId.");

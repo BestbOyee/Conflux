@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useCursor } from "@react-three/drei";
+import { Html, useCursor } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { eciToScene } from "@/lib/simulation/space/coordinateTransforms";
@@ -13,6 +13,7 @@ import {
   DEGRADED_GROUND_STATION_COLOR,
   GROUND_STATION_COLOR,
   GROUND_STATION_SELECTED_COLOR,
+  NETWORK_CONNECTIVITY_COLOR,
   OFFLINE_GROUND_STATION_COLOR,
 } from "./networkVisuals";
 
@@ -21,6 +22,10 @@ interface GroundStationMarkerProps {
   selected: boolean;
   /** True when touched by the latest event and affected highlighting is enabled. */
   affected: boolean;
+  /** Analysis highlight colour when this station is selected in Phase 5 analysis. */
+  analysisHighlightColor?: string | null;
+  /** True when the connectivity layer is on and this station reaches a satellite. */
+  connectivityHighlighted?: boolean;
   onSelect: (stationId: string) => void;
 }
 
@@ -36,6 +41,8 @@ export function GroundStationMarker({
   station,
   selected,
   affected,
+  analysisHighlightColor = null,
+  connectivityHighlighted = false,
   onSelect,
 }: GroundStationMarkerProps) {
   const groupRef = useRef<THREE.Group>(null);
@@ -70,10 +77,16 @@ export function GroundStationMarker({
       {/* Diamond marker: distinct from the spherical satellite markers. */}
       <mesh scale={scale} renderOrder={12}>
         <octahedronGeometry args={[0.021, 0]} />
-        <meshBasicMaterial color={color} transparent opacity={offline ? 0.45 : 1} toneMapped={false} />
+        <meshBasicMaterial color={color} transparent opacity={offline ? 0.4 : 1} toneMapped={false} />
       </mesh>
 
-      {offline ? null : (
+      {offline ? (
+        /* Ring-with-slash style cross mark so failed stations are not color-only. */
+        <mesh rotation={[Math.PI / 2, 0, 0]} renderOrder={13}>
+          <torusGeometry args={[0.036, 0.0022, 6, 20]} />
+          <meshBasicMaterial color={OFFLINE_GROUND_STATION_COLOR} transparent opacity={0.8} toneMapped={false} />
+        </mesh>
+      ) : (
         <mesh renderOrder={11}>
           <octahedronGeometry args={[0.038, 0]} />
           <meshBasicMaterial
@@ -87,6 +100,19 @@ export function GroundStationMarker({
         </mesh>
       )}
 
+      {connectivityHighlighted ? (
+        <mesh rotation={[Math.PI / 2, 0, 0]} renderOrder={10}>
+          <torusGeometry args={[0.052, 0.0032, 6, 28]} />
+          <meshBasicMaterial
+            color={NETWORK_CONNECTIVITY_COLOR}
+            transparent
+            opacity={0.82}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      ) : null}
+
       {affected ? (
         <mesh renderOrder={13}>
           <octahedronGeometry args={[0.058, 0]} />
@@ -94,6 +120,20 @@ export function GroundStationMarker({
             color={AFFECTED_HIGHLIGHT_COLOR}
             transparent
             opacity={0.45}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      ) : null}
+
+      {analysisHighlightColor !== null ? (
+        <mesh renderOrder={14}>
+          <octahedronGeometry args={[0.07, 0]} />
+          <meshBasicMaterial
+            color={analysisHighlightColor}
+            transparent
+            opacity={0.6}
             blending={THREE.AdditiveBlending}
             depthWrite={false}
             toneMapped={false}
@@ -115,6 +155,15 @@ export function GroundStationMarker({
         </mesh>
       ) : null}
 
+      {selected || hovered ? (
+        <Html position={[0, 0.075, 0]} center zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
+          <div className="pointer-events-none whitespace-nowrap rounded border border-pink-300/45 bg-abyss/95 px-1.5 py-0.5 text-[9px] font-medium leading-none text-pink-200 shadow-md shadow-black/50">
+            {station.name}
+            {offline ? " · offline" : station.status === "degraded" ? " · degraded" : ""}
+          </div>
+        </Html>
+      ) : null}
+
       {/* Invisible, larger hit target for pointer selection. */}
       <mesh
         renderOrder={14}
@@ -130,7 +179,7 @@ export function GroundStationMarker({
           setHovered(false);
         }}
       >
-        <sphereGeometry args={[0.07, 12, 12]} />
+        <sphereGeometry args={[0.075, 12, 12]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
       </mesh>
     </group>

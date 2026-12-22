@@ -36,6 +36,7 @@ import {
   isValidGroundStation,
 } from "@/lib/simulation/shared/validation";
 import { groundStationEciMeters, groundStationLocalUpEci } from "./groundStations";
+import { geodeticToEci } from "./coordinateTransforms";
 import type { GroundStation, Satellite, Vec3 } from "@/types/space";
 
 /** Numerical slack for tangency at the Earth's surface. Meters. */
@@ -233,6 +234,52 @@ export function evaluateSatelliteGroundVisibility(
   }
 
   return result("visible", geometry.elevationRad, geometry.distanceMeters, false, null);
+}
+
+/**
+ * Elevation and Earth-line-of-sight test from a bare geodetic point to a
+ * satellite ECI position. Used by geographic coverage sampling. This is pure
+ * geometry and ignores operational status; callers apply the coverage
+ * definition (operational satellite, ground-connected network access).
+ */
+export function evaluateGeodeticPointVisibility(
+  point: { latitudeRad: number; longitudeRad: number; altitudeMeters: number },
+  satellitePositionEciMeters: Vec3,
+  unixSeconds: number,
+  minimumElevationRad: number,
+): { visible: boolean; elevationRad: number; distanceMeters: number; earthObstructed: boolean } {
+  assertFiniteNumber(unixSeconds, "unixSeconds");
+  assertFiniteNumber(minimumElevationRad, "minimumElevationRad");
+  const pointPosition = geodeticToEci(
+    {
+      latitudeRad: point.latitudeRad,
+      longitudeRad: point.longitudeRad,
+      altitudeMeters: point.altitudeMeters,
+    },
+    unixSeconds,
+  );
+  const radius = Math.hypot(pointPosition.x, pointPosition.y, pointPosition.z);
+  const up =
+    radius === 0
+      ? { x: 0, y: 0, z: 1 }
+      : { x: pointPosition.x / radius, y: pointPosition.y / radius, z: pointPosition.z / radius };
+  const dx = satellitePositionEciMeters.x - pointPosition.x;
+  const dy = satellitePositionEciMeters.y - pointPosition.y;
+  const dz = satellitePositionEciMeters.z - pointPosition.z;
+  const distanceMeters = Math.hypot(dx, dy, dz);
+  const sinElevation =
+    distanceMeters === 0 ? 0 : (dx * up.x + dy * up.y + dz * up.z) / distanceMeters;
+  const elevationRad = Math.asin(Math.max(-1, Math.min(1, sinElevation)));
+  const earthObstructed = isLineOfSightBlockedByEarth(pointPosition, satellitePositionEciMeters);
+  return {
+    visible:
+      !earthObstructed &&
+      elevationRad >= 0 &&
+      elevationRad >= minimumElevationRad,
+    elevationRad,
+    distanceMeters,
+    earthObstructed,
+  };
 }
 
 /**

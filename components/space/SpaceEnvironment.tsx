@@ -87,8 +87,8 @@ export function SpaceEnvironment() {
 
   return (
     <>
-      <ambientLight intensity={0.075} color="#8fb4e6" />
-      <directionalLight position={sunPosition} intensity={2.9} color="#fff8ec" />
+      <ambientLight intensity={0.07} color="#8fb4e6" />
+      <directionalLight position={sunPosition} intensity={2.55} color="#fff8ec" />
 
       {starLayers.map((layer) => (
         <points

@@ -1,6 +1,6 @@
 # CONFLUX Development Roadmap
 
-Last updated: 2026-12-20 (Phase 4 complete).
+Last updated: 2026-12-21 (Phase 6 complete).
 
 The roadmap follows the phase order defined for the project. A phase is complete
 only when its behavior is implemented, tested, documented, and runnable.
@@ -13,8 +13,8 @@ only when its behavior is implemented, tested, documented, and runnable.
 | 2 | Orbital mechanics | **Complete** |
 | 3 | Infrastructure and network | **Complete** |
 | 4 | Disruptions and failures | **Complete** |
-| 5 | Resilience, analytics, experiments | Next |
-| 6 | Refinement and hardening | Planned |
+| 5 | Resilience, analytics, experiments | **Complete** |
+| 6 | Interface refinement, 3D visualization, UX | **Complete** |
 
 ## Phase 1 — Architecture and foundation (complete)
 
@@ -306,32 +306,188 @@ Unfinished / limitations (by design for Phase 5+):
   analytics, Scenario Lab extension UI, and Recharts analytics pages remain
   Phase 5 work.
 
-## Phase 5 — Resilience, analytics, and experiments
+## Phase 5 — Resilience, analytics, and experiments (complete)
 
-1. Coverage model: target-area grid sampling from satellite footprints with
-   explicit coverage assumptions; coverage fraction and gap visualization.
-2. Resilience and performance analytics with transparent formulas; graph-based
-   bottleneck detection and a documented resilience score.
-3. Capacity-aware routing/flow and congestion dynamics; overload policies beyond
-   the Phase 4 local allocation model.
-4. Resilience optimization and recovery strategies across disruptions (no
-   automatic strategy is implemented in Phase 4).
-5. Scenario Lab extension UI, budget tracking, saved custom designs through
-   `scenarioStorage`, and Analytics page charts driven by real metrics; replace
-   the scheduled `/analytics` `ModuleNotice`.
+Completed:
 
-## Phase 6 — Refinement and hardening
+- [x] Pure resilience analysis module (`lib/simulation/analysis/**`, types in
+  `types/analysis.ts`): separate availability, connectivity, capacity/demand, and
+  geographic coverage dimensions; explicit `null` for missing/zero-denominator
+  metrics; composite score `R = 100(w_a A + w_c C + w_g G + w_b B)` with 0.25
+  neutral default weights, validation, proportional normalization, and visible
+  component contributions; separate baseline-relative performance
+  `P = Q_after / Q_baseline` with explicit zero-baseline handling.
+- [x] Geographic coverage sampling on a deterministic lat/lon grid with explicit
+  minimum elevation and spherical line-of-sight via
+  `evaluateGeodeticPointVisibility`; geometric, operational, and
+  ground-network-access definitions; Global, regional, and custom target areas;
+  documented grid-spacing limitations.
+- [x] Bottleneck analysis: Tarjan articulation points, single-node hypothetical
+  removal on isolated copies (no mutation/no events), transparent criticality
+  ranking formula with exposed components, overloaded/near-capacity links,
+  high-utilization stations, constrained satellites, and 3D highlight buttons.
+- [x] Network optimization engine independent of React/stores: immutable cloned
+  configurations, simulated relative cost/budget model (satellite 100, station
+  60, capacity upgrade 10 per 100 Mbps above reference), six objectives,
+  structural/budget/count/coverage/connectivity/demand/post-disruption
+  constraints, candidate satellites/stations/orbit changes/capacity/demand,
+  deterministic greedy local search, limits, explicit no-feasible reporting,
+  and best-found-not-global labeling. Runs in a Web Worker with a 15 s UI cap.
+- [x] Disruption-based resilience testing using existing typed Phase 4 events and
+  inverse-event restoration on isolated engines: single/multiple satellite,
+  ground station, link, capacity overload, and combined tests; before/after/
+  restored assessments; repeatable across configurations.
+- [x] Scenario comparison at a shared absolute epoch and identical sample times,
+  weights, coverage options, and disruption tests; metric table, Recharts bar
+  and line charts, configuration differences, repeatable disruption results,
+  and honest missing-metric handling.
+- [x] Multi-time evaluation: configurable observation window and sampling
+  interval; average/minimum coverage and connectivity metrics; full-connectivity
+  fraction; outage intervals, total outage duration, and maximum uninterrupted
+  outage duration; deterministic and explicitly sampling-resolution dependent.
+- [x] Analytics workspace (`/analytics`) with Overview, Bottlenecks, Optimize,
+  My Design, Compare, and Time Series tabs; weights/coverage controls; 3D
+  highlight/preview integration and workspace state preserved across navigation.
+- [x] Experiment D — Design a Resilient Constellation registered with an
+  8-satellite/4-station baseline, 1,400 simulated budget, coverage/connectivity/
+  disruption targets, candidate additions/orbit adjustments, interactive design
+  evaluation, optimizer recommendation, and same-condition comparison.
+- [x] Scenario Lab page updated to list all four experiments with open buttons;
+  navigation/header/sidebar/version updated to Phase 5 / v0.5.0.
+- [x] Tests: added `tests/phase5Fixtures.ts`, `tests/resilience.test.ts` (13),
+  `tests/bottlenecks.test.ts` (7), `tests/optimization.test.ts` (14),
+  `tests/comparison.test.ts` (8), `tests/timeSeries.test.ts` (7),
+  `tests/experimentD.test.ts` (3). **21 files, 251 tests pass.**
+- [x] Verified: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`,
+  production server, headless browser with WebGL for overview weights/coverage,
+  bottlenecks/3D highlight, optimizer worker (~0.4 s, 62 evaluations on
+  Experiment D), budget overrun enforcement, no-feasible handling, design
+  evaluation, comparison tables/charts/3D preview, time-series chart/samples,
+  mobile overflow, and console output.
+- [x] Documentation updated: `docs/SIMULATION_MODELS.md`,
+  `docs/ARCHITECTURE.md`, `docs/DEVELOPMENT_ROADMAP.md`, `docs/DECISIONS.md`,
+  `AGENTS.md`, `README.md`.
 
-1. Visual polish guided by real usage; accessibility review (keyboard, focus,
-   reduced motion, screen-reader labels).
-2. Responsive refinements for mobile.
-3. Performance profiling: large constellations, coverage grids, React render
-   counts; introduce a Web Worker only if measurements require it.
-4. User guidance: experiment instructions, onboarding hints, model explanations
-   in the interface.
-5. Expand tests (component tests with React Testing Library, engine scenarios,
-   determinism/golden tests).
-6. Final documentation pass and deployment checks on Vercel.
+Known limitations (carried into Phase 6):
+
+- Coverage is sampled on a configurable lat/lon grid; coarse grids can miss
+  narrow gaps and custom areas use the same fixed grid spacing.
+- Demand allocation remains local per link (no network-wide routing, queuing, or
+  congestion dynamics); capacity totals avoid endpoint double-counting but are
+  not a flow solver.
+- The optimizer is a deterministic greedy heuristic; it is not proven globally
+  optimal and can miss combinations needing a non-improving first step. Search
+  is bounded by evaluation/iteration limits and the 15 s UI cap.
+- Time-series outage durations are piecewise-constant estimates between samples,
+  not continuous guarantees.
+- Single-node removal covers one node at a time; multi-node simultaneous effects
+  are explored through predefined disruption tests, not arbitrary n-node search.
+- Costs are simulated relative units, not commercial deployment estimates.
+- Saved custom designs are not yet persisted through `scenarioStorage`; workspace
+  state survives client navigation but not a full page reload.
+- Earth remains spherical; orbits remain circular two-body; restoration is
+  immediate at current geometry/status.
+
+## Phase 6 — Interface refinement, 3D visualization, and UX (complete)
+
+Completed:
+
+- [x] **Cohesive visual system:** semantic design tokens in `app/globals.css`
+  (surfaces, borders, text hierarchy, accents, operational states, spacing,
+  typography, radii, panel dimensions, motion) and shared `cf-panel`, `cf-input`,
+  `cf-btn*`, `cf-badge*`, and section-label primitives. Status uses label,
+  symbol, and color together. Focus-visible outlines and reduced-motion rules
+  are global.
+- [x] **Unified workspace and navigation:** five modes (Simulation,
+  Infrastructure, Experiments, Analysis, Optimization) share one shell and
+  mode/tab state; no duplicate routes. Toolbar contains compact clock/help
+  header, sidebar, 3D viewport, control dock, timeline, and 360 px contextual
+  panel on desktop.
+- [x] **Ten visualization layers:** Earth surface, atmosphere, orbital
+  trajectories, satellite markers, ground-station markers, active links,
+  network connectivity, geographic coverage, failed infrastructure, and
+  analytical highlights. The Layers popover supports Save/Reset preferences in
+  browser storage; toggles never alter simulation state. Coverage sampling
+  uses the existing pure coverage evaluator; connectivity highlighting lives in
+  `lib/simulation/network/connectivityHighlight.ts`.
+- [x] **Interaction and inspection:** consistent selected-state highlighting
+  and 3D labels for satellites, stations, and links; contextual panel tabs
+  Inspect / Manage / Network; selecting an object shows only its inspector;
+  Network tab shows selected-link details immediately. Satellite/station/link
+  list selection offers a non-3D alternative.
+- [x] **Simulation controls and timeline:** Play/Pause, fixed 1 s step, Reset
+  with confirmation, labelled speed presets with plain-language descriptions,
+  live UTC/T+ readouts, and live event markers. No timeline scrubber is shown
+  because historical state reconstruction is not supported by the engine.
+- [x] **Infrastructure management:** search/category/status filters, add, edit,
+  disable, restore, and confirmed remove for satellites; shared validated
+  `SatelliteForm` and existing `GroundStationForm`; new typed engine events
+  `SATELLITE_ADDED`, `SATELLITE_MODIFIED`, `SATELLITE_REMOVED` with pure helpers
+  in `lib/simulation/space/satellites.ts`; every edit rebuilds the network
+  through the engine.
+- [x] **Disruption workflow:** selecting an item preselects the disruption
+  target; concise feedback, Latest change summary with direct/indirect counts,
+  clear user/automatic/source badges, affected highlighting, conflict-free
+  restore/reset, and confirmed experiment reset.
+- [x] **Guided experiments:** eight named tracks in
+  `lib/scenarios/guidedExperiments.ts` reuse the six registered scenarios without
+  duplicate implementations. Catalog shows learning objective, initial
+  infrastructure and real initial metrics, instructions, indicators, completion
+  criteria, and explanation. Live progress for A–C is derived in
+  `lib/scenarios/experimentProgress.ts` and shown in the catalog and simulation
+  ribbon; challenge tracks share scenarios with different goals.
+- [x] **Onboarding:** dismissible, reopenable welcome dialog explains the
+  interconnected-system message, Earth interaction, selection, time, disruption,
+  and experiments, and recommends The Missing Satellite.
+- [x] **Resilience and optimization UX:** lazy-loaded analytics panels; worker
+  progress and accepted-step feedback; explicit heuristic best-found labelling;
+  `Apply to working scenario` creates isolated in-memory working scenario while
+  preserving registry baselines; working scenario reset/switching rules and
+  confirmation.
+- [x] **Accessibility and responsiveness:** keyboard focus rings and native
+  controls, Escape-closable Layers/dialogs/drawer, labelled inputs, live-region
+  toasts, non-color status symbols, reduced-motion support; mobile drawer,
+  full-width viewport, collapsible context panel below `lg` (auto-opens on
+  selection), tablet layout, touch-action manipulation, and no horizontal
+  overflow at 390/820/1440 widths.
+- [x] **Feedback consistency:** concise toasts for CRUD, disruptions,
+  restoration, reset, layer preferences, experiment loads, and optimizer
+  completion/failure; confirmation dialogs for destructive/consequential
+  actions; no placeholder controls remain in primary sections.
+- [x] **Tests:** added `tests/satelliteManagement.test.ts`,
+  `tests/layersAndInterface.test.ts`, `tests/guidedExperiments.test.ts`,
+  `tests/workingScenario.test.ts`, `tests/phase6Components.test.tsx`.
+  **26 files, 277 tests pass**; existing physics/network/failure/optimization
+  tests remain green.
+- [x] **Verification:** `npx tsc --noEmit`, `npm run lint`, `npm test`,
+  `npm run build`; production server browser checks with WebGL for onboarding,
+  all five modes, Layers save/reset/Escape, satellite/station/link selection,
+  infrastructure add/edit/remove, disruption disable/restore, guided tracks and
+  reset, analytics tabs and worker optimization with progress, best-found apply
+  to working scenario, layers, keyboard focus, reduced motion, 390 px mobile
+  drawer/collapsible panel, 820 px tablet, and a 16-satellite / 8-station
+  configuration. Console showed no errors; only the upstream React Three Fiber
+  `THREE.Clock` deprecation warning.
+- [x] **Documentation:** updated `README.md`, `AGENTS.md`,
+  `docs/ARCHITECTURE.md`, `docs/DEVELOPMENT_ROADMAP.md`, `docs/DECISIONS.md`,
+  and `docs/SIMULATION_MODELS.md`; version bumped to 0.6.0.
+
+Remaining limitations (honest):
+
+- No historical state reconstruction/timeline scrubbing; event history is not a
+  replay engine (timeline shows live markers and says so).
+- Working scenario, custom designs, and optimizer results are in-memory; they do
+  not persist across a full page reload.
+- Satellite/station markers are individual meshes, not instanced; very large
+  constellations may need instancing or frame-budget work. A 16-satellite /
+  8-station browser check passed, but this is not a formal benchmark.
+- No automated end-to-end browser suite; component/store/engine tests are
+  automated, while browser verification was manual via headless Chrome.
+- Coverage remains sampled; local link demand allocation and greedy optimizer
+  limitations from Phase 5 remain.
+- On phones, complex analytics remain table/chart-heavy; panels scroll and fit
+  without overflow, but a dedicated mobile analytics simplification is still
+  possible.
 
 ## Working agreements
 

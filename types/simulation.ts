@@ -1,4 +1,5 @@
-import type { OrbitalElements, Satellite, GroundStation, GroundStationChanges } from "./space";
+import type { OrbitalElements, SatelliteDefinition, Satellite, GroundStation, GroundStationChanges } from "./space";
+import type { SatelliteChanges } from "@/lib/simulation/space/satellites";
 import type { CommunicationLink, NetworkNodeRef } from "./network";
 
 /** Identifies a selectable object in the simulation. */
@@ -181,6 +182,9 @@ export interface SimulationConfig {
 export interface SimulationEventPayloads {
   SATELLITE_DISABLED: { satelliteId: string; reason?: string };
   SATELLITE_ENABLED: { satelliteId: string };
+  SATELLITE_ADDED: { satellite: SatelliteDefinition };
+  SATELLITE_MODIFIED: { satelliteId: string; changes: SatelliteChanges };
+  SATELLITE_REMOVED: { satelliteId: string };
   GROUND_STATION_DISABLED: { groundStationId: string; reason?: string };
   GROUND_STATION_ENABLED: { groundStationId: string };
   GROUND_STATION_ADDED: { groundStation: GroundStation };

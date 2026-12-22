@@ -97,6 +97,7 @@ conditions; runtime network fields are always rebuilt by the engine.
 | `coordinateTransforms.ts` | Spherical geodetic ↔ ECEF ↔ ECI, `eciToGeodetic` (sub-satellite point), GMST from Unix time, ECI → Three.js scene coordinates. All conventions are in the module header and `docs/SIMULATION_MODELS.md`. |
 | `orbitalMechanics.ts` | Two-body circular propagation (`propagateOrbit`, `propagateCircularOrbit`), period/mean-motion/speed formulas, altitude ↔ orbital-radius conversion, validated orbit configuration (`createConfiguredCircularOrbit`), circular-orbit assertion (elliptical throws), circular path sampling, and deduplicated orbit-plane keys. |
 | `groundStations.ts` | Validated station builder and parameter edits (`createConfiguredGroundStation`, `applyGroundStationChanges`), geodetic → ECEF/ECI position and local upward vector via the shared transforms, deterministic `gs-custom-NN` ids. |
+| `satellites.ts` | Validated satellite builder (`createConfiguredSatellite`), deterministic unused-id helper (`createSatelliteId`), and partial change application (`applySatelliteChanges`) shared by satellite management events and forms. |
 | `visibility.ts` | Satellite-ground elevation/range/LOS evaluation, segment-to-sphere Earth obstruction test, satellite-satellite visibility, explicit visibility statuses and reasons. |
 | `SpaceSimulationEngine.ts` | `SimulationEngine` implementation: `createSpaceInitialState`, per-step analytic propagation and battery updates, scheduled and event-driven network rebuilds, central event/cascade processor, `ActiveDisruption` records, chronological `eventHistory`, baseline capture, rejection rules, immutable snapshots. |
 
@@ -135,6 +136,8 @@ conditions; runtime network fields are always rebuilt by the engine.
 | `globalGroundNetwork.ts` | "The Global Ground Network": the 12-satellite constellation plus six simulated stations (Boulder, Atacama, Svalbard, Nairobi, Tokyo, Alice Springs), inter-satellite links enabled, 1 s network rebuild interval, and investigation prompts. |
 | `disruptionExperiments.ts` | Three registered experiments built on the Global Ground Network and event system: A — The Missing Satellite, B — The Ground Network Blackout, C — The Capacity Crisis (400 Mbps station capacity, 200 Mbps initial demand on initially linked satellites). Includes objective, completion criteria, concepts, and investigation prompts. |
 | `scenarioRegistry.ts` | `SCENARIO_SUMMARIES` (including experiments), `DEFAULT_SCENARIO_ID` (Global Ground Network), `DISRUPTION_EXPERIMENT_IDS`, `isDisruptionExperiment`, and `createScenarioById` returning fresh definitions. |
+| `guidedExperiments.ts` | Eight named guided tracks mapped onto the existing six registered scenarios with learning objective, instructions, indicators, completion criteria, and explanation; includes primary-track lookup for the simulation ribbon. |
+| `experimentProgress.ts` | Deterministic live progress for simulate-and-observe Experiments A–C derived only from event history and current metrics; baseline/working scenarios report no steps. |
 
 ### Presentation support
 
@@ -150,8 +153,9 @@ conditions; runtime network fields are always rebuilt by the engine.
 
 | Store | Responsibility |
 | --- | --- |
-| `simulationStore.ts` | Owns the active scenario runtime: one `SimulationClock`, `SimulationOrchestrator`, and `SpaceSimulationEngine`. Defaults to The Global Ground Network; `loadScenario(id)` rebuilds from `createScenarioById` with scenario initial demand/failed links and resets the event sequence. Actions cover transport, satellite/orbit/station management, and Phase 4 disruptions (`failCommunicationLink`, `restoreCommunicationLink`, `setSatellitePower`, `restoreSatellitePower`, `setDemand`) with deterministic `evt-0001` ids. No physics, visibility, failure, or graph logic. |
-| `interfaceStore.ts` | Mobile sidebar drawer, `selectedEntity` (satellite, ground station, or communication link), and `highlightAffected` toggle. No simulation state. |
+| `simulationStore.ts` | Owns the active scenario runtime: one `SimulationClock`, `SimulationOrchestrator`, and `SpaceSimulationEngine`. Defaults to The Global Ground Network; `loadScenario(id)` rebuilds from `createScenarioById` with scenario initial demand/failed links and resets the event sequence. `loadWorkingScenario(config, name)` builds an isolated in-memory `working-scenario` from an optimizer/design configuration; `reset()` restores that working configuration, while switching scenarios discards it and leaves registry baselines unchanged. Actions cover transport, satellite CRUD (`addSatellite`, `updateSatellite`, `removeSatellite`), orbit/station management, and disruptions with deterministic `evt-0001` ids. No physics, visibility, failure, or graph logic. |
+| `interfaceStore.ts` | Workspace mode, inspector tab, selection (`selectedEntity` for satellite/ground station/communication link), latest-event `highlightAffected`, ten-layer `layerVisibility` with save/load/reset preferences (`conflux:layer-preferences:v1`), onboarding open/dismissed state (`conflux:onboarding-dismissed:v1`), selected guided track, and mobile drawer state. No simulation state. |
+| `feedbackStore.ts` | Bounded queue of concise success/info/warning/error toasts with deterministic incrementing ids and dismiss/clear actions. |
 | `scenarioStore.ts` | `activeScenarioId`, `savedScenarios`, and persistence actions delegated to `scenarioStorage`. |
 
 ### Hooks (`hooks/`)
@@ -287,6 +291,7 @@ User action (UI) or engine step
 ```
 
 Supported events: `SATELLITE_DISABLED`, `SATELLITE_ENABLED`, `ORBIT_MODIFIED`,
+`SATELLITE_ADDED`, `SATELLITE_MODIFIED`, `SATELLITE_REMOVED`,
 `GROUND_STATION_DISABLED`, `GROUND_STATION_ENABLED`, `GROUND_STATION_ADDED`,
 `GROUND_STATION_MODIFIED`, `GROUND_STATION_REMOVED`, `COMMUNICATION_FAILURE`,
 `COMMUNICATION_RESTORED`, `POWER_DEPLETED`, `POWER_RESTORED`,
@@ -294,7 +299,9 @@ Supported events: `SATELLITE_DISABLED`, `SATELLITE_ENABLED`, `ORBIT_MODIFIED`,
 payloads/transitions are rejected without committing any state. Automatic
 events are deterministic (`auto-<type>-<target>-<simTime>` with suffix), and
 every automatic event records `causedByEventId`; every indirect consequence
-records `causeEventId`.
+records `causeEventId`. Satellite add/modify/remove validate definitions via
+`lib/simulation/space/satellites.ts` and cleanup incident links, failed-link
+marks, active disruptions, and demand entries on removal.
 
 ### 4.4 Network update process
 
@@ -334,36 +341,6 @@ link endpoint geometry tracks live positions between snapshots. With the default
 marks persist in state across scheduled rebuilds until explicitly restored.
 The baseline snapshot is captured only at engine initialize/reset.
 
-### 4.4 Network update process
-
-```text
-simulation time t = epochUnixSeconds + simulationTimeSeconds
-  ├─ engine.step(dt):
-  │    ├─ propagate every satellite analytically at t
-  │    ├─ if t − lastNetworkUpdate ≥ networkUpdateIntervalSeconds:
-  │    │    └─ computeNetwork({satellites, groundStations, unixSeconds: t, interSatelliteLinksEnabled})
-  │    └─ else keep last links/metrics (positions are newer than graph)
-  └─ accepted event:
-       ├─ apply operational/orbit/station change
-       └─ computeNetwork(...) now, reset lastNetworkUpdate = t
-
-computeNetwork:
-  1. for each satellite–ground pair: evaluateSatelliteGroundVisibility at t
-  2. if enabled, for each satellite pair: evaluateSatelliteSatelliteVisibility
-  3. create active links only for status "visible"
-  4. allocate capacity demand in link-id order (link and node limits)
-  5. build CommunicationGraph with all nodes + active edges
-  6. derive station visible/active lists, components, degrees, metrics
-```
-
-Propagation, visibility, graph construction, and rendering are separate stages:
-propagation runs every fixed step, network evaluation only on its schedule or
-after events, and rendering runs every display frame. Snapshots (links, metrics,
-station lists) are published to React at 10 Hz; link endpoint geometry tracks
-live positions between snapshots. With the default 1 s interval and 1 s fixed
-step, the graph is current every step. A larger interval trades freshness for
-fewer visibility checks; the maximum graph lag is one interval.
-
 ### 4.5 Persistence flow
 
 ```text
@@ -392,22 +369,160 @@ and never throw. A future database adapter only needs to implement
   Ground stations are inertial markers recomputed from geodetic coordinates with
   GMST at the simulated time, matching the Earth mesh orientation.
 
-## 6. Planned modules (not created yet)
+## 6. Phase 5 analytics and optimization modules
 
-These modules are intentionally absent so no placeholder code exists:
+Phase 5 adds a pure analytical layer and an isolated optimization engine. None
+of `lib/simulation/analysis/**`, `lib/simulation/optimization/**`, or
+`lib/simulation/space/visibility.ts` imports React, Next.js, Zustand, or Three.js.
 
-| Planned module | Phase | Responsibility |
-| --- | --- | --- |
-| Elliptical propagation in `orbitalMechanics.ts` | Later | Kepler-equation solver behind `propagateOrbit` |
-| `lib/simulation/space/coverage.ts` | 5 | Ground-target coverage sampling and coverage fraction |
-| `lib/simulation/analytics/*` | 5 | Resilience, routing/flow optimization, bottlenecks, performance analytics |
-| Event replay and automatic recovery/optimization | 5+ | Ordered replay from known initial state and resilience strategies |
-| `components/analytics/*` | 5 | Recharts analytics visuals and Scenario Lab extensions |
+| Module | Responsibility |
+| --- | --- |
+| `types/analysis.ts` | Resilience, coverage, bottleneck, candidate, optimization, disruption test, comparison, time-series, and experiment contracts |
+| `lib/simulation/analysis/defaults.ts` | Default weights (0.25 each), labels, weight validation and proportional normalization |
+| `lib/simulation/analysis/resilience.ts` | Availability, connectivity, capacity, geographic coverage sampling/calculation (three definitions), composite score and contributions, baseline-relative performance ratio |
+| `lib/simulation/analysis/configuration.ts` | Immutable infrastructure configurations cloned from scenarios, relative cost model, structural/budget/count validation |
+| `lib/simulation/analysis/evaluation.ts` | Builds an isolated `SpaceSimulationEngine` per configuration, evaluates at absolute times, multi-time sampling, outage intervals, deterministic time series |
+| `lib/simulation/analysis/disruptionTesting.ts` | Default disruption tests and suites using existing typed events; restoration via inverse events; isolated engines |
+| `lib/simulation/analysis/bottlenecks.ts` + `CommunicationGraph.getArticulationPoints()` | Tarjan articulation points, single-node removal on isolated copies, transparent criticality formula, capacity bottleneck report |
+| `lib/simulation/analysis/comparison.ts` | Shared-epoch and shared-sample comparison, metric rows, configuration differences, repeatable disruption comparison |
+| `lib/simulation/optimization/candidates.ts` | Candidate sets, action generation, immutable action application (add satellite/station, orbit adjustment, capacity/demand changes) |
+| `lib/simulation/optimization/optimizer.ts` | Deterministic greedy local search, constraint checks, feasible best-found ranking, explanations |
+| `lib/simulation/optimization/workerProtocol.ts` + `workers/optimization.worker.ts` | Web Worker request/response protocol and execution off the UI thread |
+| `lib/scenarios/resilienceExperiment.ts` | Registered Experiment D — Design a Resilient Constellation |
+| `lib/scenarios/guidedExperiments.ts`, `lib/scenarios/experimentProgress.ts` | Guided tracks over existing scenarios and live A–C progress |
+| `lib/simulation/network/connectivityHighlight.ts` | Pure helper for network-connectivity layer highlighting of ground-reachable nodes |
+| `components/analytics/*` | Resilience workspace: overview, bottlenecks, optimization, My Design, comparison, time series, Recharts charts, 3D highlight/preview helpers |
+| `store/analyticsStore.ts` | Workspace UI state (active tab, weights, coverage, optimizer result, custom design, criteria toggle) preserved across navigation to the 3D view |
+| `components/experiments/ExperimentCatalog.tsx` | Scenario Lab cards for Experiments A–D and workspace deep links |
+| `store/interfaceStore.ts`, `components/space/PreviewInfrastructureLayer.tsx` | Analysis highlight state and ghost proposed satellites/stations rendered with live positions |
 
-`Recharts` is installed for Phase 5 analytics; it is not imported yet, so it adds
-nothing to the client bundle. `scenarioStore` handles saved-scenario persistence;
-predefined scenario selection in the workspace uses `scenarioRegistry` directly
-to rebuild the simulation runtime.
+The **immutable hypothetical simulation flow** is: take a cloned
+`InfrastructureConfiguration` → build an isolated `SpaceSimulationEngine` from
+it with its own epoch (no shared runtime, store, or active engine) → advance to
+the requested simulation time(s) → evaluate resilience or dispatch typed
+disruption events → compute results → discard the isolated engine. Active
+simulation state, history, and event sequence never change. Bottleneck analysis
+follows the same rule on an isolated copy of the graph/network. The optimizer
+never imports the simulation store; the worker only exchanges plain serializable
+requests/results, and each candidate evaluation creates a fresh isolated engine.
+
+Remaining planned modules: elliptical propagation (Kepler solver) and event
+replay. `scenarioStore` handles saved-scenario persistence; predefined scenario
+selection in the workspace uses `scenarioRegistry` directly to rebuild the
+simulation runtime.
+
+## 6.1 Phase 6 interface architecture
+
+Phase 6 adds no simulation physics. It adds a presentation and interaction layer
+over the existing stores, engine events, and analytics modules.
+
+### Workspace modes and shell
+
+- `interfaceStore.workspaceMode` is one of `simulation`, `infrastructure`,
+  `experiments`, `analysis`, or `optimization`. The sidebar links act as modes
+  of one application: `/simulation` hosts Simulation and Infrastructure;
+  `/experiments` hosts Experiments; `/analytics` hosts Analysis and
+  Optimization. Mode and tab state live in the stores, not in duplicate routes.
+- `Header` shows the route and mode title, a help button that reopens
+  onboarding, and the live simulated UTC clock. On screens below `lg` the
+  persistent sidebar becomes a modal navigation drawer.
+- `AppShell` hosts the single `requestAnimationFrame` simulation clock driver,
+  loads saved layer preferences after mount, renders the toast region and the
+  onboarding dialog, and closes the mobile drawer on Escape.
+
+### Design tokens and shared UI
+
+- `app/globals.css` defines semantic color, surface, border, text, accent,
+  operational-status, spacing, typography, radius, panel-dimension, and timing
+  tokens. Shared component classes (`.cf-panel`, `.cf-panel-inset`,
+  `.cf-input`, `.cf-btn`, `.cf-btn-primary`, `.cf-btn-danger`, `.cf-badge*`,
+  `.cf-section-label`) keep spacing and states consistent.
+- `:focus-visible` provides a 2 px accent outline. A global
+  `prefers-reduced-motion: reduce` rule collapses animation and transition
+  durations. Buttons and links use `touch-action: manipulation`.
+- `components/ui/` contains `StatusBadge` and `LinkStatusBadge` (text plus
+  symbol plus color, never color alone), `ConfirmDialog` (destructive
+  confirmation, Escape close, initial focus on Cancel), and `ToastRegion`
+  (polite live region, bounded queue, dismiss buttons).
+
+### Visualization layers
+
+- `types/interface.ts` declares the ten `VisualizationLayerId` values, metadata
+  labels/descriptions/groups, and `DEFAULT_LAYER_VISIBILITY` (analysis overlays
+  off by default to reduce clutter).
+- `interfaceStore` owns `layerVisibility`, `toggleLayer`, `setLayerVisible`,
+  `saveLayerPreferences`, `applySavedLayerPreferences`, and
+  `resetLayerPreferences`. Preferences are stored under
+  `conflux:layer-preferences:v1`; corrupt or partial data falls back to defaults.
+- `LayerControls` is the viewport popover with grouped checkboxes, Save, Reset,
+  Escape handling, and a clear "presentation only" note. Each 3D layer reads its
+  flag from the presentation store; no layer writes simulation state.
+- Layers: Earth surface and atmosphere (`Earth`), orbital trajectories
+  (`OrbitalPath`/`SatelliteLayer`), satellite markers (`SatelliteLayer`),
+  ground-station markers (`GroundStationLayer`), active links
+  (`CommunicationLinkLayer`), connectivity rings (`connectivityHighlight.ts`
+  plus satellite/station layers), coverage grid (`CoverageLayer` using the
+  pure analysis coverage sampler), failed infrastructure (offline nodes and
+  failed links with failure accents), and analytical/proposal/preview overlays
+  (`PreviewInfrastructureLayer`).
+
+### Selection and inspectors
+
+- `selectedEntity` is a discriminated `{ kind, id }` for `satellite`,
+  `ground-station`, or `communication-link`. 3D pointer selection, list rows,
+  network connection rows, and disruption targets all use this one store path,
+  so selections cannot conflict.
+- `InfrastructurePanel` is the contextual inspector with shared active-scenario
+  selector and three tabs: Inspect (selected object, scenario notes, disruption
+  controls, event history, before/after analysis), Manage (satellite and
+  ground-station lists/forms), and Network (selected link inspector, live
+  network inspector, reference model).
+- Inspectors read directly from the active simulation snapshot and render only
+  the selected entity's properties. Selected satellites/stations/links are
+  labeled in 3D; the selected station highlights incident links, and selected
+  nodes/links get consistent accent treatment.
+- On screens below `lg`, the context panel body is collapsible from its header
+  (`Show`/`Hide`, `aria-expanded`, `aria-controls`). Selecting an object opens
+  it automatically. On desktop it is always visible.
+
+### Infrastructure management and working scenarios
+
+- Satellite add/edit/remove use new typed events `SATELLITE_ADDED`,
+  `SATELLITE_MODIFIED`, and `SATELLITE_REMOVED`, validated centrally in
+  `failures/eventValidation.ts` and applied in `SpaceSimulationEngine` through
+  pure `lib/simulation/space/satellites.ts` helpers. Removal cleans incident
+  links, failed-link marks, active disruptions, and demand entries. Every
+  accepted edit immediately rebuilds the network.
+- `SatelliteManager` uses `SatelliteForm` for both add and edit; `GroundStationManager`
+  uses the existing `GroundStationForm`; both use the same store/engine path as
+  the inspectors, so management logic is not duplicated.
+- Working scenario: `loadWorkingScenario(configuration, name)` derives an
+  initial `SimulationState` from an immutable `InfrastructureConfiguration` and
+  installs it under `WORKING_SCENARIO_ID`. Baseline summaries and
+  `createScenarioById` definitions remain unchanged. Reset restores the working
+  configuration; leaving the working scenario asks for confirmation because it
+  is in-memory only.
+
+### Experiments, feedback, and optimization
+
+- `lib/scenarios/guidedExperiments.ts` defines eight guided tracks that reuse
+  the six existing registry scenarios. Challenge tracks share a scenario with a
+  different investigative goal. `ExperimentCatalog` computes initial metrics
+  with the real engine and shows live progress for the active A–C scenario;
+  `ExperimentRibbon` repeats compact progress above the viewport.
+- `experimentProgress.ts` evaluates steps only from event history, current
+  metrics, and baseline metrics. Reset clears all progress.
+- `feedbackStore` and `ToastRegion` provide concise feedback for CRUD,
+  disruptions/restoration, reset, optimizer completion, layer preferences, and
+  experiment loads. Error/warning toasts are also announced through live
+  regions; destructive actions use `ConfirmDialog`.
+- `OptimizationPanel` runs in the worker, displays live evaluation progress and
+  accepted-step count, labels results best-found (not global proof), and can
+  apply a selected best-found configuration to a separate working scenario.
+- `ResilienceWorkspace` lazy-loads Optimization, Design, Comparison, and Time
+  Series panels with `next/dynamic`.
+- The timeline shows live event markers only; no scrubber is provided because
+  the engine has no historical state reconstruction.
 
 ## 7. Performance strategy
 
@@ -421,18 +536,30 @@ to rebuild the simulation runtime.
 - Data structures are flat arrays for objects; `CommunicationGraph` uses maps
   of nodes, edges, and per-node incident edge-id sets for O(1) lookup.
 - Network rebuilds run per simulated interval (default 1 s), not per display
-  frame. At 12 satellites × 6 stations the pair count is small; a Web Worker is
-  deferred until profiling shows a need for larger constellations.
-- A Web Worker is deferred until profiling shows a real need (likely with large
-  constellations or fine coverage grids).
+  frame. At 12 satellites × 6 stations the pair count is small.
+- Network optimization runs in `workers/optimization.worker.ts` with explicit
+  evaluation/iteration limits and a 15 s UI timeout, so analytics calculations
+  do not block the interface. Design evaluation and comparison eval lists are
+  bounded by the configured window/step and use isolated engines.
+- Recharts is dynamically imported client-side (`ssr: false`) for comparison
+  and time-series charts so it does not affect server rendering.
+- Phase 6 lazy-loads the Optimization, Design, Comparison, and Time Series
+  panels in `ResilienceWorkspace`. Disabling a visualization layer skips
+  rendering that layer's scene content (including coverage grid points and
+  orbit tracks) without touching simulation state. The worker emits progress
+  through the existing protocol; no simulation logic moved to the UI thread.
+- Large-configuration check: a 16-satellite / 8-station scenario was exercised
+  in the production browser check without console errors or layout overflow.
+  Satellite markers remain individual meshes (no instancing yet), which is a
+  known scaling limit for much larger constellations.
 
 ## 8. Testing architecture
 
 - Vitest 5 with jsdom environment, `@vitejs/plugin-react`, and native
   `resolve.tsconfigPaths` (no extra path plugin). Config: `vitest.config.mts`.
-- React Testing Library is installed for future component tests; current tests
-  cover pure modules.
-- Suites (15 files, 199 tests):
+- React Testing Library covers navigation, layer controls, contextual panel,
+  status badges, dialogs, and toast components in addition to pure-module tests.
+- Suites (26 files, 277 tests):
   - `tests/simulationClock.test.ts` — construction, validation, accumulation,
     clamping, backlog, stepping, reset, deterministic slicing, snapshots.
   - `tests/coordinateTransforms.test.ts` — units, geodetic/ECEF/ECI round trips,
@@ -471,6 +598,30 @@ to rebuild the simulation runtime.
   - `tests/cascades.test.ts` — direct vs indirect outcomes, causal ids,
     propagation termination, no duplicate consequences, disconnected nodes stay
     operational, hypothetical node removal non-mutation.
+  - `tests/resilience.test.ts` — availability, connectivity, capacity/demand,
+    coverage definitions and sampling, composite score, weight validation and
+    normalization, missing-metric handling, zero denominators, baseline ratio.
+  - `tests/bottlenecks.test.ts` — Tarjan articulation points, node-removal
+    non-mutation, critical ranking, capacity bottlenecks.
+  - `tests/optimization.test.ts` — candidate generation, action application,
+    constraints, budget enforcement, objective scoring, invalid rejection,
+    deterministic results, no-feasible handling, best-found ranking.
+  - `tests/comparison.test.ts` — shared epoch/times evaluation, differences,
+    metric rows, missing metrics, repeatable disruption tests.
+  - `tests/timeSeries.test.ts` — sample counts/boundaries, average/minimum
+    metrics, outage intervals/durations, deterministic results.
+  - `tests/experimentD.test.ts` — Experiment D baseline, real-engine
+    recommendation, budget and disruption constraints, comparison.
+  - `tests/satelliteManagement.test.ts` — satellite helpers, CRUD events,
+    cleanup, validation, store actions.
+  - `tests/layersAndInterface.test.ts` — layer metadata, preferences, isolation,
+    workspace/selection state, onboarding, toast queue.
+  - `tests/guidedExperiments.test.ts` — eight guided tracks, scenario reuse,
+    initial metrics, live progress/reset.
+  - `tests/workingScenario.test.ts` — working-scenario isolation and reset,
+    optimizer progress callback, baseline preservation.
+  - `tests/phase6Components.test.tsx` — navigation modes, layer popover,
+    contextual panel tabs/selection, badges, dialog, toast live region.
 
 ## 9. Application shell and routes
 
@@ -478,9 +629,12 @@ to rebuild the simulation runtime.
 | --- | --- | --- |
 | `/` | Redirect | Forwards to `/simulation` |
 | `/simulation` | Active | Primary 3D workspace with Earth, satellites, ground stations, active/failed links, controls, timeline, inspectors, disruption controls/history/analysis, network metrics, station management, scenario selector |
-| `/experiments` | Phase 4 notice | Explains the three disruption experiments and points to the workspace scenario selector; experiments are registered in `lib/scenarios` |
-| `/analytics` | Scheduled (Phase 5) | `ModuleNotice` explaining planned advanced analytics; no placeholder charts |
+| `/experiments` | Active | Scenario Lab catalog for Experiments A–D with objectives, criteria, and buttons to open Simulation or Analytics |
+| `/analytics` | Active | Resilience workspace with Overview, Bottlenecks, Optimize, My Design, Compare, and Time Series tabs; 3D highlight/preview links to `/simulation` |
 
-The shell is responsive: desktop shows a fixed 240 px sidebar, viewport, bottom
-control dock, and 360 px inspector; small screens hide the sidebar behind a
-drawer and stack the viewport, dock, and inspector vertically.
+The shell is responsive: desktop shows a fixed 224 px sidebar, viewport, control
+dock, and 360 px inspector; small screens and tablets hide the sidebar behind a
+drawer, stack the viewport, dock, and context panel vertically, and make the
+context panel collapsible until an object is selected. The visual system uses
+semantic tokens in `app/globals.css` and shared `cf-*` component primitives;
+status information is never communicated by color alone.

@@ -12,17 +12,81 @@ failures, coverage, and resilience.
 The platform is built as a real simulation application, not an animated mockup.
 Every value shown to a user must come from a documented computational model.
 
-## Current status — Phase 4 (Disruptions, failures, and cascading effects)
+## Current status — Phase 6 (Interface refinement, 3D visualization, and UX)
 
-Phase 1 (architecture, foundation, clock, Earth view), Phase 2 (orbital
-mechanics, space engine, orchestrator, demonstration constellation), Phase 3
-(ground stations, visibility, dynamic communication graph, network analytics),
-and Phase 4 (formal event system, disruptions, power, demand/capacity overload,
-cascading consequences, history, restoration, before/after analysis, and three
-registered experiments) are complete and verified.
+Phases 1–5 are complete: architecture/clock/Earth view, orbital mechanics,
+ground stations/visibility/dynamic network, typed disruptions/cascades with
+Experiments A–C, and resilience/bottleneck/optimization/experiment D analytics.
+Phase 6 integrates those systems into one cohesive, accessible, responsive
+workspace with a design-token system, five mode-based sections, ten independent
+3D visualization layers, guided experiments, first-time onboarding, visual
+feedback, collapsible mobile inspectors, and engine-backed satellite management.
 
 ### Working now
 
+- **Cohesive aerospace console design system**: reusable background, surface,
+  border, text, accent, status, spacing, typography, radius, panel, and motion
+  tokens in `app/globals.css`; shared `.cf-panel`, `.cf-input`, `.cf-btn*`,
+  `.cf-badge*`, and section-label primitives; status badges use labels, symbols,
+  and color together.
+- **Five workspace modes**: Simulation, Infrastructure, Experiments, Analysis,
+  and Optimization use one application shell and shared state instead of
+  duplicate pages. On desktop a persistent sidebar, compact header, large
+  viewport, control dock, and 360 px contextual panel share one screen.
+- **Independent 3D visualization layers**: Earth surface, atmosphere, orbital
+  trajectories, satellite markers, ground-station markers, active communication
+  links, network connectivity highlighting, geographic coverage sampling grid,
+  failed infrastructure, and analytical highlights. The Layers popover supports
+  Save and Reset preferences in browser storage; toggles change presentation
+  only and never alter simulation state. Default visibility avoids clutter.
+- **Direct and list-based selection**: satellites, ground stations, and
+  communication links have consistent selected-state highlighting and 3D labels;
+  the contextual panel has Inspect, Manage, and Network tabs, and selecting an
+  object from the scene or a list shows only its relevant inspector. The Network
+  tab shows a selected link's endpoints, type, capacity, utilization, distance,
+  demand, status, and failure reason.
+- **Clarified time controls:** labelled Play/Pause, fixed 1 s step, Reset with
+  confirmation, speed presets with plain-language descriptions
+  (for example `60× = 1 simulated minute per second`), live UTC/T+ readouts, and
+  timeline event markers. History is not stored for reconstruction, so there is
+  no fake timeline scrubber; the UI states this boundary.
+- **Engine-backed satellite management:** search, category and status filters,
+  add, edit (orbit, capacity, range, power), disable, restore, and confirmed
+  remove all dispatch typed engine events (`SATELLITE_ADDED`,
+  `SATELLITE_MODIFIED`, `SATELLITE_REMOVED`). Validation is shared with the
+  engine; no satellite-management formulas live in components.
+- **Refined disruption workflow:** selecting an infrastructure item preselects
+  it as the disruption target; concise success/error toasts, a Latest change
+  summary with direct/indirect counts, highlighted affected infrastructure,
+  Event history with causal links, and confirmed Reset.
+- **Guided experiments:** eight named guided tracks — The Broken Constellation,
+  The Coverage Challenge, The Communication Blackout, The Global Ground Network,
+  The Missing Satellite (recommended), The Ground Network Blackout, The Capacity
+  Crisis, and Design a Resilient Constellation — reuse the existing scenario
+  registry without duplicate scenario implementations. Each track shows its
+  learning objective, initial infrastructure and real engine metrics,
+  instructions, indicators, completion criteria, and result explanation. Live
+  progress for Experiments A–C appears in the catalog and the compact simulation
+  ribbon.
+- **First-time onboarding:** a dismissible welcome dialog explains the
+  interconnected-system idea, Earth interaction, selection, time controls,
+  disruptions, and experiments, recommends The Missing Satellite, and can be
+  reopened from the header help button.
+- **Optimization progress and working scenario:** the worker reports live
+  candidate-evaluation progress and accepted steps; results are explicitly
+  labelled heuristic best-found, not a global optimum. `Apply to working
+  scenario` loads the best-found configuration into an in-memory working
+  scenario while preserving the baseline scenario in the registry.
+- **Responsive and accessible:** touch-friendly controls, a mobile navigation
+  drawer, full-width mobile viewport, and a collapsible context panel on small
+  screens and tablets (it opens automatically when an object is selected).
+  Keyboard focus rings, native labelled controls, Escape-closable Layers and
+  dialogs, reduced-motion support, non-color status markers, and list/panel
+  alternatives to 3D selection are included.
+- **Performance-aware interface:** analytics panels are lazily loaded, the
+  optimizer runs in a Web Worker with progress, 3D rendering still reads the
+  clock per frame without React updates, and the app was exercised with a
+  16-satellite / 8-station configuration.
 - **Interactive 3D Earth and constellation** (React Three Fiber): drag to orbit,
   scroll or pinch to zoom. Local day, night-lights, cloud, normal, and specular
   textures; a soft atmosphere shell; seeded star field.
@@ -76,11 +140,12 @@ registered experiments) are complete and verified.
   to inspect endpoints, type, status, capacity, offered/allocated/unserved
   demand, utilization, distance, elevation, latency, and failure reason; interrupt
   or restore it from the inspector.
-- **Three registered experiments**: A — The Missing Satellite, B — The Ground
-  Network Blackout, and C — The Capacity Crisis (400 Mbps stations, 200 Mbps
-  initial demand on initially linked satellites). Each includes initial
-  conditions, objective, completion criteria, concepts, and investigation
-  prompts shown from the scenario registry. Outcomes emerge from the models.
+- **Registered experiments and guided tracks**: Experiments A — The Missing
+  Satellite, B — The Ground Network Blackout, and C — The Capacity Crisis
+  (400 Mbps stations, 200 Mbps initial demand on initially linked satellites),
+  plus D — Design a Resilient Constellation. Guided challenge tracks reuse
+  these scenarios with different investigative goals. Outcomes emerge from the
+  models, not scripts.
 - **3D network layer**: ground-station diamond markers, spherical satellite
   markers, cyan satellite-ground links, amber inter-satellite links, red failed
   links, toggleable orange latest-event affected highlighting, degraded/offline
@@ -121,27 +186,69 @@ registered experiments) are complete and verified.
   an accumulator.
 - **Application shell** (dark aerospace console): sidebar navigation, header
   with live simulated UTC, mobile drawer, responsive workspace.
+- **Resilience overview and score**: separate availability, network
+  connectivity, capacity/demand, and geographic coverage dimensions;
+  CONFLUX-defined `R = 100(w_a A + w_c C + w_g G + w_b B)` with 0.25 neutral
+  default weights, immediate recalculation when weights change, visible
+  component contributions, explicit handling of missing metrics, and a separate
+  baseline-relative performance ratio `P = Q_after / Q_baseline` with
+  zero-baseline handling.
+- **Geographic coverage sampling**: deterministic lat/lon grid points evaluated
+  with satellite altitude/position, explicit minimum elevation, and spherical
+  Earth line-of-sight; geometric visibility, operational coverage, and
+  ground-network-access definitions; Global, regional, and custom target areas;
+  documented sampling limitations.
+- **Bottleneck analysis**: hypothetical single-node removal on isolated copies
+  (active simulation untouched), Tarjan articulation points, transparent
+  criticality formula with exposed component losses, overloaded/near-capacity
+  links, high-utilization stations, constrained satellites, and 3D highlight.
+- **Network optimizer**: independent deterministic greedy local search in a Web
+  Worker, cloned immutable configurations, relative simulated cost/budget model,
+  six objectives, budget/count/coverage/connectivity/demand/post-disruption
+  constraints, candidate satellites/stations/orbit adjustments/capacity/demand,
+  explicit no-feasible reporting, and best-found (not global optimum) labeling.
+- **Disruption testing, comparison, and time series**: repeatable typed-event
+  disruption tests with restoration, shared-epoch/shared-time scenario comparison
+  with tables, Recharts charts, and configuration differences, and multi-time
+  sampling with averages, minimums, full-connectivity fraction, outage intervals
+  and durations, plus 3D preview of proposed/custom infrastructure.
+- **Analytics workspace** (`/analytics`): Overview, Bottlenecks, Optimize,
+  My Design, Compare, and Time Series tabs, with state preserved across 3D
+  navigation and contextual explanations of redundancy, bottlenecks, coverage,
+  capacity utilization, resilience, and trade-offs.
+- **Scenario Lab and Experiment D**: `/experiments` lists Experiments A–D.
+  Experiment D — Design a Resilient Constellation provides an 8-satellite /
+  4-station baseline, 1,400 simulated budget, coverage/connectivity/disruption
+  targets, candidate additions, interactive design evaluation, optimizer
+  recommendation, and same-condition comparison. Outcomes are calculated by the
+  real engine, not scripted.
 - **Scenario persistence layer**: storage adapter abstraction with localStorage
   and in-memory adapters, versioned envelope, corrupt-data and failure handling.
-- **199 passing tests** for the clock, coordinate transforms, orbital mechanics,
-  altitude conversion and orbit configuration, ground stations, visibility,
-  communication graph, network integration, space engine, orchestrator,
-  demonstration and network scenarios, configuration, scenario storage, event
-  system, disruptions, and cascading behavior.
+- **277 passing tests** across 26 suites covering clock, transforms, orbits,
+  ground stations, visibility, graph, network, engines, scenarios, storage,
+  events, disruptions, cascades, resilience metrics, bottlenecks, optimization,
+  comparison, time series, Experiment D, satellite CRUD, layer/interface state,
+  guided experiments and progress, working-scenario isolation, and React
+  component tests for navigation, layers, contextual panels, dialogs, status
+  badges, and toasts.
 
 ### Not implemented yet (by design)
 
 - Elliptical orbit propagation (Kepler equation) and orbital perturbations.
-- Event replay engine and automatic recovery/optimization strategies.
+- Event replay engine and automatic in-run recovery policies.
 - Capacity-aware routing/flow across multiple paths, queuing/congestion dynamics,
   and overload-triggered secondary failures.
 - Detailed power subsystem (eclipse, solar panel sizing, thermal) and RF budgets.
-- Coverage grids/footprints, resilience score, bottleneck analytics, resilience
-  optimization, and Recharts Analytics page (Phase 5).
+- Persisting custom designs/optimizer results through `scenarioStorage` across a
+  full page reload (workspace state survives client navigation only).
+- Timeline scrubbing/history reconstruction (the event history is not designed
+  as a replay log for arbitrary past state; no superficial scrubber is shown).
+- Continuous coverage/time-series guarantees beyond configured sampling grids
+  and intervals; greedy optimization is not a global optimality proof.
+- Instanced rendering for very large satellite constellations; markers remain
+  individual meshes rendered from engine positions.
 
-The `/experiments` route explains the three available disruption experiments and
-points to the workspace scenario selector; `/analytics` shows an honest Phase 5
-notice instead of placeholder data. See `docs/DEVELOPMENT_ROADMAP.md`.
+See `docs/DEVELOPMENT_ROADMAP.md` for Phase 6 completed items and limitations.
 
 ## Technology stack
 
@@ -153,8 +260,8 @@ notice instead of placeholder data. See `docs/DEVELOPMENT_ROADMAP.md`.
 | Icons | Lucide React |
 | 3D | Three.js 0.187, React Three Fiber 9, Drei 10 |
 | State | Zustand 5 (stores host orchestration; physics and graph logic live in lib/simulation) |
-| Analytics (Phase 5) | Recharts 3 (installed, not yet used) |
-| Testing | Vitest 5, jsdom, React Testing Library (installed for later UI tests) |
+| Analytics charts | Recharts 3 (dynamically imported client-side) |
+| Testing | Vitest 5, jsdom, React Testing Library (component and unit tests) |
 | Quality | ESLint 10 (`eslint-config-next` core-web-vitals + TypeScript), `tsc --noEmit` |
 | Persistence | Browser localStorage behind a `StorageAdapter` interface |
 
@@ -185,50 +292,66 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 | Route | Description |
 | --- | --- |
 | `/` | Redirects to `/simulation` |
-| `/simulation` | Primary workspace: 3D Earth, satellites, ground stations, active/failed links, clock controls, disruption controls, event history, before/after analysis, network analytics, station management, inspectors, scenario selector |
-| `/experiments` | Explains the three Phase 4 disruption experiments and points to the workspace scenario selector |
-| `/analytics` | Advanced analytics — scheduled for Phase 5 (honest notice) |
+| `/simulation` | Primary workspace: 3D Earth, ten visualization layers, satellites, ground stations, active/failed links, simulation controls, timeline, Inspect/Manage/Network context panel, satellite and station management, disruption workflow, event history, and scenario selector |
+| `/experiments` | Guided experiments catalog: eight named tracks built on the existing scenario registry, with learning objectives, initial metrics, instructions, criteria, live progress, and reset |
+| `/analytics` | Analysis and optimization workspace: Overview, Bottlenecks, Compare, Time Series, Optimize, My Design |
 
 ### Try it
 
-1. Open `/simulation`. The default scenario is **The Global Ground Network**:
-   12 satellites on three colored orbital rings, six pink ground-station diamonds,
-   and active cyan satellite-ground / amber inter-satellite links.
-2. Click a pink ground-station marker or a station name in the **Ground
-   stations** list. The inspector shows coordinates, elevation, region,
-   operational status, capacity, currently visible satellites, and active links.
-3. Press **Start** at 300× or 1800×. Links appear and disappear as satellites
-   pass over stations and cross the horizon, and the Network Inspector counts,
-   components, isolated nodes, and reachable stations update. Press **Pause** to
-   stop.
-4. Press **Disable station** on a selected station. Its active links disappear,
-   the disruption counter rises, and network metrics update immediately. Press
-   **Enable station** to restore it.
-5. Press **Edit** on a station and change its coordinates, minimum elevation,
-   range, capacity, or name. Invalid values show an inline error; valid values
-   update the station, its links, and the graph immediately. **Remove station**
-   asks for confirmation before deleting it and its links.
-6. Press **Add ground station**, enter a name and coordinates (for example Tokyo
-   at latitude 35.6762, longitude 139.6503), and submit. The new station appears
-   on the globe and immediately participates in visibility and link checks.
-7. Click a satellite marker or a name in the constellation list. The inspector
-   shows its orbital state plus **Network connectivity** (connection status,
-   visible stations, connected satellites, active links). Orbit editing and
-   Disable/Enable events remain available.
-8. Use the **Scenario** selector to switch to the Demonstration Constellation
-   (no ground stations, inter-satellite links off), back to The Global Ground
-   Network, or to one of the three disruption experiments. Open **Experiment guide**
-   for the objective, completion criteria, and concepts.
-9. In **Disruption controls**, pick a satellite, station, or link and apply a
-   disruption: disable a satellite or station, fail a link, lower a battery to
-   trigger power depletion, or change node demand. Use **Event history** to
-   inspect direct effects and explained indirect consequences, and **Before / after**
-   to compare baseline vs current metrics. Restore infrastructure from the
-   controls, the selected-object inspector, or the link inspector.
-10. Select a satellite or ground station to see the **Hypothetical node removal**
-    calculation (it never changes the simulation). Press **Reset experiment** in
-    Disruption controls (or the clock Reset) to return to the scenario initial
-    state and baseline.
+1. Open `/simulation`. The first visit shows the welcome guide; start with **The
+   Missing Satellite** or choose **Explore on my own**. The default scenario is
+   **The Global Ground Network**: 12 satellites on three colored orbital rings,
+   six pink ground-station diamonds, and active cyan satellite-ground / amber
+   inter-satellite links.
+2. Open **Layers** in the viewport to toggle the ten visualization layers. Try
+   **Geographic coverage** or **Network connectivity**, then **Save** or
+   **Reset** preferences. These toggles change presentation only.
+3. Click a pink ground-station marker or select a station in **Context panel →
+   Manage → Ground stations**. The **Inspect** tab shows coordinates, elevation,
+   region, operational status, capacity, visible satellites, and active links.
+4. Press **Play** and choose 300× or 1800×. Links appear and disappear as
+   satellites pass over stations and cross the horizon, and the Network tab
+   updates counts, components, isolated nodes, and reachable stations. Press
+   **Pause** to stop.
+5. Open **Disruptions** in the Inspect tab (or select a station first, which
+   preselects it as the target). Press **Disable station**. Its active links
+   disappear, the disruption counter rises, the Latest change summary and Event
+   history update, and network metrics change immediately. Press **Restore
+   station** to bring it back.
+6. In **Manage → Ground stations**, click **Add ground station**, enter a name
+   and coordinates (for example Tokyo at latitude 35.6762, longitude 139.6503),
+   and submit. The new station appears on the globe and participates in
+   visibility and link checks immediately. Satellites support add, edit (orbit,
+   capacity, range, power), disable, restore, and confirmed remove in **Manage →
+   Satellites**.
+7. Click a satellite marker or choose one in **Manage → Satellites**, then open
+   **Inspect**. The inspector shows orbital state, network connectivity,
+   power/demand, and orbit editing. The selected object gets a 3D label and its
+   active links are highlighted.
+8. Use the **Active scenario** selector to switch scenarios. Open the
+   **Experiment guide** for objective, completion criteria, and concepts.
+9. Open `/experiments` to choose one of eight guided tracks. **The Missing
+   Satellite** is recommended; the active track shows live progress above the
+   viewport and in the catalog.
+10. In **Disruption controls**, pick a satellite, station, or link and apply a
+    disruption: disable a satellite or station, fail a link, lower a battery to
+    trigger power depletion, or change node demand. Use **Event history** to
+    inspect direct effects and explained indirect consequences, and **Before /
+    after** to compare baseline vs current metrics. Restore infrastructure from
+    the controls, the selected-object inspector, or the link inspector. Reset
+    buttons ask for confirmation because they clear events and edits.
+11. Select a satellite or ground station to see the **Hypothetical node removal**
+    calculation (it never changes the simulation). In the **Network** tab, click
+    a connection to inspect its endpoints, type, capacity, utilization, distance,
+    status, and failure reason.
+12. Open `/experiments`, choose **Experiment D — Design a Resilient
+    Constellation**, and open the Analytics workspace. In **Optimize**, run the
+    optimizer to see live worker progress and a best-found feasible proposal under
+    the 1,400 budget. Use **Apply to working scenario** to inspect it in 3D
+    without changing the baseline. In **My Design**, select candidate additions
+    and evaluate your design. In **Compare**, compare your design or the optimizer
+    recommendation with the baseline under equivalent conditions. Use
+    **Bottlenecks** for 3D highlighting and **Time Series** to inspect sampling.
 
 ## Project structure
 
@@ -236,35 +359,46 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 app/                          Next.js routes (/, /simulation, /experiments, /analytics)
 components/
   layout/                     AppShell, Sidebar, Navigation, Header, ModuleNotice
-  simulation/                 Workspace, Viewport, Controls, Timeline, Status
+  simulation/                 Workspace, Viewport, LayerControls, Controls, Timeline, Status
   space/                      EarthScene, Earth, SpaceEnvironment, SatelliteLayer,
                               Satellite, OrbitalPath, GroundStationLayer,
                               GroundStationMarker, CommunicationLinkLayer,
-                              CommunicationLink, satelliteVisuals, networkVisuals,
-                              sceneConstants
-  infrastructure/             InfrastructurePanel, SatelliteInspector, OrbitEditor,
-                              GroundStationInspector, GroundStationManager,
-                              GroundStationForm, NetworkInspector, DisruptionPanel,
-                              EventHistory, DisruptionAnalysis, LinkInspector
+                              CommunicationLink, CoverageLayer, PreviewInfrastructureLayer,
+                              satelliteVisuals, networkVisuals, sceneConstants
+  infrastructure/             InfrastructurePanel, SatelliteManager, SatelliteForm,
+                              SatelliteInspector, OrbitEditor, GroundStationInspector,
+                              GroundStationManager, GroundStationForm, NetworkInspector,
+                              DisruptionPanel, EventHistory, DisruptionAnalysis, LinkInspector
+  analytics/                  ResilienceWorkspace, OverviewPanel, BottleneckPanel,
+                              OptimizationPanel, DesignPanel, ComparisonPanel,
+                              TimeSeriesPanel, Recharts charts, 3D helpers
+  experiments/                ExperimentCatalog, ExperimentRibbon
+  onboarding/                 OnboardingDialog
+  ui/                         StatusBadge, ConfirmDialog, ToastRegion
 lib/
   simulation/
     core/                     SimulationClock, SimulationConfig, SimulationState,
                               SimulationEngine contract, SimulationEvent helpers,
                               SimulationOrchestrator
-    space/                    coordinateTransforms, orbitalMechanics,
-                              groundStations, visibility, SpaceSimulationEngine
-    network/                  communicationGraph, capacity, networkModel
+    space/                    coordinateTransforms, orbitalMechanics, groundStations,
+                              visibility, satellites, SpaceSimulationEngine
+    network/                  communicationGraph, capacity, networkModel, connectivityHighlight
     failures/                 power, eventValidation, impact, comparison
+    analysis/                 defaults, resilience, configuration, evaluation,
+                              disruptionTesting, bottlenecks, comparison
+    optimization/             candidates, optimizer, workerProtocol
     shared/                   constants, random, units, validation, type re-exports
   scenarios/                  demonstrationConstellation, globalGroundNetwork,
-                              disruptionExperiments, scenarioRegistry
+                              disruptionExperiments, resilienceExperiment,
+                              guidedExperiments, experimentProgress, scenarioRegistry
   format/                     time.ts, geo.ts (display-only formatting)
   storage/                    StorageAdapter implementations and scenarioStorage
   utils/cn.ts                 Conditional class-name helper
+workers/                      optimization.worker.ts
 store/                        simulationStore (clock + orchestrator + scenario),
-                              interfaceStore, scenarioStore
-hooks/                        useSimulationClock, useSimulation, useSelectedEntity
-types/                        space, network, simulation, scenarios
+                              interfaceStore, scenarioStore, analyticsStore, feedbackStore
+hooks/                        useSimulationClock, useSimulation, useSelectedEntity, useClientReady
+types/                        space, network, simulation, scenarios, analysis, interface
 tests/                        Vitest suites
 docs/                         Architecture, models, roadmap, decisions
 public/assets/earth/          Local Earth textures + ATTRIBUTION.md
@@ -379,7 +513,19 @@ npm test
 | `tests/disruptions.test.ts` | Satellite/station/link failures and restoration, failed-link persistence, power stepping/depletion/restoration, demand below/equal/above capacity, unserved demand, overload/utilization, baseline/reset comparison |
 | `tests/cascades.test.ts` | Direct vs indirect consequences, causal ids, cascade termination, no duplicate consequences, disconnected nodes remain operational, hypothetical node removal non-mutation |
 
-Current result: **15 files, 199 tests, all passing.**
+| `tests/resilience.test.ts` | Availability, connectivity, capacity/demand, coverage sampling/definitions, composite score, weight validation/normalization, zero denominators, missing metrics, baseline ratio |
+| `tests/bottlenecks.test.ts` | Tarjan articulation points, non-mutating node removal, critical ranking, capacity bottlenecks |
+| `tests/optimization.test.ts` | Candidate generation, constraints/budget, objectives, invalid rejection, deterministic search, no-feasible handling, best-found ranking |
+| `tests/comparison.test.ts` | Shared epoch/times, differences, metric rows, missing metrics, repeatable disruption tests |
+| `tests/timeSeries.test.ts` | Sample counts/boundaries, averages/minima, outage intervals/durations, determinism |
+| `tests/experimentD.test.ts` | Experiment D baseline, real-engine recommendation, budget/disruption constraints, comparison |
+| `tests/satelliteManagement.test.ts` | Satellite definition validation, deterministic ids, partial changes, engine add/modify/remove events, invalid payload rejection, store actions |
+| `tests/layersAndInterface.test.ts` | All ten layer definitions, default visibility, toggle/save/load/reset preferences, simulation-state isolation, workspace/tab/selection state, onboarding dismissal, bounded toast queue |
+| `tests/guidedExperiments.test.ts` | Eight required guided tracks, scenario reuse, completion criteria, real-engine initial metrics, live progress and reset for Experiments A–C |
+| `tests/workingScenario.test.ts` | Isolated working-scenario loading, reset behavior, baseline preservation, optimizer progress callback, best-found application |
+| `tests/phase6Components.test.tsx` | Five-mode navigation, layer popover toggles/save/reset, contextual panel tabs and satellite selection, non-color status badges, confirmation dialog, toast live region |
+
+Current result: **26 files, 277 tests, all passing.**
 
 ## Documentation
 
@@ -408,7 +554,7 @@ default Next.js preset (`npm run build`).
 
 ## Next development phase
 
-Phase 5 adds coverage grids, graph-based bottleneck and resilience analytics,
-resilience optimization/recovery strategies, capacity-aware routing/flow, and
-Recharts analytics pages. See
+Phase 7 can focus on history/replay support for safe timeline scrubbing,
+optional persistence of custom designs and results, instanced rendering for very
+large constellations, and deployment checks. See
 [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).

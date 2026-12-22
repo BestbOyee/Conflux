@@ -344,6 +344,13 @@ contract:
     Links are rebuilt from current visibility and orbital position.
   - `ORBIT_MODIFIED`: replaces the orbit with valid circular elements and
     recomputes position and velocity at current simulated time.
+  - `SATELLITE_ADDED` / `SATELLITE_MODIFIED` / `SATELLITE_REMOVED`: validated
+    satellite management events using the pure helpers in
+    `lib/simulation/space/satellites.ts`. Added satellites join the network
+    immediately; modification preserves runtime status, battery, and kinematics
+    while recomputing the network; removal clears incident links, failed-link
+    marks, active disruptions, and explicit demand entries for the removed node.
+    Duplicate ids and invalid definitions are rejected without state changes.
   - `GROUND_STATION_DISABLED` / `GROUND_STATION_ENABLED`: mark a station
     `offline` or restore it; links and visibility are rebuilt from current
     state.
@@ -396,10 +403,12 @@ contract:
 Tests (`tests/spaceSimulationEngine.test.ts`,
 `tests/simulationOrchestrator.test.ts`, `tests/networkIntegration.test.ts`,
 `tests/demonstrationConstellation.test.ts`, `tests/groundStations.test.ts`,
-`tests/visibility.test.ts`, `tests/communicationGraph.test.ts`) cover analytic
+`tests/visibility.test.ts`, `tests/communicationGraph.test.ts`,
+`tests/satelliteManagement.test.ts`) cover analytic
 stepping, snapshot immutability, every supported/rejected event, network
-rebuild behavior, station management, capacity constraints, throttling, reset,
-and deterministic replay across different real-time slicing and event sequences.
+rebuild behavior, station and satellite management, capacity constraints,
+throttling, reset, and deterministic replay across different real-time slicing
+and event sequences.
 
 ### 2.8 Demonstration constellation scenario — Definition
 
@@ -829,11 +838,13 @@ visibility also requires both endpoints to be available.
   single-node removal calculation on a copy of the graph; it never mutates
   simulation state or records events.
 
-Limitations: no automatic recovery/optimization (Phase 5), no replay engine (the
-history is ordered and deterministic, but replay is not yet a separate feature),
-no elliptical orbits, no detailed RF or routing model, no eclipse/power
+Limitations: no automatic in-run recovery policy during normal simulation
+(Phase 5 disruption tests restore explicitly via inverse events), no replay engine
+(the history is ordered and deterministic, but replay is not yet a separate
+feature), no elliptical orbits, no detailed RF or routing model, no eclipse/power
 subsystem, and no overload-triggered secondary failures. Only power depletion is
-an automatic secondary failure event.
+an automatic secondary failure event. Phase 5 analytical/optimization models are
+documented in sections 4.3–4.4.
 
 ## 3. Illustrative visual elements (not simulation)
 
@@ -858,11 +869,12 @@ colours, link styling, and legends are illustrative. Satellite/station positions
 motion, orbital ring geometry, visibility, link existence, capacity, and metrics
 are computed by the simulation models.
 
-## 4. Planned models (not implemented yet)
+## 4. Planned models and implemented Phase 5 models
 
-Nothing in this section runs yet. Planned modules are listed so later phases can
-be reviewed against explicit intent. Formulas and definitions will be finalized
-and tested when each phase is implemented; this document must then be updated.
+Sections 4.1–4.2 are planned and not implemented yet. Sections 4.3–4.4
+document the Phase 5 analytical and optimization models that are implemented
+and tested. Planned modules are listed so later phases can be reviewed against
+explicit intent.
 
 ### 4.1 Elliptical orbit propagation — Planned (later)
 
@@ -882,26 +894,179 @@ and three disruption experiments. Deferred items:
 - Event replay as a separate feature (deterministic history is recorded, but
   reconstructing state from an ordered event log is not yet implemented).
 - Overload-triggered secondary failures and congestion dynamics (overload is
-  reported, not auto-failed).
-- Automatic recovery/optimization strategies and resilience scoring (Phase 5).
+  reported, not auto-failed; Phase 5 disruption tests simulate overload as a
+  typed demand event, not a new physical failure rule).
+- Automatic in-run recovery strategies (Phase 5 disruption tests perform
+  explicit restoration via inverse events; there is still no automatic policy
+  running during normal simulation).
 - Separate recovery-process states; restoration is immediate at current
   visibility.
 
-### 4.3 Coverage, resilience, and analytics — Planned (Phase 5)
+### 4.3 Coverage, resilience, and analytics — Implemented (Phase 5)
 
-Not yet modeled:
+Phase 5 adds a pure analytical/optimization layer in
+`lib/simulation/analysis/**`, `lib/simulation/optimization/**`, and
+`lib/simulation/space/visibility.ts` (`evaluateGeodeticPointVisibility`). No
+UI, React, Zustand, or Three.js imports exist in these modules.
 
-- Ground-target coverage grids/footprints, coverage fraction, and gap detection.
-- Capacity-aware routing/flow and congestion dynamics beyond the local
-  offered-demand allocation.
-- Resilience score, bottleneck detection, resilience optimization, and
-  performance analytics charts.
-- Analytics page charts; the Phase 4 before/after table and hypothetical node
-  removal are available in the workspace.
+**Resilience dimensions (kept separate):**
 
-`SimulationState.metrics` holds the Phase 3/4 network metrics while an engine is
-initialized; the empty state factory leaves it `null`. No resilience score or
-coverage fraction is presented until its model exists.
+- **Availability A:** operational satellite fraction, operational ground-station
+  fraction, and operational total-infrastructure fraction. Denominators are
+  the corresponding total counts; an empty set returns `null` (not 0).
+- **Connectivity C:** connected components, largest component size, isolated
+  nodes, fraction of operational satellites connected to at least one station,
+  fraction of operational satellites ground-reachable from an operational
+  station, and largest-component fraction `largest / operational satellites`.
+  A satellite is physically operational separately from being ground-reachable.
+  Missing denominators return `null`.
+- **Capacity B:** total theoretical capacity (sum of all node capacities),
+  available capacity (operational node capacities), used capacity (allocated
+  demand), remaining capacity (`max(0, available − used)`), overloaded links,
+  unserved demand, and served-demand fraction
+  `allocated / (allocated + unserved)` (`null` when offered demand is zero).
+  Capacity is counted once per node rather than once per incident link; this
+  avoids double-counting a shared constrained endpoint. Allocation still uses
+  the Phase 3/4 local link model, not network-wide routing.
+- **Geographic coverage G:** three definitions are reported separately:
+  *geometric visibility* (a sample point sees any satellite),
+  *operational coverage* (sees at least one operational satellite; default
+  definition used in score G), and *ground-network access* (sees at least one
+  operational satellite with a path to an operational ground station).
+
+**Geographic coverage method:** a deterministic latitude/longitude sample grid
+is generated at the configured spacing (default 15°, about 1,665 km at the
+equator; global default 266 points, poles counted once). Supported areas are
+Global, predefined regional bounds (`north-america`, `south-america`, `europe`,
+`africa`, `asia`, `oceania`, `polar`), or a custom latitude/longitude box.
+Each sample point is evaluated against current satellite positions with the
+existing spherical-Earth line-of-sight and range rules and an explicit minimum
+elevation angle (default 10°, configurable). Coverage fraction =
+covered sample points / total selected points. This is spatial sampling, not a
+continuous footprint guarantee; coarse grids can miss small gaps and a custom
+area uses the same grid spacing.
+
+**Composite resilience score:** `R = 100 × (w_a A + w_c C + w_g G + w_b B)`.
+Components are normalized to 0–1. Default weights are 0.25 each, a neutral
+teaching default so no dimension is privileged. Weights must be finite,
+non-negative, and sum to 1 (tolerance 1e-6); the UI scales the other weights
+proportionally when one slider moves. Each component's contribution
+(`weight × value × 100` for valid weights) is displayed. If any component is
+missing (`null`) or weights are invalid, the score is `null`/“Not measurable”
+with an explanation; missing metrics are never silently replaced with zero.
+This is a CONFLUX-defined analytical metric, not a universal scientific
+standard.
+
+**Baseline-relative performance:** reported separately from R as
+`P = Q_after / Q_baseline`, where `Q` is allocated (served) demand throughput
+in Mbps. When baseline Q ≤ 1e-6, the ratio is `null` with a reason rather than
+infinity or a fabricated baseline. P and R are never combined.
+
+**Bottleneck analysis:** for every operational node, a hypothetical removal
+runs on an isolated copy of the graph/network (no event is recorded and the
+active simulation is not mutated). The rank uses the transparent formula
+`criticality = 0.40 × groundAccessLoss + 0.25 × largestComponentLoss +
+0.20 × servedDemandLoss + 0.15 × articulationIndicator`. Loss fractions are
+clamped 0–1 relative to pre-removal values. Articulation points use Tarjan's
+DFS algorithm on the current active graph; being an articulation point is a
+structural property, not a failure state. Capacity bottlenecks list overloaded
+links, links at or above 75% utilization, stations at or above 75% utilization,
+and satellites carrying unserved demand or high incident utilization. Full
+node-removal metrics and components are exposed in the UI.
+
+**Timeout and capacity:** these are single-snapshot calculations on the current
+simulation state. Capacity totals use node capacities; local allocation and
+no-routing limitations from Phase 4 still apply.
+
+### 4.4 Resilience optimization, disruption testing, comparison, and time series — Implemented (Phase 5)
+
+**Immutable configurations and cost model:** `InfrastructureConfiguration`
+contains satellite definitions, ground-station definitions, network flags,
+demand overrides, failed link ids, epoch, and budget. Configurations are cloned
+before mutation. Simulated costs use relative units, not commercial prices:
+satellite deployment 100, ground station 60, capacity upgrade 10 per 100 Mbps
+above the reference capacity (1,000 Mbps satellite / 800 Mbps station).
+Default total budget is 100,000 with max 60 satellites / 30 stations; scenarios
+or Experiment D can override these. Structural validation rejects negative or
+non-finite budgets/costs, budget overrun, count overruns, duplicate/invalid
+definitions, invalid demand overrides, and invalid epoch/network interval.
+
+**Optimizer:** deterministic greedy local search, no random seed required.
+It evaluates the baseline, generates candidate actions from the candidate set,
+and repeatedly selects the best feasible improving single action until no
+improvement, no feasible neighbor, or an iteration/evaluation limit is reached.
+Supported actions: add candidate satellites (altitude, inclination, RAAN, phase,
+capacity), add candidate ground stations, adjust existing satellite orbits,
+increase node capacity, and change node demand. Six objectives are supported:
+maximize geographic coverage, maximize ground-connected satellite fraction,
+maximize network connectivity (largest-component fraction), maximize demand
+served, maximize resilience against selected disruptions (worst/average
+post-disruption score), and minimize infrastructure cost while satisfying
+performance targets. Constraints include budget, max satellite/ground-station
+counts, minimum geographic coverage, minimum network connectivity, minimum
+demand served, and required performance after selected disruptions. Coverage,
+connectivity, and demand constraints are checked at the minimum sampled value
+over the observation window; the disruption constraint uses the worst selected
+disruption test. Missing metrics fail a constraint. Each candidate is evaluated
+by a fresh isolated `SpaceSimulationEngine` at the configured common sample
+times; disruption tests use the existing typed Phase 4 events and restoration
+events. If no feasible configuration is found, the result reports
+`no-feasible-solution` with reasons and no recommendation. Results are always
+labeled best-found, not a proof of global optimality. The algorithm does not
+relax constraints. Search runs in a browser Web Worker with an evaluation
+limit, iteration limit, and 15 s UI timeout; the greedy heuristic can miss a
+combination that requires a non-improving first step.
+
+**Disruption-based resilience testing:** default tests disable one satellite,
+disable multiple satellites, disable one ground station, disable one
+communication link, introduce a capacity overload, or combine satellite,
+station, and overload events. Each test runs on an isolated engine from the
+same configuration/time, captures before, immediately after, and restored
+assessments, and uses typed events; restoration dispatches inverse events.
+Results report remaining availability, connectivity, coverage, capacity, and
+served demand; unsupported tests are marked explicitly.
+
+**Scenario comparison:** two configurations are evaluated at the same absolute
+epoch and identical simulation sample times (common timestamp plus an
+observation window); the same weights, coverage options, and disruption tests
+are applied to both. Source epochs that differ are normalized to a common epoch
+and labeled. Comparison rows include infrastructure counts, simulated cost,
+geographic coverage, ground-connected satellite percentage, active links,
+connected components, capacity, demand served/unserved, resilience score, and
+average post-disruption score. Configuration differences list added, removed,
+and changed satellites/stations, demand overrides, capacity changes, and cost
+delta. A missing metric on either side makes the row value `null`/“Not
+measurable” and the delta `null`; no invented values are shown.
+
+**Multi-time evaluation:** a configuration is sampled at a configurable
+simulation-time interval across an observation window (inclusive endpoints).
+Reported values include average and minimum coverage, average and minimum
+ground-connected fraction, average and minimum network connectivity, average
+and minimum resilience score, full-connectivity fraction (share of sampled
+time with every operational satellite ground-reachable), outage intervals,
+total outage duration, and maximum uninterrupted outage duration. Durations
+use piecewise-constant sample holding between sample points and are deterministic
+for fixed inputs; they are not continuous guarantees and depend on sampling
+resolution. A fully isolated or partially connected state can make the
+composite score not measurable when a component is undefined; averages ignore
+`null` values and state how many samples were valid.
+
+**Experiment D — Design a Resilient Constellation:** registered as
+`experiment-resilient-constellation` with an 8-satellite / 4-station baseline,
+1,400 simulated budget, coverage/connectivity/disruption targets, candidate
+satellites and stations, orbit adjustments, and one disable-satellite test.
+Users build a design interactively (evaluated by the real engine on isolated
+copies), compare it with the optimizer best-found proposal under identical
+conditions, and see constraint checks and trade-offs. No answer is scripted.
+
+**Known Phase 5 limitations:** flat spherical Earth; no routing/queuing;
+coverage is sampled on a configurable grid and can miss narrow gaps; time-series
+outages are sampled/piecewise-constant; single-node removal does not explore
+multi-node simultaneous removal beyond predefined disruption tests; greedy
+optimization is heuristic, not globally optimal; costs are simulated relative
+units; candidate sets are bounded; worker execution stops at the 15 s UI cap;
+restoration is immediate at current geometry/status; and composite weights are
+priority choices, not a universal standard.
 
 ## 5. Constants reference
 

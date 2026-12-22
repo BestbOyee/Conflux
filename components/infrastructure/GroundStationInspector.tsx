@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Pencil, Power, PowerOff, Trash2, X } from "lucide-react";
+import { useFeedbackStore } from "@/store/feedbackStore";
 import {
   formatAngleDeg,
   formatKilometers,
@@ -67,6 +68,7 @@ export function GroundStationInspector({ station, onClear }: GroundStationInspec
   const updateGroundStation = useSimulationStore((state) => state.updateGroundStation);
   const removeGroundStation = useSimulationStore((state) => state.removeGroundStation);
   const selectEntity = useInterfaceStore((state) => state.selectEntity);
+  const notify = useFeedbackStore((state) => state.notify);
 
   const [editing, setEditing] = useState(false);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
@@ -87,6 +89,16 @@ export function GroundStationInspector({ station, onClear }: GroundStationInspec
       ? enableGroundStation(station.id)
       : disableGroundStation(station.id, "Disabled by operator from the station inspector.");
     setRejectionReason(outcome.accepted ? null : outcome.reason);
+    if (outcome.accepted) {
+      notify({
+        kind: offline ? "success" : "warning",
+        message: offline
+          ? `${station.name} restored to operational status.`
+          : `${station.name} disabled; its active links were removed.`,
+      });
+    } else {
+      notify({ kind: "error", message: "Station change rejected.", detail: outcome.reason });
+    }
   };
 
   const handleRemoveConfirm = (): void => {
@@ -94,9 +106,11 @@ export function GroundStationInspector({ station, onClear }: GroundStationInspec
     if (!outcome.accepted) {
       setRejectionReason(outcome.reason);
       setConfirmingRemove(false);
+      notify({ kind: "error", message: "Station was not removed.", detail: outcome.reason });
       return;
     }
     setRejectionReason(null);
+    notify({ kind: "info", message: `${station.name} removed from the simulation.` });
     onClear();
   };
 
@@ -267,6 +281,11 @@ export function GroundStationInspector({ station, onClear }: GroundStationInspec
                   }
                   setRejectionReason(null);
                   setEditing(false);
+                  notify({
+                    kind: "success",
+                    message: `${station.name} updated.`,
+                    detail: "Station parameters changed; links recalculated.",
+                  });
                   return null;
                 }}
               />

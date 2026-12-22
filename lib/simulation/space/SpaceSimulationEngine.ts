@@ -65,6 +65,11 @@ import {
   getLinkEndpointNodeKeys,
 } from "@/lib/simulation/failures/impact";
 import { applyGroundStationChanges } from "./groundStations";
+import {
+  applySatelliteChanges,
+  isValidSatelliteDefinitionPayload,
+  type SatelliteChanges,
+} from "./satellites";
 import { propagateOrbit, type OrbitState } from "./orbitalMechanics";
 import type {
   GroundStation,
@@ -256,6 +261,12 @@ function describeEventTarget(
       return `Satellite ${targetId} disabled.`;
     case "SATELLITE_ENABLED":
       return `Satellite ${targetId} restored.`;
+    case "SATELLITE_ADDED":
+      return "Satellite added.";
+    case "SATELLITE_MODIFIED":
+      return `Satellite ${targetId} modified.`;
+    case "SATELLITE_REMOVED":
+      return `Satellite ${targetId} removed.`;
     case "GROUND_STATION_DISABLED":
       return `Ground station ${targetId} disabled.`;
     case "GROUND_STATION_ENABLED":
@@ -578,6 +589,12 @@ export class SpaceSimulationEngine implements SimulationEngine {
         return this.applySatelliteDisabled(state, event);
       case "SATELLITE_ENABLED":
         return this.applySatelliteEnabled(state, event);
+      case "SATELLITE_ADDED":
+        return this.applySatelliteAdded(state, event);
+      case "SATELLITE_MODIFIED":
+        return this.applySatelliteModified(state, event);
+      case "SATELLITE_REMOVED":
+        return this.applySatelliteRemoved(state, event);
       case "ORBIT_MODIFIED":
         return this.applyOrbitModified(state, event);
       case "GROUND_STATION_DISABLED":
@@ -697,6 +714,135 @@ export class SpaceSimulationEngine implements SimulationEngine {
       ],
       affectedNodeKeys: [nodeKey({ kind: "satellite", id: target.id })],
       affectedLinkIds: [],
+      followUps: [],
+    };
+  }
+
+  private applySatelliteAdded(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "SATELLITE_ADDED" }>,
+  ): ApplyOutcome {
+    const satellite: unknown = event.payload.satellite;
+    if (!isValidSatelliteDefinitionPayload(satellite)) {
+      return reject("SATELLITE_ADDED requires a valid satellite definition.");
+    }
+    if (state.satellites.some((existing) => existing.id === satellite.id)) {
+      return reject(`Satellite \"${satellite.id}\" already exists.`);
+    }
+    let runtime: Satellite;
+    try {
+      runtime = createRuntimeSatellite(
+        { ...satellite, orbit: { ...satellite.orbit } },
+        state.epochUnixSeconds + state.simulationTimeSeconds,
+      );
+    } catch (error) {
+      return reject(error instanceof Error ? error.message : "Satellite definition is invalid.");
+    }
+    return {
+      accepted: true,
+      nextState: {
+        ...state,
+        satellites: [...state.satellites, runtime],
+      },
+      targetKind: "satellite",
+      targetId: runtime.id,
+      description: describeEventTarget(event.type, event.payload, event.description),
+      causeSummary: `satellite ${runtime.name} was added`,
+      directEffects: [`Satellite ${runtime.name} added to the simulation; network links are recalculated.`],
+      affectedNodeKeys: [nodeKey({ kind: "satellite", id: runtime.id })],
+      affectedLinkIds: [],
+      followUps: [],
+    };
+  }
+
+  private applySatelliteModified(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "SATELLITE_MODIFIED" }>,
+  ): ApplyOutcome {
+    const satelliteId = event.payload.satelliteId;
+    const target = state.satellites.find((satellite) => satellite.id === satelliteId);
+    if (target === undefined) {
+      return reject(`Satellite \"${satelliteId}\" does not exist.`);
+    }
+    const changes: unknown = event.payload.changes;
+    if (typeof changes !== "object" || changes === null || Array.isArray(changes)) {
+      return reject("SATELLITE_MODIFIED requires a changes object.");
+    }
+    let updated: Satellite;
+    try {
+      updated = applySatelliteChanges(target, changes as SatelliteChanges);
+    } catch (error) {
+      return reject(error instanceof Error ? error.message : "Satellite changes are invalid.");
+    }
+    const clampedPower = Math.min(updated.currentPowerWh, updated.powerCapacityWh);
+    if (
+      availableStatus(target.status) &&
+      clampedPower < updated.operationalPowerThresholdWh
+    ) {
+      return reject(
+        `Satellite \"${satelliteId}\" would fall below its operational power threshold. Restore power or lower the threshold first.`,
+      );
+    }
+    updated = { ...updated, currentPowerWh: clampedPower };
+    return {
+      accepted: true,
+      nextState: {
+        ...state,
+        satellites: state.satellites.map((satellite) =>
+          satellite.id === target.id ? updated : satellite,
+        ),
+      },
+      targetKind: "satellite",
+      targetId: target.id,
+      description: describeEventTarget(event.type, event.payload, event.description),
+      causeSummary: `satellite ${target.name} was modified`,
+      directEffects: [`Satellite ${updated.name} parameters updated; links are recalculated.`],
+      affectedNodeKeys: [nodeKey({ kind: "satellite", id: target.id })],
+      affectedLinkIds: [],
+      followUps: [],
+    };
+  }
+
+  private applySatelliteRemoved(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "SATELLITE_REMOVED" }>,
+  ): ApplyOutcome {
+    const satelliteId = event.payload.satelliteId;
+    const target = state.satellites.find((satellite) => satellite.id === satelliteId);
+    if (target === undefined) {
+      return reject(`Satellite \"${satelliteId}\" does not exist.`);
+    }
+    const removedNodeKey = nodeKey({ kind: "satellite", id: target.id });
+    const affectedLinkIds = state.links
+      .filter(
+        (link) =>
+          nodeKey(link.source) === removedNodeKey || nodeKey(link.destination) === removedNodeKey,
+      )
+      .map((link) => link.id);
+    const affectedLinkSet = new Set(affectedLinkIds);
+    const demandByNodeKey = { ...state.demandByNodeKey };
+    delete demandByNodeKey[removedNodeKey];
+    return {
+      accepted: true,
+      nextState: {
+        ...state,
+        satellites: state.satellites.filter((satellite) => satellite.id !== target.id),
+        failedLinkIds: state.failedLinkIds.filter((linkId) => !affectedLinkSet.has(linkId)),
+        demandByNodeKey,
+        activeDisruptions: state.activeDisruptions.filter(
+          (entry) =>
+            !(entry.kind === "satellite-disabled" && entry.targetId === target.id) &&
+            !(entry.kind === "power-depleted" && entry.targetId === target.id) &&
+            !(entry.kind === "communication-failure" && affectedLinkSet.has(entry.targetId)),
+        ),
+      },
+      targetKind: "satellite",
+      targetId: target.id,
+      description: describeEventTarget(event.type, event.payload, event.description),
+      causeSummary: `satellite ${target.name} was removed`,
+      directEffects: [`Satellite ${target.name} removed from the simulation and its links dropped.`],
+      affectedNodeKeys: [removedNodeKey],
+      affectedLinkIds,
       followUps: [],
     };
   }

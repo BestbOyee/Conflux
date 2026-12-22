@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
+import { getGroundConnectivityHighlight } from "@/lib/simulation/network/connectivityHighlight";
 import { getCircularOrbitPlaneKey } from "@/lib/simulation/space/orbitalMechanics";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import { useSimulationStore } from "@/store/simulationStore";
@@ -23,14 +24,24 @@ interface PlaneGroup {
  * track even when their phases differ. Marker colours follow the satellite
  * category; track colours follow the plane. Positions are propagated per frame
  * in `Satellite` from the same orbital elements stored here; nothing is
- * animated or placed by hand.
+ * animated or placed by hand. Layer toggles only affect visibility.
  */
 export function SatelliteLayer() {
   const satellites = useSimulationStore((state) => state.simulationState.satellites);
+  const groundStations = useSimulationStore((state) => state.simulationState.groundStations);
+  const links = useSimulationStore((state) => state.simulationState.links);
   const selectedEntity = useInterfaceStore((state) => state.selectedEntity);
   const selectEntity = useInterfaceStore((state) => state.selectEntity);
+  const setInspectorTab = useInterfaceStore((state) => state.setInspectorTab);
   const highlightAffected = useInterfaceStore((state) => state.highlightAffected);
+  const analysisHighlight = useInterfaceStore((state) => state.analysisHighlight);
+  const layers = useInterfaceStore((state) => state.layerVisibility);
   const eventHistory = useSimulationStore((state) => state.simulationState.eventHistory);
+
+  const analysisNodeKeys = useMemo(
+    () => new Set(analysisHighlight?.nodeKeys ?? []),
+    [analysisHighlight],
+  );
 
   const affectedNodeKeys = useMemo(() => {
     if (!highlightAffected || eventHistory.length === 0) {
@@ -44,11 +55,19 @@ export function SatelliteLayer() {
     return keys;
   }, [highlightAffected, eventHistory]);
 
+  const connectivity = useMemo(() => {
+    if (!layers.networkConnectivity) {
+      return { satelliteIds: new Set<string>(), groundStationIds: new Set<string>() };
+    }
+    return getGroundConnectivityHighlight(satellites, groundStations, links);
+  }, [layers.networkConnectivity, satellites, groundStations, links]);
+
   const handleSelect = useCallback(
     (satelliteId: string): void => {
       selectEntity({ kind: "satellite", id: satelliteId });
+      setInspectorTab("inspect");
     },
-    [selectEntity],
+    [selectEntity, setInspectorTab],
   );
 
   const groups = useMemo(() => {
@@ -81,35 +100,50 @@ export function SatelliteLayer() {
   const selectedSatelliteId = selectedEntity?.kind === "satellite" ? selectedEntity.id : null;
   const selectedPlaneKey =
     selectedSatelliteId !== null ? (groups.planeKeyBySatelliteId.get(selectedSatelliteId) ?? null) : null;
+  const showAnalytical = layers.analyticalHighlights;
 
   return (
     <group name="satellites">
-      {groups.planes.map((plane) => (
-        <OrbitalPath
-          key={plane.key}
-          orbit={plane.orbit}
-          color={plane.color}
-          highlighted={plane.key === selectedPlaneKey}
-        />
-      ))}
+      {layers.orbitalTrajectories
+        ? groups.planes.map((plane) => (
+            <OrbitalPath
+              key={plane.key}
+              orbit={plane.orbit}
+              color={plane.color}
+              highlighted={plane.key === selectedPlaneKey}
+            />
+          ))
+        : null}
 
-      {satellites.map((satellite) => {
-        const planeKey = groups.planeKeyBySatelliteId.get(satellite.id);
-        if (planeKey === undefined) {
-          return null;
-        }
-        const color = SATELLITE_CATEGORY_COLORS[satellite.category];
-        return (
-          <Satellite
-            key={satellite.id}
-            satellite={satellite}
-            color={color}
-            selected={selectedSatelliteId === satellite.id}
-            affected={affectedNodeKeys.has(`satellite:${satellite.id}`)}
-            onSelect={handleSelect}
-          />
-        );
-      })}
+      {layers.satelliteMarkers
+        ? satellites.map((satellite) => {
+            if (!layers.failedInfrastructure && satellite.status === "offline") {
+              return null;
+            }
+            const planeKey = groups.planeKeyBySatelliteId.get(satellite.id);
+            if (planeKey === undefined) {
+              return null;
+            }
+            const color = SATELLITE_CATEGORY_COLORS[satellite.category];
+            const nodeKeyValue = `satellite:${satellite.id}`;
+            return (
+              <Satellite
+                key={satellite.id}
+                satellite={satellite}
+                color={color}
+                selected={selectedSatelliteId === satellite.id}
+                affected={showAnalytical && affectedNodeKeys.has(nodeKeyValue)}
+                analysisHighlightColor={
+                  showAnalytical && analysisNodeKeys.has(nodeKeyValue)
+                    ? (analysisHighlight?.color ?? null)
+                    : null
+                }
+                connectivityHighlighted={connectivity.satelliteIds.has(satellite.id)}
+                onSelect={handleSelect}
+              />
+            );
+          })
+        : null}
     </group>
   );
 }

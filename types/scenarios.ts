@@ -1,6 +1,7 @@
 import type { GroundStation, SatelliteDefinition } from "./space";
 import type { NetworkConfiguration } from "./network";
 import type { SimulationConfig } from "./simulation";
+import type { ResilienceExperimentDefinition } from "./analysis";
 
 /**
  * A predefined scenario (for example a demonstration constellation or a future
@@ -35,6 +36,8 @@ export interface ScenarioDefinition {
   initialFailedLinkIds?: string[];
   /** Optional simulation config overrides for this scenario. */
   simulationConfigOverrides?: Partial<SimulationConfig>;
+  /** Optional Phase 5 resilience design experiment metadata. */
+  resilienceExperiment?: ResilienceExperimentDefinition;
 }
 
 /**

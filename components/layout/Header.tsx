@@ -1,6 +1,6 @@
 "use client";
 
-import { Menu } from "lucide-react";
+import { CircleHelp, Menu } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useSimulationClock } from "@/hooks/useSimulationClock";
 import { formatSpeedMultiplier, formatUtcTimestamp } from "@/lib/format/time";
@@ -8,17 +8,29 @@ import { cn } from "@/lib/utils/cn";
 import { useInterfaceStore } from "@/store/interfaceStore";
 
 const ROUTE_TITLES: Record<string, { section: string; title: string; shortTitle: string }> = {
-  "/simulation": { section: "Space Infrastructure", title: "Simulation Workspace", shortTitle: "Simulation" },
-  "/experiments": { section: "Space Infrastructure", title: "Scenario Lab", shortTitle: "Scenario Lab" },
-  "/analytics": { section: "Space Infrastructure", title: "Analytics", shortTitle: "Analytics" },
+  "/simulation": { section: "Workspace", title: "Simulation Workspace", shortTitle: "Simulation" },
+  "/experiments": { section: "Workspace", title: "Guided Experiments", shortTitle: "Experiments" },
+  "/analytics": { section: "Workspace", title: "Resilience Analysis", shortTitle: "Analysis" },
 };
 
 export function Header() {
   const pathname = usePathname();
   const clockState = useSimulationClock();
   const setSidebarOpen = useInterfaceStore((state) => state.setSidebarOpen);
+  const workspaceMode = useInterfaceStore((state) => state.workspaceMode);
+  const reopenOnboarding = useInterfaceStore((state) => state.reopenOnboarding);
 
-  const route = ROUTE_TITLES[pathname] ?? { section: "CONFLUX", title: "Workspace", shortTitle: "Workspace" };
+  const baseRoute =
+    ROUTE_TITLES[pathname] ?? { section: "CONFLUX", title: "Workspace", shortTitle: "Workspace" };
+  const route =
+    pathname === "/experiments"
+      ? baseRoute
+      : workspaceMode === "infrastructure" && pathname === "/simulation"
+        ? { section: "Workspace", title: "Infrastructure Workspace", shortTitle: "Infrastructure" }
+        : workspaceMode === "optimization" && pathname === "/analytics"
+          ? { section: "Workspace", title: "Optimization Workspace", shortTitle: "Optimization" }
+          : baseRoute;
+
   const statusLabel = clockState.running
     ? `Running · ${formatSpeedMultiplier(clockState.speedMultiplier)}`
     : clockState.timeSeconds > 0
@@ -51,11 +63,15 @@ export function Header() {
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-2">
-        <div className="hidden items-center gap-1.5 rounded-md border border-line bg-panel/50 px-2.5 py-1.5 md:flex">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">Phase 4</span>
-          <span aria-hidden="true" className="h-1 w-1 rounded-full bg-line-strong" />
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted">Disruptions &amp; cascades</span>
-        </div>
+        <button
+          type="button"
+          onClick={() => reopenOnboarding()}
+          aria-label="Open welcome guide"
+          title="Welcome guide"
+          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-line text-ink-muted transition-colors hover:bg-white/[0.04] hover:text-ink"
+        >
+          <CircleHelp aria-hidden="true" className="h-4 w-4" />
+        </button>
 
         <div
           className="flex items-center gap-2 rounded-md border border-line bg-panel/60 px-2.5 py-1.5 sm:gap-2.5 sm:px-3"
@@ -72,10 +88,10 @@ export function Header() {
                   : "bg-ink-faint",
             )}
           />
-          <span className="font-mono text-[11px] leading-none tabular-nums text-ink">
+          <span className="font-mono text-[10px] leading-none tabular-nums text-ink sm:text-[11px]">
             {formatUtcTimestamp(clockState.epochUnixSeconds + clockState.timeSeconds)}
           </span>
-          <span className="hidden text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-faint lg:inline">
+          <span className="hidden text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-faint md:inline">
             {statusLabel}
           </span>
         </div>

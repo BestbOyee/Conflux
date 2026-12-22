@@ -31,6 +31,8 @@ interface CommunicationLinkProps {
   selected: boolean;
   /** True when this link is touched by the latest event and highlighting is enabled. */
   affected: boolean;
+  /** Analysis highlight colour for overloaded/selected analytical links. */
+  analysisHighlightColor?: string | null;
   /** True when some other entity is selected, so other links dim. */
   dimmed: boolean;
   onSelect: (linkId: string) => void;
@@ -72,6 +74,7 @@ export function CommunicationLink({
   highlighted,
   selected,
   affected,
+  analysisHighlightColor = null,
   dimmed,
   onSelect,
 }: CommunicationLinkProps) {
@@ -82,35 +85,42 @@ export function CommunicationLink({
   const clock = useSimulationStore((state) => state.clock);
 
   const failed = link.status === "failed";
-  const color = failed
-    ? FAILED_LINK_COLOR
-    : affected
-      ? AFFECTED_HIGHLIGHT_COLOR
-      : link.type === "satellite-ground"
-        ? SATELLITE_GROUND_LINK_COLOR
-        : INTER_SATELLITE_LINK_COLOR;
+  const analysisHighlighted = analysisHighlightColor !== null;
+  const color = analysisHighlighted
+    ? analysisHighlightColor
+    : failed
+      ? FAILED_LINK_COLOR
+      : affected
+        ? AFFECTED_HIGHLIGHT_COLOR
+        : link.type === "satellite-ground"
+          ? SATELLITE_GROUND_LINK_COLOR
+          : INTER_SATELLITE_LINK_COLOR;
   const opacity = selected
     ? 1
-    : highlighted
-      ? 0.95
-      : affected
-        ? 0.9
-        : dimmed
-          ? 0.1
-          : failed
-            ? 0.42
-            : 0.55;
+    : analysisHighlighted
+      ? 1
+      : highlighted
+        ? 0.95
+        : affected
+          ? 0.9
+          : dimmed
+            ? 0.1
+            : failed
+              ? 0.42
+              : 0.55;
   const radius = selected
     ? 0.0052
-    : highlighted
-      ? 0.0042
-      : affected
-        ? 0.0036
-        : dimmed
-          ? 0.0014
-          : failed
-            ? 0.0016
-            : 0.0022;
+    : analysisHighlighted
+      ? 0.005
+      : highlighted
+        ? 0.0042
+        : affected
+          ? 0.0036
+          : dimmed
+            ? 0.0014
+            : failed
+              ? 0.0016
+              : 0.0022;
   const geometryArgs = useMemo<[number, number, number, number, number, boolean]>(
     () => [1, 1, 1, 6, 1, true],
     [],

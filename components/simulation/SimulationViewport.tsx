@@ -1,15 +1,19 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, X } from "lucide-react";
 import {
   AFFECTED_HIGHLIGHT_COLOR,
+  ANALYSIS_HIGHLIGHT_COLOR,
   FAILED_LINK_COLOR,
   GROUND_STATION_COLOR,
   INTER_SATELLITE_LINK_COLOR,
+  PROPOSED_SATELLITE_COLOR,
   SATELLITE_GROUND_LINK_COLOR,
 } from "@/components/space/networkVisuals";
 import { SATELLITE_CATEGORY_COLORS } from "@/components/space/satelliteVisuals";
+import { useInterfaceStore } from "@/store/interfaceStore";
+import { LayerControls } from "./LayerControls";
 import { SimulationStatus } from "./SimulationStatus";
 
 /**
@@ -34,6 +38,11 @@ function ViewportLoading() {
 }
 
 export function SimulationViewport() {
+  const analysisHighlight = useInterfaceStore((state) => state.analysisHighlight);
+  const previewInfrastructure = useInterfaceStore((state) => state.previewInfrastructure);
+  const clearAnalysisVisuals = useInterfaceStore((state) => state.clearAnalysisVisuals);
+  const hasAnalysisOverlay = analysisHighlight !== null || previewInfrastructure !== null;
+
   return (
     <div className="absolute inset-0 overflow-hidden bg-void">
       <EarthScene />
@@ -49,17 +58,19 @@ export function SimulationViewport() {
           <SimulationStatus />
         </div>
 
-        <div className="absolute right-3 top-3 hidden flex-col items-end gap-1.5 sm:right-4 sm:top-4 sm:flex">
-          <span className="rounded border border-line/80 bg-void/60 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted backdrop-blur-sm">
+        <div className="absolute right-3 top-3 flex flex-col items-end gap-1.5 sm:right-4 sm:top-4">
+          <LayerControls />
+          <span className="hidden rounded border border-line/80 bg-void/60 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted backdrop-blur-sm sm:inline">
             Frame · ECI
           </span>
-          <span className="rounded border border-line/80 bg-void/60 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted backdrop-blur-sm">
-            R⊕ 6,371 km
-          </span>
-          <div
-            aria-label="Scene legend"
-            className="mt-0.5 flex flex-col gap-1 rounded border border-line/70 bg-void/55 px-2 py-1.5 text-[9px] leading-none text-ink-faint backdrop-blur-sm"
-          >
+          <details className="relative rounded border border-line/70 bg-void/75 px-2 py-1 text-[9px] leading-none text-ink-faint backdrop-blur-sm">
+            <summary className="cursor-pointer list-none select-none py-0.5 text-[9px] font-medium uppercase tracking-[0.12em] text-ink-muted hover:text-ink">
+              Legend
+            </summary>
+            <div
+              aria-label="Scene legend"
+              className="mt-1.5 flex w-44 flex-col gap-1 border-t border-line/60 pt-1.5"
+            >
             <span className="flex items-center gap-1.5">
               <span
                 aria-hidden="true"
@@ -108,13 +119,60 @@ export function SimulationViewport() {
               />
               Latest-event affected
             </span>
-          </div>
+            <span className="flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full border"
+                style={{ borderColor: ANALYSIS_HIGHLIGHT_COLOR }}
+              />
+              Analysis highlight
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: PROPOSED_SATELLITE_COLOR }}
+              />
+              Proposed addition
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full border border-cyan-300"
+              />
+              Ground-connected ring
+            </span>
+            </div>
+          </details>
         </div>
+
+        {hasAnalysisOverlay ? (
+          <div className="pointer-events-auto absolute left-1/2 top-3 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-md border border-accent/35 bg-void/85 px-2.5 py-1.5 text-[10px] text-ink shadow-lg backdrop-blur sm:top-4">
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 shrink-0 rounded-full"
+              style={{
+                backgroundColor: analysisHighlight?.color ?? PROPOSED_SATELLITE_COLOR,
+              }}
+            />
+            <span className="min-w-0 truncate">
+              {analysisHighlight?.label ?? previewInfrastructure?.label ?? "Analysis overlay"}
+            </span>
+            <button
+              type="button"
+              onClick={clearAnalysisVisuals}
+              aria-label="Clear analysis overlay"
+              className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-ink"
+            >
+              <X aria-hidden="true" className="h-3 w-3" />
+            </button>
+          </div>
+        ) : null}
 
         <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-3 sm:inset-x-4 sm:bottom-4">
           <span className="rounded border border-line/70 bg-void/55 px-2.5 py-1.5 text-[10px] text-ink-faint backdrop-blur-sm">
-            <span className="sm:hidden">Drag to orbit · Pinch to zoom</span>
-            <span className="hidden sm:inline">Drag to orbit · Scroll to zoom · Click a node or link to inspect</span>
+            <span className="sm:hidden">Drag to orbit · Pinch to zoom · Tap to select</span>
+            <span className="hidden sm:inline">Drag to orbit · Scroll to zoom · Click a node or link to inspect · Markers enlarged for visibility</span>
           </span>
           <span className="hidden rounded border border-line/70 bg-void/55 px-2.5 py-1.5 font-mono text-[10px] text-ink-faint backdrop-blur-sm sm:inline">
             1 scene unit = 6,371 km

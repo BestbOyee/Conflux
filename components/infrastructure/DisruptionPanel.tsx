@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, ChevronDown, RotateCcw, Zap } from "lucide-react";
 import { MAX_NODE_DEMAND_MBPS } from "@/lib/simulation/shared/constants";
 import { nodeKey } from "@/lib/simulation/network/communicationGraph";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { useFeedbackStore } from "@/store/feedbackStore";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import { useSimulationStore } from "@/store/simulationStore";
 import type { SimulationEventOutcome } from "@/lib/simulation/core/SimulationEngine";
@@ -44,8 +46,13 @@ export function DisruptionPanel() {
   const restoreCommunicationLink = useSimulationStore((state) => state.restoreCommunicationLink);
   const setDemand = useSimulationStore((state) => state.setDemand);
   const reset = useSimulationStore((state) => state.reset);
+  const eventHistory = useSimulationStore((state) => state.simulationState.eventHistory);
   const highlightAffected = useInterfaceStore((state) => state.highlightAffected);
   const setHighlightAffected = useInterfaceStore((state) => state.setHighlightAffected);
+  const selectedEntity = useInterfaceStore((state) => state.selectedEntity);
+  const selectEntity = useInterfaceStore((state) => state.selectEntity);
+  const clearAnalysisVisuals = useInterfaceStore((state) => state.clearAnalysisVisuals);
+  const notify = useFeedbackStore((state) => state.notify);
 
   const [selectedSatelliteId, setSelectedSatelliteId] = useState("");
   const [selectedStationId, setSelectedStationId] = useState("");
@@ -55,7 +62,30 @@ export function DisruptionPanel() {
   const [powerInput, setPowerInput] = useState("");
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [expanded, setExpanded] = useState(true);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [syncedSelectionKey, setSyncedSelectionKey] = useState<string | null>(null);
 
+  // Selecting an object in the 3D scene or lists preselects the matching
+  // disruption target, so the workflow starts from the user's selection.
+  const selectionKey =
+    selectedEntity === null ? null : `${selectedEntity.kind}:${selectedEntity.id}`;
+  if (selectionKey !== syncedSelectionKey) {
+    setSyncedSelectionKey(selectionKey);
+    if (selectedEntity !== null) {
+      if (selectedEntity.kind === "satellite" && satellites.some((entry) => entry.id === selectedEntity.id)) {
+        setSelectedSatelliteId(selectedEntity.id);
+      } else if (
+        selectedEntity.kind === "ground-station" &&
+        groundStations.some((entry) => entry.id === selectedEntity.id)
+      ) {
+        setSelectedStationId(selectedEntity.id);
+      } else if (selectedEntity.kind === "communication-link") {
+        setSelectedLinkId(selectedEntity.id);
+      }
+    }
+  }
+
+  const latestEvent = eventHistory.length > 0 ? eventHistory[eventHistory.length - 1]! : null;
   const satellite = satellites.find((entry) => entry.id === selectedSatelliteId) ?? satellites[0];
   const station = groundStations.find((entry) => entry.id === selectedStationId) ?? groundStations[0];
 
@@ -104,11 +134,13 @@ export function DisruptionPanel() {
     );
   const stationOffline = station?.status === "offline";
 
-  const report = (outcome: SimulationEventOutcome, success: string): void => {
+  const report = (outcome: SimulationEventOutcome, success: string, kind: "warning" | "success" | "info" = "warning"): void => {
     if (outcome.accepted) {
       setFeedback({ tone: "ok", message: success });
+      notify({ kind, message: success, detail: "See Event history for direct effects and consequences." });
     } else {
       setFeedback({ tone: "error", message: `Rejected: ${outcome.reason}` });
+      notify({ kind: "error", message: "Disruption event rejected.", detail: outcome.reason });
     }
   };
 
@@ -133,6 +165,10 @@ export function DisruptionPanel() {
 
       {expanded ? (
         <div className="mt-3 space-y-3">
+          <p className="text-[10px] leading-relaxed text-ink-faint">
+            Workflow: select a target → configure or choose a disruption → apply it → inspect Event
+            history and consequences below → restore or reset.
+          </p>
           <label className="flex cursor-pointer items-center gap-2 text-[10px] text-ink-muted">
             <input
               type="checkbox"
@@ -190,7 +226,7 @@ export function DisruptionPanel() {
                 }
                 onClick={() => {
                   if (satellite === undefined) return;
-                  report(enableSatellite(satellite.id), `${satellite.name} restored.`);
+                  report(enableSatellite(satellite.id), `${satellite.name} restored.`, "success");
                 }}
                 className={`${BUTTON_CLASS} border-signal/35 bg-signal/10 text-signal hover:bg-signal/15`}
               >
@@ -218,6 +254,7 @@ export function DisruptionPanel() {
                   report(
                     restoreSatellitePower(satellite.id),
                     `${satellite.name} power restored to full capacity.`,
+                    "success",
                   );
                 }}
                 className={`${BUTTON_CLASS} border-accent/35 bg-accent/10 text-accent-strong hover:bg-accent/15`}
@@ -301,7 +338,7 @@ export function DisruptionPanel() {
                 disabled={station === undefined || !stationOffline}
                 onClick={() => {
                   if (station === undefined) return;
-                  report(enableGroundStation(station.id), `${station.name} restored.`);
+                  report(enableGroundStation(station.id), `${station.name} restored.`, "success");
                 }}
                 className={`${BUTTON_CLASS} border-signal/35 bg-signal/10 text-signal hover:bg-signal/15`}
               >
@@ -346,6 +383,7 @@ export function DisruptionPanel() {
                       "Communication link failure applied from the disruption panel.",
                     ),
                     `Link ${linkId} marked failed.`,
+                    "warning",
                   );
                 }}
                 className={`${BUTTON_CLASS} border-danger/35 bg-danger/10 text-danger hover:bg-danger/15`}
@@ -356,7 +394,7 @@ export function DisruptionPanel() {
                 type="button"
                 disabled={!linkIsFailed}
                 onClick={() => {
-                  report(restoreCommunicationLink(linkId), `Link ${linkId} restored.`);
+                  report(restoreCommunicationLink(linkId), `Link ${linkId} restored.`, "success");
                 }}
                 className={`${BUTTON_CLASS} border-signal/35 bg-signal/10 text-signal hover:bg-signal/15`}
               >
@@ -412,6 +450,7 @@ export function DisruptionPanel() {
                   report(
                     setDemand({ kind, id }, parsedDemand),
                     `Demand applied: ${parsedDemand.toFixed(1)} Mbps on ${id}.`,
+                    "info",
                   );
                 }}
                 className={`${BUTTON_CLASS} shrink-0 border-line text-ink-muted hover:border-line-strong hover:text-ink`}
@@ -439,12 +478,42 @@ export function DisruptionPanel() {
             </p>
           ) : null}
 
+          {latestEvent !== null ? (
+            <div className="cf-panel-inset p-2.5" aria-label="Latest change summary">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-ink-faint">
+                  Latest change
+                </span>
+                <span
+                  className={`cf-badge ${
+                    latestEvent.source === "user"
+                      ? "cf-badge-selected"
+                      : latestEvent.source === "automatic"
+                        ? "cf-badge-failed"
+                        : "cf-badge-degraded"
+                  }`}
+                >
+                  {latestEvent.source === "user"
+                    ? "User-initiated"
+                    : latestEvent.source === "automatic"
+                      ? "Automatic consequence"
+                      : "Scenario event"}
+                </span>
+              </div>
+              <p className="mt-1.5 text-[10px] leading-relaxed text-ink-muted">
+                {latestEvent.description}
+              </p>
+              <p className="mt-1 font-mono text-[9px] text-ink-faint">
+                {latestEvent.directEffects.length} direct {"effect" + (latestEvent.directEffects.length === 1 ? "" : "s")} ·{" "}
+                {latestEvent.consequences.length} indirect {"consequence" + (latestEvent.consequences.length === 1 ? "" : "s")} ·{" "}
+                {latestEvent.affectedLinkIds.length} affected link(s)
+              </p>
+            </div>
+          ) : null}
+
           <button
             type="button"
-            onClick={() => {
-              reset();
-              setFeedback({ tone: "ok", message: "Experiment reset to its initial scenario state." });
-            }}
+            onClick={() => setConfirmReset(true)}
             className="inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-line text-[11px] text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
           >
             <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -453,10 +522,27 @@ export function DisruptionPanel() {
           <p className="text-[10px] leading-relaxed text-ink-faint">
             Every control dispatches a typed simulation event. Failed links stay unavailable until
             restored. Disconnected nodes remain operational and appear as consequences, not as
-            failed infrastructure.
+            failed infrastructure. Blue tags mark user actions; amber/red tags mark scenario or
+            automatic events.
           </p>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={confirmReset}
+        title="Reset experiment?"
+        description="This restores the active scenario's initial infrastructure, clears all disruption events, and sets simulated time to T+00:00:00. It cannot be undone."
+        confirmLabel="Reset experiment"
+        onConfirm={() => {
+          reset();
+          selectEntity(null);
+          clearAnalysisVisuals();
+          setConfirmReset(false);
+          setFeedback({ tone: "ok", message: "Experiment reset to its initial scenario state." });
+          notify({ kind: "info", message: "Experiment reset to initial scenario state." });
+        }}
+        onCancel={() => setConfirmReset(false)}
+      />
     </section>
   );
 }

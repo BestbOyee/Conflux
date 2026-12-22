@@ -24,9 +24,12 @@ import { createSimulationEvent } from "@/lib/simulation/core/SimulationEvent";
 import type { SimulationEventOutcome } from "@/lib/simulation/core/SimulationEngine";
 import { createSpaceInitialState, SpaceSimulationEngine } from "@/lib/simulation/space/SpaceSimulationEngine";
 import { createScenarioById, DEFAULT_SCENARIO_ID } from "@/lib/scenarios/scenarioRegistry";
+import type { InfrastructureConfiguration } from "@/types/analysis";
+import type { ScenarioDefinition } from "@/types/scenarios";
 import type { SimulationEvent, SimulationState } from "@/types/simulation";
 import type { NetworkNodeRef } from "@/types/network";
-import type { GroundStation, GroundStationChanges, OrbitalElements } from "@/types/space";
+import type { GroundStation, GroundStationChanges, OrbitalElements, SatelliteDefinition } from "@/types/space";
+import type { SatelliteChanges } from "@/lib/simulation/space/satellites";
 
 /** UI clock readouts refresh at 10 Hz; the clock and engine advance every frame. */
 const UI_CLOCK_SYNC_INTERVAL_MS = 100;
@@ -42,6 +45,8 @@ export interface SimulationStore {
   simulationState: SimulationState;
   /** Scenario currently loaded into the engine. */
   activeScenarioId: string;
+  /** Complete active scenario definition, including a working scenario. */
+  activeScenario: ScenarioDefinition;
 
   start(): void;
   pause(): void;
@@ -58,12 +63,25 @@ export interface SimulationStore {
   advance(realDeltaSeconds: number): number;
   /** Load a scenario by id, resetting the clock, engine, and event sequence. */
   loadScenario(scenarioId: string): void;
+  /**
+   * Load a configuration into a separate editable working scenario without
+   * modifying the registry baseline it came from. Resets clock and events.
+   */
+  loadWorkingScenario(config: InfrastructureConfiguration, label?: string): void;
+  /** True when the active scenario is an in-memory working scenario. */
+  isWorkingScenarioActive(): boolean;
   /** Submit a typed event to the engine and publish state when accepted. */
   dispatchEvent(event: SimulationEvent): SimulationEventOutcome;
   /** Disable a satellite now. Event ids are deterministic per session. */
   disableSatellite(satelliteId: string, reason?: string): SimulationEventOutcome;
   /** Return a disabled satellite to operational status. */
   enableSatellite(satelliteId: string): SimulationEventOutcome;
+  /** Add a validated satellite definition to the running simulation. */
+  addSatellite(satellite: SatelliteDefinition): SimulationEventOutcome;
+  /** Apply validated non-orbit changes to an existing satellite. */
+  updateSatellite(satelliteId: string, changes: SatelliteChanges): SimulationEventOutcome;
+  /** Remove a satellite and its incident links. */
+  removeSatellite(satelliteId: string): SimulationEventOutcome;
   /** Set a satellite's battery energy in Wh. Low values trigger automatic depletion. */
   setSatellitePower(satelliteId: string, powerWh: number): SimulationEventOutcome;
   /** Restore power and recover a power-depleted satellite when its battery is sufficient. */
@@ -90,10 +108,44 @@ export interface SimulationStore {
   getSimulationTimeSeconds(): number;
 }
 
+export const WORKING_SCENARIO_ID = "working-scenario";
+
 interface ScenarioRuntime {
   scenarioId: string;
+  scenario: ScenarioDefinition;
   clock: SimulationClock;
   orchestrator: SimulationOrchestrator;
+}
+
+/** Build a ScenarioDefinition from an immutable configuration. */
+export function scenarioFromConfiguration(
+  config: InfrastructureConfiguration,
+  label?: string,
+): ScenarioDefinition {
+  const epochUnixSeconds =
+    config.epochUnixSeconds ??
+    config.satellites[0]?.orbit.epochUnixSeconds ??
+    createSimulationConfig().epochUnixSeconds;
+  return {
+    id: WORKING_SCENARIO_ID,
+    name: label ?? "Working scenario",
+    description:
+      "Editable working scenario created from a configuration. The baseline scenario in the registry is unchanged.",
+    seed: 0,
+    satellites: config.satellites.map((satellite) => ({ ...satellite, orbit: { ...satellite.orbit } })),
+    groundStations: config.groundStations.map((station) => ({
+      ...station,
+      visibleSatelliteIds: [],
+      activeLinkIds: [],
+    })),
+    network: {
+      interSatelliteLinksEnabled: config.interSatelliteLinksEnabled,
+      networkUpdateIntervalSeconds: config.networkUpdateIntervalSeconds,
+    },
+    initialDemandByNodeKey: { ...config.demandByNodeKey },
+    initialFailedLinkIds: [...config.failedLinkIds],
+    simulationConfigOverrides: { epochUnixSeconds },
+  };
 }
 
 function withClockFields(state: SimulationState, snapshot: SimulationClockSnapshot): SimulationState {
@@ -109,9 +161,13 @@ function nowMs(): number {
   return typeof performance !== "undefined" ? performance.now() : Date.now();
 }
 
-function createScenarioRuntime(scenarioId: string): ScenarioRuntime {
-  const scenario = createScenarioById(scenarioId);
-  const config = createSimulationConfig({ scenarioId: scenario.id });
+function createScenarioRuntime(scenarioOrId: string | ScenarioDefinition): ScenarioRuntime {
+  const scenario =
+    typeof scenarioOrId === "string" ? createScenarioById(scenarioOrId) : scenarioOrId;
+  const config = createSimulationConfig({
+    ...(scenario.simulationConfigOverrides ?? {}),
+    scenarioId: scenario.id,
+  });
   const clock = new SimulationClock({
     epochUnixSeconds: config.epochUnixSeconds,
     fixedStepSeconds: config.fixedStepSeconds,
@@ -140,7 +196,7 @@ function createScenarioRuntime(scenarioId: string): ScenarioRuntime {
     snapshotIntervalMs: UI_CLOCK_SYNC_INTERVAL_MS,
     now: nowMs,
   });
-  return { scenarioId: scenario.id, clock, orchestrator };
+  return { scenarioId: scenario.id, scenario, clock, orchestrator };
 }
 
 export const useSimulationStore = create<SimulationStore>()((set, get) => {
@@ -182,6 +238,7 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
     clockState: initialSnapshot,
     simulationState: runtime.orchestrator.getState(),
     activeScenarioId: runtime.scenarioId,
+    activeScenario: runtime.scenario,
 
     start() {
       runtime.clock.start();
@@ -227,7 +284,11 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
     },
 
     loadScenario(scenarioId) {
-      if (scenarioId === runtime.scenarioId) {
+      if (scenarioId === runtime.scenarioId && scenarioId !== WORKING_SCENARIO_ID) {
+        return;
+      }
+      if (scenarioId === WORKING_SCENARIO_ID) {
+        // Selecting the current working scenario from the scenario control is a no-op.
         return;
       }
       runtime = createScenarioRuntime(scenarioId);
@@ -240,7 +301,27 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
         clockState: snapshot,
         simulationState: runtime.orchestrator.getState(),
         activeScenarioId: runtime.scenarioId,
+        activeScenario: runtime.scenario,
       });
+    },
+
+    loadWorkingScenario(config, label) {
+      runtime = createScenarioRuntime(scenarioFromConfiguration(config, label));
+      eventSequence = 0;
+      lastUiSyncAtMs = nowMs();
+      const snapshot = runtime.clock.snapshot();
+      set({
+        clock: runtime.clock,
+        orchestrator: runtime.orchestrator,
+        clockState: snapshot,
+        simulationState: runtime.orchestrator.getState(),
+        activeScenarioId: runtime.scenarioId,
+        activeScenario: runtime.scenario,
+      });
+    },
+
+    isWorkingScenarioActive() {
+      return runtime.scenarioId === WORKING_SCENARIO_ID;
     },
 
     dispatchEvent(event) {
@@ -270,6 +351,48 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
           occurredAtSimSeconds: runtime.clock.timeSeconds,
           source: "user",
           description: "Satellite restored by operator.",
+        },
+      );
+      return dispatch(event);
+    },
+
+    addSatellite(satellite) {
+      const event = createSimulationEvent(
+        "SATELLITE_ADDED",
+        { satellite },
+        {
+          id: nextEventId(),
+          occurredAtSimSeconds: runtime.clock.timeSeconds,
+          source: "user",
+          description: `Satellite ${satellite.name} added by operator.`,
+        },
+      );
+      return dispatch(event);
+    },
+
+    updateSatellite(satelliteId, changes) {
+      const event = createSimulationEvent(
+        "SATELLITE_MODIFIED",
+        { satelliteId, changes },
+        {
+          id: nextEventId(),
+          occurredAtSimSeconds: runtime.clock.timeSeconds,
+          source: "user",
+          description: "Satellite parameters updated by operator.",
+        },
+      );
+      return dispatch(event);
+    },
+
+    removeSatellite(satelliteId) {
+      const event = createSimulationEvent(
+        "SATELLITE_REMOVED",
+        { satelliteId },
+        {
+          id: nextEventId(),
+          occurredAtSimSeconds: runtime.clock.timeSeconds,
+          source: "user",
+          description: "Satellite removed by operator.",
         },
       );
       return dispatch(event);

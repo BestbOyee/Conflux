@@ -10,7 +10,8 @@ import { CommunicationLink, type LinkEndpoint } from "./CommunicationLink";
  * Renders active and failed links present in the engine snapshot. Failed links
  * are included only while their geometry and endpoints permit a link record;
  * they are never graph edges. Selection highlighting follows the selected
- * entity, and links can be clicked directly in the scene.
+ * entity, and links can be clicked directly in the scene. Layer toggles only
+ * filter which graph edges are drawn.
  */
 export function CommunicationLinkLayer() {
   const links = useSimulationStore((state) => state.simulationState.links);
@@ -18,8 +19,15 @@ export function CommunicationLinkLayer() {
   const groundStations = useSimulationStore((state) => state.simulationState.groundStations);
   const selectedEntity = useInterfaceStore((state) => state.selectedEntity);
   const selectEntity = useInterfaceStore((state) => state.selectEntity);
+  const setInspectorTab = useInterfaceStore((state) => state.setInspectorTab);
   const highlightAffected = useInterfaceStore((state) => state.highlightAffected);
+  const analysisHighlight = useInterfaceStore((state) => state.analysisHighlight);
+  const layers = useInterfaceStore((state) => state.layerVisibility);
   const eventHistory = useSimulationStore((state) => state.simulationState.eventHistory);
+  const analysisLinkIds = useMemo(
+    () => new Set(analysisHighlight?.linkIds ?? []),
+    [analysisHighlight],
+  );
   const affectedLinkIds = useMemo(() => {
     if (!highlightAffected || eventHistory.length === 0) {
       return new Set<string>();
@@ -30,11 +38,15 @@ export function CommunicationLinkLayer() {
   const handleSelect = useCallback(
     (linkId: string): void => {
       selectEntity({ kind: "communication-link", id: linkId });
+      setInspectorTab("inspect");
     },
-    [selectEntity],
+    [selectEntity, setInspectorTab],
   );
 
   const linkVisuals = useMemo(() => {
+    if (!layers.activeLinks && !layers.failedInfrastructure) {
+      return [];
+    }
     const satelliteById = new Map<string, Satellite>();
     for (const satellite of satellites) {
       satelliteById.set(satellite.id, satellite);
@@ -51,6 +63,7 @@ export function CommunicationLinkLayer() {
       highlighted: boolean;
       selected: boolean;
       affected: boolean;
+      analysisHighlightColor: string | null;
       dimmed: boolean;
     }> = [];
 
@@ -61,9 +74,16 @@ export function CommunicationLinkLayer() {
         : null;
     const selectedLinkId =
       selectedEntity?.kind === "communication-link" ? selectedEntity.id : null;
+    const showAnalytical = layers.analyticalHighlights;
 
     for (const link of links) {
       if (link.status !== "active" && link.status !== "failed") {
+        continue;
+      }
+      if (link.status === "active" && !layers.activeLinks) {
+        continue;
+      }
+      if (link.status === "failed" && !layers.failedInfrastructure) {
         continue;
       }
       let source: LinkEndpoint | null = null;
@@ -111,17 +131,32 @@ export function CommunicationLinkLayer() {
         destination,
         highlighted,
         selected,
-        affected: affectedLinkIds.has(link.id),
+        affected: showAnalytical && affectedLinkIds.has(link.id),
+        analysisHighlightColor:
+          showAnalytical && analysisLinkIds.has(link.id)
+            ? (analysisHighlight?.color ?? null)
+            : null,
         dimmed: someSelectionActive && !highlighted,
       });
     }
 
     return visuals;
-  }, [links, satellites, groundStations, selectedEntity, affectedLinkIds]);
+  }, [
+    links,
+    satellites,
+    groundStations,
+    selectedEntity,
+    affectedLinkIds,
+    analysisLinkIds,
+    analysisHighlight,
+    layers.activeLinks,
+    layers.failedInfrastructure,
+    layers.analyticalHighlights,
+  ]);
 
   return (
     <group name="communication-links">
-      {linkVisuals.map(({ link, source, destination, highlighted, selected, affected, dimmed }) => (
+      {linkVisuals.map(({ link, source, destination, highlighted, selected, affected, analysisHighlightColor, dimmed }) => (
         <CommunicationLink
           key={link.id}
           link={link}
@@ -130,6 +165,7 @@ export function CommunicationLinkLayer() {
           highlighted={highlighted}
           selected={selected}
           affected={affected}
+          analysisHighlightColor={analysisHighlightColor}
           dimmed={dimmed}
           onSelect={handleSelect}
         />

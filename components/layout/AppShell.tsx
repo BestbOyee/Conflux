@@ -4,19 +4,29 @@ import { useEffect } from "react";
 import { X } from "lucide-react";
 import { useSimulationClockDriver } from "@/hooks/useSimulationClock";
 import { useInterfaceStore } from "@/store/interfaceStore";
+import { OnboardingDialog } from "@/components/onboarding/OnboardingDialog";
+import { ToastRegion } from "@/components/ui/ToastRegion";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
 
 /**
- * Application shell: persistent navigation, page header, and the single
- * requestAnimationFrame driver for the simulation clock. The driver lives here
- * so simulated time keeps running while the user visits other sections.
+ * Application shell: persistent navigation, page header, feedback region,
+ * onboarding guide, and the single requestAnimationFrame driver for the
+ * simulation clock. The driver lives here so simulated time keeps running
+ * while the user visits other sections.
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   useSimulationClockDriver();
 
   const isSidebarOpen = useInterfaceStore((state) => state.isSidebarOpen);
   const setSidebarOpen = useInterfaceStore((state) => state.setSidebarOpen);
+  const applySavedLayerPreferences = useInterfaceStore(
+    (state) => state.applySavedLayerPreferences,
+  );
+
+  useEffect(() => {
+    applySavedLayerPreferences();
+  }, [applySavedLayerPreferences]);
 
   useEffect(() => {
     if (!isSidebarOpen) {
@@ -33,7 +43,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-abyss text-ink">
-      <Sidebar className="hidden w-60 shrink-0 lg:flex" />
+      <Sidebar className="hidden w-56 shrink-0 lg:flex" />
 
       {isSidebarOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
@@ -61,6 +71,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Header />
         <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
       </div>
+
+      <ToastRegion />
+      <OnboardingDialog />
     </div>
   );
 }

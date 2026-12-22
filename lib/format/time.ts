@@ -66,3 +66,13 @@ export function formatSpeedMultiplier(multiplier: number): string {
   const rounded = Math.round(multiplier * 100) / 100;
   return `${rounded}×`;
 }
+
+/** Plain-language meaning of a time acceleration multiplier. */
+export function formatSpeedDescription(multiplier: number): string {
+  if (multiplier === 1) return "real time";
+  if (multiplier === 60) return "1 simulated minute per second";
+  if (multiplier % 60 === 0) {
+    return `${multiplier / 60} simulated minutes per second`;
+  }
+  return `${multiplier} simulated seconds per real second`;
+}

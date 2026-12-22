@@ -318,6 +318,82 @@ export class CommunicationGraph {
   }
 
   /**
+   * Articulation points of the active graph using Tarjan's depth-first
+   * algorithm. A node is an articulation point when removing it increases the
+   * number of connected components. Deterministic traversal uses sorted keys.
+   */
+  getArticulationPoints(): NetworkNodeRef[] {
+    const adjacency = new Map<string, string[]>();
+    for (const key of this.nodesByKey.keys()) {
+      adjacency.set(key, []);
+    }
+    for (const edge of this.edgesById.values()) {
+      const sourceKey = nodeKey(edge.source);
+      const destinationKey = nodeKey(edge.destination);
+      if (sourceKey === destinationKey) {
+        continue;
+      }
+      adjacency.get(sourceKey)?.push(destinationKey);
+      adjacency.get(destinationKey)?.push(sourceKey);
+    }
+    for (const [key, neighbors] of adjacency) {
+      adjacency.set(key, [...new Set(neighbors)].sort());
+    }
+
+    const discovery = new Map<string, number>();
+    const low = new Map<string, number>();
+    const parent = new Map<string, string | null>();
+    const articulation = new Set<string>();
+    let time = 0;
+
+    const visit = (node: string): void => {
+      time += 1;
+      discovery.set(node, time);
+      low.set(node, time);
+      let children = 0;
+      for (const neighbor of adjacency.get(node) ?? []) {
+        if (!discovery.has(neighbor)) {
+          children += 1;
+          parent.set(neighbor, node);
+          visit(neighbor);
+          low.set(node, Math.min(low.get(node) ?? time, low.get(neighbor) ?? time));
+          const parentOfNode = parent.get(node) ?? null;
+          if (
+            parentOfNode === null &&
+            children > 1
+          ) {
+            articulation.add(node);
+          }
+          if (
+            parentOfNode !== null &&
+            (low.get(neighbor) ?? time) >= (discovery.get(node) ?? time)
+          ) {
+            articulation.add(node);
+          }
+        } else if (neighbor !== parent.get(node)) {
+          low.set(
+            node,
+            Math.min(low.get(node) ?? time, discovery.get(neighbor) ?? time),
+          );
+        }
+      }
+    };
+
+    for (const key of [...this.nodesByKey.keys()].sort()) {
+      if (!discovery.has(key)) {
+        parent.set(key, null);
+        visit(key);
+      }
+    }
+
+    return [...articulation]
+      .sort()
+      .map((key) => this.nodesByKey.get(key)?.ref)
+      .filter((ref): ref is NetworkNodeRef => ref !== undefined)
+      .map((ref) => ({ ...ref }));
+  }
+
+  /**
    * Dijkstra shortest path weighted by link latency (milliseconds). A link with
    * null latency uses weight 1. Returns null when no path exists.
    */

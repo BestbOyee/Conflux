@@ -22,6 +22,9 @@ import type {
 const EVENT_TYPE_FLAGS: Readonly<Record<SimulationEventType, true>> = {
   SATELLITE_DISABLED: true,
   SATELLITE_ENABLED: true,
+  SATELLITE_ADDED: true,
+  SATELLITE_MODIFIED: true,
+  SATELLITE_REMOVED: true,
   GROUND_STATION_DISABLED: true,
   GROUND_STATION_ENABLED: true,
   GROUND_STATION_ADDED: true,

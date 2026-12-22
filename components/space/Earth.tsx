@@ -6,6 +6,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { gmstRadFromUnixSeconds } from "@/lib/simulation/space/coordinateTransforms";
 import { useSimulationStore } from "@/store/simulationStore";
+import { useInterfaceStore } from "@/store/interfaceStore";
 import {
   ATMOSPHERE_RADIUS,
   CLOUD_LAYER_RADIUS,
@@ -82,8 +83,10 @@ const atmosphereFragmentShader = /* glsl */ `
 export function Earth() {
   const earthGroupRef = useRef<THREE.Group>(null);
   const clock = useSimulationStore((state) => state.clock);
+  const showSurface = useInterfaceStore((state) => state.layerVisibility.earthSurface);
+  const showAtmosphere = useInterfaceStore((state) => state.layerVisibility.atmosphere);
   const gl = useThree((state) => state.gl);
-  const anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
+  const anisotropy = Math.min(16, gl.capabilities.getMaxAnisotropy());
 
   // useTexture calls onLoad in a layout effect, before the first rendered frame.
   // Colour maps are sRGB-encoded; normal and specular maps hold linear data.
@@ -158,44 +161,50 @@ export function Earth() {
   return (
     <>
       <group ref={earthGroupRef} name="earth-fixed-frame">
-        {/* Day-side surface: lit by the scene sun with ocean specular and relief. */}
-        <mesh name="earth-surface" renderOrder={0}>
-          <sphereGeometry args={[1, 128, 128]} />
-          <meshPhongMaterial
-            map={dayMap}
-            normalMap={normalMap}
-            normalScale={normalScale}
-            specularMap={specularMap}
-            specular={specularColor}
-            shininess={30}
-          />
-        </mesh>
+        {showSurface ? (
+          <>
+            {/* Day-side surface: lit by the scene sun with ocean specular and relief. */}
+            <mesh name="earth-surface" renderOrder={0}>
+              <sphereGeometry args={[1, 128, 128]} />
+              <meshPhongMaterial
+                map={dayMap}
+                normalMap={normalMap}
+                normalScale={normalScale}
+                specularMap={specularMap}
+                specular={specularColor}
+                shininess={26}
+              />
+            </mesh>
 
-        {/* Night-side city lights, masked to the side facing away from the sun. */}
-        <mesh name="earth-night-lights" scale={NIGHT_LIGHTS_RADIUS} renderOrder={1}>
-          <sphereGeometry args={[1, 96, 96]} />
-          <primitive object={nightMaterial} attach="material" />
-        </mesh>
+            {/* Night-side city lights, masked to the side facing away from the sun. */}
+            <mesh name="earth-night-lights" scale={NIGHT_LIGHTS_RADIUS} renderOrder={1}>
+              <sphereGeometry args={[1, 96, 96]} />
+              <primitive object={nightMaterial} attach="material" />
+            </mesh>
 
-        {/* Cloud layer, slightly above the surface and rotating with the Earth. */}
-        <mesh name="earth-clouds" scale={CLOUD_LAYER_RADIUS} renderOrder={2}>
-          <sphereGeometry args={[1, 96, 96]} />
-          <meshPhongMaterial
-            map={cloudsMap}
-            transparent
-            opacity={0.72}
-            depthWrite={false}
-            specular={undefined}
-            shininess={0}
-          />
-        </mesh>
+            {/* Cloud layer, slightly above the surface and rotating with the Earth. */}
+            <mesh name="earth-clouds" scale={CLOUD_LAYER_RADIUS} renderOrder={2}>
+              <sphereGeometry args={[1, 96, 96]} />
+              <meshPhongMaterial
+                map={cloudsMap}
+                transparent
+                opacity={0.64}
+                depthWrite={false}
+                specular={undefined}
+                shininess={0}
+              />
+            </mesh>
+          </>
+        ) : null}
       </group>
 
       {/* Outer atmosphere: back-side additive shell with a soft limb gradient. */}
-      <mesh name="earth-atmosphere" scale={ATMOSPHERE_RADIUS} renderOrder={3}>
-        <sphereGeometry args={[1, 64, 64]} />
-        <primitive object={atmosphereMaterial} attach="material" />
-      </mesh>
+      {showAtmosphere ? (
+        <mesh name="earth-atmosphere" scale={ATMOSPHERE_RADIUS} renderOrder={3}>
+          <sphereGeometry args={[1, 64, 64]} />
+          <primitive object={atmosphereMaterial} attach="material" />
+        </mesh>
+      ) : null}
     </>
   );
 }

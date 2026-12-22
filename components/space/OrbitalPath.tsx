@@ -18,7 +18,9 @@ const ORBIT_SAMPLE_COUNT = 180;
 /**
  * Closed orbital track for one circular orbital plane, sampled from the same
  * two-body model that moves the satellites. In the inertial scene the track is
- * static; the Earth rotates beneath it.
+ * static; the Earth rotates beneath it. Selected satellites add a thin white
+ * overlay track so the active orbital plane is distinct without hiding its
+ * plane colour.
  */
 export function OrbitalPath({ orbit, color, highlighted }: OrbitalPathProps) {
   const geometry = useMemo(() => {
@@ -36,14 +38,27 @@ export function OrbitalPath({ orbit, color, highlighted }: OrbitalPathProps) {
   }, [geometry]);
 
   return (
-    <lineLoop geometry={geometry} name="orbital-path" renderOrder={4}>
-      <lineBasicMaterial
-        color={color}
-        transparent
-        opacity={highlighted ? 0.78 : 0.36}
-        depthWrite={false}
-        toneMapped={false}
-      />
-    </lineLoop>
+    <>
+      <lineLoop geometry={geometry} name="orbital-path" renderOrder={4}>
+        <lineBasicMaterial
+          color={color}
+          transparent
+          opacity={highlighted ? 0.86 : 0.3}
+          depthWrite={false}
+          toneMapped={false}
+        />
+      </lineLoop>
+      {highlighted ? (
+        <lineLoop geometry={geometry} name="orbital-path-selected" renderOrder={4}>
+          <lineBasicMaterial
+            color="#e0f2fe"
+            transparent
+            opacity={0.35}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </lineLoop>
+      ) : null}
+    </>
   );
 }

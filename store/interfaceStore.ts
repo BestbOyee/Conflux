@@ -62,6 +62,10 @@ export interface InterfaceStore {
   onboardingDismissed: boolean;
   /** Guided experiment selected in the Experiments catalog. */
   selectedGuidedTrackId: string | null;
+  /** Concept explanation currently shown in the shared explanation dialog. */
+  activeExplanationId: string | null;
+  /** Persistent "What am I looking at?" help panel visibility. */
+  whatAmILookingAtOpen: boolean;
   setSidebarOpen(open: boolean): void;
   toggleSidebar(): void;
   setWorkspaceMode(mode: WorkspaceMode): void;
@@ -80,6 +84,10 @@ export interface InterfaceStore {
   dismissOnboarding(): void;
   reopenOnboarding(): void;
   setSelectedGuidedTrackId(trackId: string | null): void;
+  openExplanation(explanationId: string): void;
+  closeExplanation(): void;
+  setWhatAmILookingAtOpen(open: boolean): void;
+  toggleWhatAmILookingAt(): void;
 }
 
 export const useInterfaceStore = create<InterfaceStore>()((set) => ({
@@ -95,6 +103,8 @@ export const useInterfaceStore = create<InterfaceStore>()((set) => ({
   onboardingOpen: false,
   onboardingDismissed: false,
   selectedGuidedTrackId: null,
+  activeExplanationId: null,
+  whatAmILookingAtOpen: false,
 
   setSidebarOpen(open) {
     set({ isSidebarOpen: open });
@@ -203,5 +213,21 @@ export const useInterfaceStore = create<InterfaceStore>()((set) => ({
 
   setSelectedGuidedTrackId(trackId) {
     set({ selectedGuidedTrackId: trackId });
+  },
+
+  openExplanation(explanationId) {
+    set({ activeExplanationId: explanationId });
+  },
+
+  closeExplanation() {
+    set({ activeExplanationId: null });
+  },
+
+  setWhatAmILookingAtOpen(open) {
+    set({ whatAmILookingAtOpen: open });
+  },
+
+  toggleWhatAmILookingAt() {
+    set((state) => ({ whatAmILookingAtOpen: !state.whatAmILookingAtOpen }));
   },
 }));

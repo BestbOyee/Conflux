@@ -489,6 +489,41 @@ Remaining limitations (honest):
   without overflow, but a dedicated mobile analytics simplification is still
   possible.
 
+## Phase 6 extension — CONFLUX Academy (complete)
+
+- [x] Pure typed tutorial domain in `lib/tutorial/**` (types, five missions /
+  33 steps, condition evaluator, observation projection, explanation registry,
+  versioned `StorageAdapter` storage).
+- [x] Tutorial store, provider observation/click bridge, compact spotlight
+  overlay with validated Continue/pause/exit/skip and mission-complete actions.
+- [x] `/academy` catalog with progress, resume/replay/reset, linked registered
+  scenarios, concept chips, and clear Academy vs normal experiment labeling.
+- [x] Shared explanation dialog and persistent "What am I looking at?" inspect/
+  search panel; explanation buttons in inspectors, controls, analytics cards,
+  and panels. All required concepts covered in one registry.
+- [x] Non-modal onboarding with three paths and dismissible first-time state.
+- [x] Mission scenario linkage through the real registry and launcher:
+  Global Ground Network, The Missing Satellite, and Experiment D; no scenario
+  logic duplicated.
+- [x] Tests for engine validation, incorrect actions, skipping, completion,
+  resume, persistence, reset, explanation lookup, real simulation interaction,
+  isolation, full five-mission workflow, onboarding, overlay, and provider.
+
+Remaining limitations:
+
+- Tutorial progress is saved, but per-step conversation/session interaction is
+  intentionally not persisted; reloading mid-step keeps the step and requires
+  the current-step action/explanation again if it happened in the previous
+  session. Completed steps and mission progress are preserved.
+- Mission 2's linked scenario policy loads Global Ground Network only when no
+  ground stations exist (or on replay); resuming an in-progress mission from
+  `/academy` restores the entry view, so a learner who exited from Analysis may
+  need to reopen a tab to match the current step.
+- On phones the sidebar navigation remains in a drawer; mission 4's Analysis
+  step hint mentions opening the menu first.
+- No automated browser E2E suite; manual browser verification is documented in
+  the phase report.
+
 ## Working agreements
 
 - Do not skip phases. A later UI must not display data that no model computes.

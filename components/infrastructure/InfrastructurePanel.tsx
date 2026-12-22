@@ -151,7 +151,11 @@ export function InfrastructurePanel() {
   };
 
   return (
-    <div className="flex w-full flex-col">
+    <div
+      className="flex w-full flex-col"
+      data-tutorial-id="context-panel"
+      data-explain-id="context-panel"
+    >
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <div className="flex items-center gap-2">
           <Layers aria-hidden="true" className="h-3.5 w-3.5 text-accent" strokeWidth={1.75} />
@@ -217,6 +221,8 @@ export function InfrastructurePanel() {
               type="button"
               role="tab"
               id={`context-tab-${tab.id}`}
+              data-tutorial-id={`context-tab-${tab.id}`}
+              data-explain-id={`context-tab-${tab.id}`}
               aria-selected={active}
               aria-controls={`context-panel-${tab.id}`}
               onClick={() => setInspectorTab(tab.id)}

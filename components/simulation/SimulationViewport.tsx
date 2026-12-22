@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  useRef,
+  type PointerEvent as ReactPointerEvent,
+  type WheelEvent as ReactWheelEvent,
+} from "react";
 import dynamic from "next/dynamic";
 import { LoaderCircle, X } from "lucide-react";
 import {
@@ -13,6 +18,7 @@ import {
 } from "@/components/space/networkVisuals";
 import { SATELLITE_CATEGORY_COLORS } from "@/components/space/satelliteVisuals";
 import { useInterfaceStore } from "@/store/interfaceStore";
+import { useTutorialStore } from "@/store/tutorialStore";
 import { LayerControls } from "./LayerControls";
 import { SimulationStatus } from "./SimulationStatus";
 
@@ -42,9 +48,77 @@ export function SimulationViewport() {
   const previewInfrastructure = useInterfaceStore((state) => state.previewInfrastructure);
   const clearAnalysisVisuals = useInterfaceStore((state) => state.clearAnalysisVisuals);
   const hasAnalysisOverlay = analysisHighlight !== null || previewInfrastructure !== null;
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const rotateRecordedRef = useRef(false);
+  const pinchRef = useRef<{ distance: number; recorded: boolean } | null>(null);
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    rotateRecordedRef.current = false;
+    if (pointersRef.current.size === 2) {
+      const points = [...pointersRef.current.values()];
+      const first = points[0];
+      const second = points[1];
+      pinchRef.current =
+        first !== undefined && second !== undefined
+          ? { distance: Math.hypot(first.x - second.x, first.y - second.y), recorded: false }
+          : null;
+    }
+  };
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const previous = pointersRef.current.get(event.pointerId);
+    if (previous === undefined) return;
+    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointersRef.current.size === 1) {
+      if (
+        !rotateRecordedRef.current &&
+        Math.hypot(event.clientX - previous.x, event.clientY - previous.y) > 5
+      ) {
+        rotateRecordedRef.current = true;
+        useTutorialStore.getState().recordViewportInteraction("rotate");
+      }
+      return;
+    }
+    if (pointersRef.current.size >= 2) {
+      const points = [...pointersRef.current.values()];
+      const first = points[0];
+      const second = points[1];
+      if (first === undefined || second === undefined) return;
+      const distance = Math.hypot(first.x - second.x, first.y - second.y);
+      if (pinchRef.current === null) {
+        pinchRef.current = { distance, recorded: false };
+      } else if (!pinchRef.current.recorded && Math.abs(distance - pinchRef.current.distance) > 8) {
+        pinchRef.current.recorded = true;
+        useTutorialStore.getState().recordViewportInteraction("zoom");
+      }
+    }
+  };
+
+  const handlePointerEnd = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    pointersRef.current.delete(event.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
+    rotateRecordedRef.current = false;
+  };
+
+  const handleWheel = (event: ReactWheelEvent<HTMLDivElement>): void => {
+    if (event.deltaY !== 0) {
+      useTutorialStore.getState().recordViewportInteraction("zoom");
+    }
+  };
 
   return (
-    <div className="absolute inset-0 overflow-hidden bg-void">
+    <div
+      data-tutorial-id="viewport"
+      data-explain-id="viewport"
+      className="absolute inset-0 overflow-hidden bg-void"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
+      onWheel={handleWheel}
+    >
       <EarthScene />
 
       {/* Overlay layer: never blocks pointer or wheel input to the 3D canvas. */}

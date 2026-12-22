@@ -524,6 +524,95 @@ over the existing stores, engine events, and analytics modules.
 - The timeline shows live event markers only; no scrubber is provided because
   the engine has no historical state reconstruction.
 
+## 6.2 Phase 6 extension — CONFLUX Academy
+
+CONFLUX Academy adds interactive education, onboarding, and contextual help over
+the existing simulation, network, disruption, analytics, and optimization
+modules. It adds no physics and never fabricates simulation outcomes.
+
+### Boundary and flow
+
+```text
+real stores (simulation, interface, analytics)
+        │ read-only projection
+        ▼
+TutorialProvider ── buildTutorialObservation ──► tutorialStore.sync()
+        │ captures real annotated clicks                   │
+        │ [data-tutorial-action] / [data-tutorial-param]   ▼
+        └──────────────────────────────────────► pure tutorialEngine.evaluateStepCompletion
+                                                           │
+TutorialOverlay / AcademyCatalog / ExplanationDialog ◄──────┘
+```
+
+- `lib/tutorial/**` is pure TypeScript with no React, Zustand, storage, or
+  simulation imports. It contains `types/tutorial.ts` contracts,
+  `tutorialMissions.ts` (5 missions / 33 steps), `tutorialEngine.ts` (condition
+  evaluation and progress transitions), `observation.ts` (live-state projection),
+  `explanationRegistry.ts` (concepts and interface/entity copy), and
+  `tutorialStorage.ts`.
+- `store/tutorialStore.ts` is created by `createTutorialStore(storage)` returning
+  a Zustand hook with `getState`/`subscribe`; `useTutorialStore` uses a
+  `StorageAdapter`-backed `tutorialStorage`. It persists progress and records
+  session interactions, but never calls simulation or scenario mutation actions.
+- `components/tutorial/TutorialProvider.tsx` mounts once in `AppShell`. It
+  subscribes to simulation, interface, analytics, and tutorial stores, coalesces
+  observation updates through a microtask, skips work when no step is active or a
+  step is already validated, and records capture-phase clicks on annotated real
+  controls. `useAcademyLauncher` is the only tutorial code that changes workspace
+  view/scenario: it loads registered scenarios by id and starts/replays/resumes
+  missions.
+- `TutorialOverlay` measures the first visible target selector (and skips
+  off-viewport/offscreen elements), positions a compact card beside or above/
+  below the target, and uses a pointer-events-none spotlight shadow so the
+  application stays interactive. Continue is disabled until `stepComplete` is
+  true. Optional steps expose Skip; core steps (`allowSkip: false`) do not.
+  Pause shows a resume pill; exit hides the overlay while keeping saved position.
+- `AcademyCatalog` (`/academy`) lists all five missions with progress, linked
+  registered scenario names, concept chips, resume/replay/start actions, and a
+  confirmed progress reset. It labels Academy missions as guided tutorials and
+  normal experiments as open-ended.
+- `components/onboarding/OnboardingDialog.tsx` is a non-modal dismissible
+  floating card with three paths: start Academy, open The Missing Satellite, or
+  explore independently. First-time dismissal is stored separately.
+- `ExplanationButton` + `openExplanationForUser` open `ExplanationDialog` and
+  record the opened concept for tutorial validation. `WhatAmILookingAt` is a
+  persistent header-triggered help panel showing selected-entity live data,
+  interface-element explanations, search across both registries, and an inspect
+  mode that reads `data-explain-id` from controls while still allowing clicks.
+
+### Persistence and validation
+
+- Tutorial key `conflux:tutorial-progress:v1` is a versioned JSON envelope on
+  the shared `StorageAdapter`, separate from `conflux.scenarios.v1`, working
+  scenarios, layer preferences, and onboarding dismissal. `resetProgress` removes
+  only this key and leaves simulation and saved scenarios unchanged.
+- Saved fields: active mission/step, `stepComplete`, completed mission ids,
+  skipped step ids, overlay visibility, paused, started. Corrupt/wrong-version/
+  foreign payloads load as no progress; normalization filters unknown ids and
+  rejects invalid mission/step pairings.
+- Completion conditions are typed: action, viewport, selection, panel,
+  parameter change, real user disruption, metric/threshold/baseline comparison,
+  optimizer result, event review, explanation opened, and all/any composition.
+  A step may also require a scenario id or minimum infrastructure counts; failed
+  requirements show a warning and block validation. Next-step rules can branch
+  conditionally. Continue never completes an unvalidated step.
+
+### Tests
+
+- `tests/tutorialEngine.test.ts` — mission/step coverage, registry completeness
+  and lookup, every condition type, incorrect actions, requirement mismatch,
+  Continue gating, optional/core skipping, pause/resume/exit/replay, branching,
+  normalization.
+- `tests/tutorialPersistence.test.ts` — save/load current step, skips, pause,
+  completion, replay, reset, corrupt/version handling, and isolation from
+  simulation state and saved scenario storage.
+- `tests/tutorialWorkflow.test.ts` — real-engine five-mission workflow including
+  scenario loads, satellite selection, a real satellite disable, event review,
+  baseline/analytics metrics, and real optimizer execution.
+- `tests/tutorialComponents.test.tsx` — onboarding three paths, overlay gating/
+  pause/skip/complete, explanation dialog and help panel, inspector explanation
+  access, real disable UI action, and provider click-recording wiring.
+
 ## 7. Performance strategy
 
 - High-frequency clock reads happen inside the R3F render loop without React
@@ -559,7 +648,7 @@ over the existing stores, engine events, and analytics modules.
   `resolve.tsconfigPaths` (no extra path plugin). Config: `vitest.config.mts`.
 - React Testing Library covers navigation, layer controls, contextual panel,
   status badges, dialogs, and toast components in addition to pure-module tests.
-- Suites (26 files, 277 tests):
+- Suites (30 files, 312 tests):
   - `tests/simulationClock.test.ts` — construction, validation, accumulation,
     clamping, backlog, stepping, reset, deterministic slicing, snapshots.
   - `tests/coordinateTransforms.test.ts` — units, geodetic/ECEF/ECI round trips,
@@ -620,8 +709,16 @@ over the existing stores, engine events, and analytics modules.
     initial metrics, live progress/reset.
   - `tests/workingScenario.test.ts` — working-scenario isolation and reset,
     optimizer progress callback, baseline preservation.
-  - `tests/phase6Components.test.tsx` — navigation modes, layer popover,
+    - `tests/phase6Components.test.tsx` — navigation modes, layer popover,
     contextual panel tabs/selection, badges, dialog, toast live region.
+  - `tests/tutorialEngine.test.ts` — missions, explanation registry, all typed
+    conditions, validation, skipping, progression, branching, normalization.
+  - `tests/tutorialPersistence.test.ts` — persistence, resume/exit/replay/reset,
+    corrupt data handling, isolation from simulation and saved scenarios.
+  - `tests/tutorialWorkflow.test.ts` — complete five-mission workflow against the
+    real simulation, disruption, analytics, and optimizer state.
+  - `tests/tutorialComponents.test.tsx` — onboarding, overlay gating/pause/skip,
+    explanation dialog/help panel, inspector access, provider click wiring.
 
 ## 9. Application shell and routes
 
@@ -631,6 +728,7 @@ over the existing stores, engine events, and analytics modules.
 | `/simulation` | Active | Primary 3D workspace with Earth, satellites, ground stations, active/failed links, controls, timeline, inspectors, disruption controls/history/analysis, network metrics, station management, scenario selector |
 | `/experiments` | Active | Scenario Lab catalog for Experiments A–D with objectives, criteria, and buttons to open Simulation or Analytics |
 | `/analytics` | Active | Resilience workspace with Overview, Bottlenecks, Optimize, My Design, Compare, and Time Series tabs; 3D highlight/preview links to `/simulation` |
+| `/academy` | Active | CONFLUX Academy catalog: five guided missions, saved progress, resume/replay, linked registered scenarios, concept chips, reset progress |
 
 The shell is responsive: desktop shows a fixed 224 px sidebar, viewport, control
 dock, and 360 px inspector; small screens and tablets hide the sidebar behind a

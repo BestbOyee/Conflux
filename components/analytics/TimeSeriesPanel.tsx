@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { Activity, Play } from "lucide-react";
+import { ExplanationButton } from "@/components/education/ExplanationButton";
 import { evaluateConfigurationTimeSeries } from "@/lib/simulation/analysis/evaluation";
 import { formatElapsedSeconds } from "@/lib/format/time";
 import type {
@@ -88,13 +89,15 @@ export function TimeSeriesPanel({
   }, [result]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-explain-id="time-series-panel">
       <section className={CARD}>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <div className="flex items-center gap-1.5">
               <Activity aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
               <div className={LABEL}>Multi-time resilience evaluation</div>
+              <ExplanationButton explanationId="resilience" />
+              <ExplanationButton explanationId="coverage" />
             </div>
             <p className="mt-1 max-w-3xl text-[10px] leading-relaxed text-ink-faint">
               Evaluate {scenarioName} over a defined simulation interval. Orbital geometry changes over time, so a single snapshot can miss outages.

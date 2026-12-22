@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, ChevronDown, RotateCcw, Zap } from "lucide-react";
 import { MAX_NODE_DEMAND_MBPS } from "@/lib/simulation/shared/constants";
 import { nodeKey } from "@/lib/simulation/network/communicationGraph";
+import { ExplanationButton } from "@/components/education/ExplanationButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useFeedbackStore } from "@/store/feedbackStore";
 import { useInterfaceStore } from "@/store/interfaceStore";
@@ -145,7 +146,11 @@ export function DisruptionPanel() {
   };
 
   return (
-    <section className="border-b border-line px-4 py-4" aria-label="Disruption controls">
+    <section
+      className="border-b border-line px-4 py-4"
+      aria-label="Disruption controls"
+      data-explain-id="disruption-controls"
+    >
       <div className="flex items-center justify-between gap-2">
         <h3 className={SECTION_LABEL_CLASS}>Disruption controls</h3>
         <button
@@ -169,6 +174,10 @@ export function DisruptionPanel() {
             Workflow: select a target → configure or choose a disruption → apply it → inspect Event
             history and consequences below → restore or reset.
           </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <ExplanationButton explanationId="cascading-failures" mode="chip" />
+            <ExplanationButton explanationId="redundancy" mode="chip" />
+          </div>
           <label className="flex cursor-pointer items-center gap-2 text-[10px] text-ink-muted">
             <input
               type="checkbox"
@@ -207,6 +216,7 @@ export function DisruptionPanel() {
             <div className="mt-2 grid grid-cols-2 gap-1.5">
               <button
                 type="button"
+                data-tutorial-id="disruption-disable-satellite"
                 disabled={satellite === undefined || satelliteOffline}
                 onClick={() => {
                   if (satellite === undefined) return;

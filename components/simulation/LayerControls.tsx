@@ -52,9 +52,10 @@ export function LayerControls() {
   ];
 
   return (
-    <div className="pointer-events-auto relative">
+    <div className="pointer-events-auto relative" data-explain-id="layer-controls">
       <button
         type="button"
+        data-tutorial-id="layer-controls-toggle"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-controls="layer-controls-panel"
@@ -104,6 +105,7 @@ export function LayerControls() {
                         <input
                           id={`layer-${layer.id}`}
                           type="checkbox"
+                          data-tutorial-param="layer-visibility"
                           checked={layers[id]}
                           onChange={() => toggleLayer(id)}
                           className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer accent-sky-400"

@@ -143,7 +143,7 @@ export function ResilienceWorkspace() {
   };
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="h-full overflow-y-auto" data-explain-id="analytics-workspace">
       <div className="mx-auto w-full max-w-[1400px] px-4 pb-16 pt-4 sm:px-6">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -232,6 +232,7 @@ export function ResilienceWorkspace() {
                   key={entry.id}
                   type="button"
                   role="tab"
+                  data-tutorial-id={`analytics-tab-${entry.id}`}
                   aria-selected={active}
                   onClick={() => selectTab(entry.id)}
                   className={cn(

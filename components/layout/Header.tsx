@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleHelp, Menu } from "lucide-react";
+import { CircleHelp, Menu, ScanSearch } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useSimulationClock } from "@/hooks/useSimulationClock";
 import { formatSpeedMultiplier, formatUtcTimestamp } from "@/lib/format/time";
@@ -11,6 +11,7 @@ const ROUTE_TITLES: Record<string, { section: string; title: string; shortTitle:
   "/simulation": { section: "Workspace", title: "Simulation Workspace", shortTitle: "Simulation" },
   "/experiments": { section: "Workspace", title: "Guided Experiments", shortTitle: "Experiments" },
   "/analytics": { section: "Workspace", title: "Resilience Analysis", shortTitle: "Analysis" },
+  "/academy": { section: "Learn", title: "CONFLUX Academy", shortTitle: "Academy" },
 };
 
 export function Header() {
@@ -19,11 +20,13 @@ export function Header() {
   const setSidebarOpen = useInterfaceStore((state) => state.setSidebarOpen);
   const workspaceMode = useInterfaceStore((state) => state.workspaceMode);
   const reopenOnboarding = useInterfaceStore((state) => state.reopenOnboarding);
+  const whatAmILookingAtOpen = useInterfaceStore((state) => state.whatAmILookingAtOpen);
+  const toggleWhatAmILookingAt = useInterfaceStore((state) => state.toggleWhatAmILookingAt);
 
   const baseRoute =
     ROUTE_TITLES[pathname] ?? { section: "CONFLUX", title: "Workspace", shortTitle: "Workspace" };
   const route =
-    pathname === "/experiments"
+    pathname === "/experiments" || pathname === "/academy"
       ? baseRoute
       : workspaceMode === "infrastructure" && pathname === "/simulation"
         ? { section: "Workspace", title: "Infrastructure Workspace", shortTitle: "Infrastructure" }
@@ -62,7 +65,25 @@ export function Header() {
         </h1>
       </div>
 
-      <div className="ml-auto flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <button
+          type="button"
+          onClick={toggleWhatAmILookingAt}
+          aria-label="What am I looking at?"
+          aria-pressed={whatAmILookingAtOpen}
+          title="What am I looking at?"
+          data-explain-id="what-am-i-looking-at"
+          className={cn(
+            "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-[10px] font-medium transition-colors sm:px-2.5",
+            whatAmILookingAtOpen
+              ? "border-accent/45 bg-accent/10 text-accent-strong"
+              : "border-line text-ink-muted hover:bg-white/[0.04] hover:text-ink",
+          )}
+        >
+          <ScanSearch aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span className="hidden xl:inline">What am I looking at?</span>
+        </button>
+
         <button
           type="button"
           onClick={() => reopenOnboarding()}
@@ -74,6 +95,7 @@ export function Header() {
         </button>
 
         <div
+          data-explain-id="header-clock"
           className="flex items-center gap-2 rounded-md border border-line bg-panel/60 px-2.5 py-1.5 sm:gap-2.5 sm:px-3"
           aria-label="Simulation clock"
         >

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { History } from "lucide-react";
+import { ExplanationButton } from "@/components/education/ExplanationButton";
 import { formatElapsedSeconds } from "@/lib/format/time";
 import { cn } from "@/lib/utils/cn";
 import { useSimulationStore } from "@/store/simulationStore";
@@ -49,9 +50,17 @@ export function EventHistory() {
     eventHistory.find((record) => record.id === selectedId) ?? latest ?? null;
 
   return (
-    <section className="border-b border-line px-4 py-4" aria-label="Event history">
-      <div className="flex items-baseline justify-between gap-2">
-        <h3 className={SECTION_LABEL_CLASS}>Event history</h3>
+    <section
+      className="border-b border-line px-4 py-4"
+      aria-label="Event history"
+      data-tutorial-id="event-history"
+      data-explain-id="event-history"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <h3 className={SECTION_LABEL_CLASS}>Event history</h3>
+          <ExplanationButton explanationId="cascading-failures" />
+        </div>
         <span className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-faint">
           <History aria-hidden="true" className="h-3 w-3" strokeWidth={1.75} />
           {eventHistory.length} {eventHistory.length === 1 ? "event" : "events"}
@@ -74,6 +83,7 @@ export function EventHistory() {
                 <li key={record.id}>
                   <button
                     type="button"
+                    data-tutorial-action="review-event"
                     onClick={() => setSelectedId(record.id)}
                     aria-pressed={isSelected}
                     className={cn(

@@ -116,7 +116,12 @@ export function SatelliteManager() {
   };
 
   return (
-    <section className="border-b border-line px-4 py-4" aria-label="Satellite management">
+    <section
+      className="border-b border-line px-4 py-4"
+      aria-label="Satellite management"
+      data-tutorial-id="satellite-manager"
+      data-explain-id="satellite-manager"
+    >
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="cf-section-label">Satellites</h3>
         <span className="font-mono text-[10px] tabular-nums text-ink-faint">

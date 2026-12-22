@@ -18,6 +18,7 @@ import { useFeedbackStore } from "@/store/feedbackStore";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import { useSimulationStore } from "@/store/simulationStore";
 import type { OperationalStatus, Satellite } from "@/types/space";
+import { ExplanationButton } from "@/components/education/ExplanationButton";
 import { OrbitEditor } from "./OrbitEditor";
 
 const RAD_TO_DEG = 180 / Math.PI;
@@ -78,19 +79,25 @@ function formatPeriod(seconds: number): string {
   return `${(seconds / 60).toFixed(2)} min`;
 }
 
-function MetricTile({ label, value }: { label: string; value: string }) {
+function MetricTile({ label, value, explanationId }: { label: string; value: string; explanationId?: string }) {
   return (
     <div className="rounded border border-line/70 bg-panel/40 px-2 py-1.5">
-      <div className="text-[9px] font-medium uppercase tracking-[0.12em] text-ink-faint">{label}</div>
+      <div className="flex items-center gap-1 text-[9px] font-medium uppercase tracking-[0.12em] text-ink-faint">
+        <span>{label}</span>
+        {explanationId !== undefined ? <ExplanationButton explanationId={explanationId} /> : null}
+      </div>
       <div className="mt-1 font-mono text-[11px] leading-none tabular-nums text-ink">{value}</div>
     </div>
   );
 }
 
-function DataRow({ term, value }: { term: string; value: string }) {
+function DataRow({ term, value, explanationId }: { term: string; value: string; explanationId?: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <dt className="shrink-0 text-ink-faint">{term}</dt>
+      <dt className="flex shrink-0 items-center gap-1 text-ink-faint">
+        <span>{term}</span>
+        {explanationId !== undefined ? <ExplanationButton explanationId={explanationId} /> : null}
+      </dt>
       <dd className="text-right font-mono text-[10px] leading-relaxed tabular-nums text-ink-muted">{value}</dd>
     </div>
   );
@@ -186,7 +193,11 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
   };
 
   return (
-    <div className="mt-3 overflow-hidden rounded-md border border-line bg-void/40">
+    <div
+      className="mt-3 overflow-hidden rounded-md border border-line bg-void/40"
+      data-tutorial-id="satellite-inspector"
+      data-explain-id="satellite-inspector"
+    >
       <div className="flex items-start justify-between gap-2 border-b border-line px-3 py-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -214,15 +225,15 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
 
       <div className="space-y-3 px-3 py-3">
         <div className="grid grid-cols-2 gap-2">
-          <MetricTile label="Altitude" value={formatKilometers(geodetic.altitudeMeters, 1)} />
+          <MetricTile label="Altitude" value={formatKilometers(geodetic.altitudeMeters, 1)} explanationId="orbital-altitude" />
           <MetricTile label="Speed" value={formatSpeed(speedMetersPerSecond)} />
           <MetricTile label="Latitude" value={formatLatitude(geodetic.latitudeRad)} />
           <MetricTile label="Longitude" value={formatLongitude(geodetic.longitudeRad)} />
         </div>
 
         <dl className="space-y-1.5 text-[11px]">
-          <DataRow term="Orbital period" value={formatPeriod(periodSeconds)} />
-          <DataRow term="Inclination" value={formatDegrees(satellite.orbit.inclinationRad)} />
+          <DataRow term="Orbital period" value={formatPeriod(periodSeconds)} explanationId="orbital-period" />
+          <DataRow term="Inclination" value={formatDegrees(satellite.orbit.inclinationRad)} explanationId="orbital-inclination" />
           <DataRow term="RAAN" value={formatDegrees(normalizeAngleRad(satellite.orbit.raanRad))} />
           <DataRow
             term="Orbital plane"
@@ -238,9 +249,13 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
         </dl>
 
         <div className="border-t border-line/70 pt-2.5">
-          <h4 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
-            Network connectivity
-          </h4>
+          <div className="flex items-center gap-1.5">
+            <h4 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
+              Network connectivity
+            </h4>
+            <ExplanationButton explanationId="network-connectivity" />
+            <ExplanationButton explanationId="redundancy" />
+          </div>
           {connectivity !== null ? (
             <>
               <div className="mt-1.5 flex items-start gap-1.5 text-[11px] text-ink-muted">
@@ -357,6 +372,7 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
         <div className="border-t border-line/70 pt-2.5">
           <button
             type="button"
+            data-tutorial-id="disable-selected-satellite"
             onClick={handleToggle}
             className={`inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border text-[11px] font-medium transition-colors ${
               offline

@@ -7,6 +7,7 @@ import {
   SCENARIO_SUMMARIES,
   createScenarioById,
 } from "@/lib/scenarios/scenarioRegistry";
+import { ExplanationButton } from "@/components/education/ExplanationButton";
 import { configurationFromScenario } from "@/lib/simulation/analysis/configuration";
 import { compareConfigurations } from "@/lib/simulation/analysis/comparison";
 import { createDefaultDisruptionTests } from "@/lib/simulation/analysis/disruptionTesting";
@@ -240,13 +241,14 @@ export function ComparisonPanel({
     : null;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-explain-id="comparison-panel">
       <section className={CARD}>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <div className="flex items-center gap-1.5">
               <GitCompareArrows aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
               <div className={LABEL}>Scenario comparison</div>
+              <ExplanationButton explanationId="optimization" />
             </div>
             <p className="mt-1 max-w-3xl text-[10px] leading-relaxed text-ink-faint">
               Both configurations are evaluated at the same absolute epoch and the same simulation sample times, with the same weights,
@@ -362,6 +364,7 @@ export function ComparisonPanel({
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
+            data-tutorial-action="run-comparison"
             onClick={runComparison}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-accent/40 bg-accent/10 px-3 py-1.5 text-[11px] font-medium text-accent-strong hover:bg-accent/15"
           >
@@ -403,7 +406,11 @@ export function ComparisonPanel({
           </section>
 
           <section className={CARD}>
-            <div className={LABEL}>Metrics under equivalent conditions</div>
+            <div className="flex items-center gap-1.5">
+              <div className={LABEL}>Metrics under equivalent conditions</div>
+              <ExplanationButton explanationId="resilience" />
+              <ExplanationButton explanationId="coverage" />
+            </div>
             <div className="mt-2 overflow-x-auto">
               <table className="w-full min-w-[620px] border-collapse text-left text-[10px]">
                 <thead className="text-[9px] uppercase tracking-[0.1em] text-ink-faint">

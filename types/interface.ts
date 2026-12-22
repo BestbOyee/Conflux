@@ -7,6 +7,14 @@ export type WorkspaceMode =
   | "analysis"
   | "optimization";
 
+export type AnalyticsTabId =
+  | "overview"
+  | "bottlenecks"
+  | "optimize"
+  | "design"
+  | "compare"
+  | "time";
+
 export type InspectorTabId = "inspect" | "manage" | "network";
 
 export type VisualizationLayerId =

@@ -9,6 +9,7 @@ import {
   formatMegabitsPerSecond,
   formatPercent,
 } from "@/lib/format/geo";
+import { ExplanationButton } from "@/components/education/ExplanationButton";
 import { useSimulationStore } from "@/store/simulationStore";
 
 function MetricTile({ label, value }: { label: string; value: string }) {
@@ -79,7 +80,10 @@ export function LinkInspector({ linkId, onClear }: { linkId: string; onClear: ()
       : "border-line bg-void/40 text-ink-faint";
 
   return (
-    <div className="mt-3 overflow-hidden rounded-md border border-line bg-void/40">
+    <div
+      className="mt-3 overflow-hidden rounded-md border border-line bg-void/40"
+      data-explain-id="link-inspector"
+    >
       <div className="flex items-start justify-between gap-2 border-b border-line px-3 py-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -110,6 +114,10 @@ export function LinkInspector({ linkId, onClear }: { linkId: string; onClear: ()
 
       <div className="space-y-3 px-3 py-3">
         <p className="text-[10px] leading-relaxed text-ink-muted">{statusLabel}.</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <ExplanationButton explanationId="communication-links" mode="chip" />
+          <ExplanationButton explanationId="line-of-sight" mode="chip" />
+        </div>
 
         {link !== undefined ? (
           <>

@@ -804,3 +804,35 @@ steps) and remain labelled heuristic best-found, not global optimal.
 spam. Guidance never blocks returning users permanently. The interface does not
 pretend unsupported historical reconstruction exists; adding real scrubbing
 later requires a replay/history architecture first.
+
+---
+
+## ADR-034 — Pure typed Academy engine over live observations, separate persistence
+
+**Date:** 2026-12-21 · **Status:** Accepted
+
+**Context:** CONFLUX Academy needed five interactive missions, contextual
+explanations, persistent progress, and first-time onboarding integrated with the
+real simulation, without fake demonstrations, a static tutorial site, or an AI
+chatbot.
+
+**Decision:** Put mission definitions, condition evaluation, observation
+projection, explanation copy, and storage normalization in pure
+`lib/tutorial/**` modules. A `TutorialProvider` feeds live observations from the
+simulation, interface, and analytics stores and records clicks on annotated real
+controls; completion is validated only against that observation plus recorded
+real interactions. Continue cannot complete a step. Core interaction steps
+cannot be skipped. Progress lives in its own Zustand store persisted through the
+shared `StorageAdapter` under `conflux:tutorial-progress:v1`, separate from
+simulation state and saved scenarios. Missions reference registered scenario ids
+and reuse their loading policies; `useAcademyLauncher` is the only tutorial code
+that loads a scenario. The overlay is a compact non-blocking spotlight card;
+concept and interface copy live in one registry used by inspectors, analytics,
+the tutorial card, and the persistent "What am I looking at?" help control.
+
+**Consequences:** Missions can be added without new engine/scenario logic and
+are tested at engine, persistence, full-workflow, and component levels. Tutorial
+validation cannot invent simulator values or mutate saved scenarios. The
+tutorial observes the current snapshot plus per-step session interactions; it
+does not reconstruct historical states. First-time onboarding is non-modal and
+reopenable from the header help button.

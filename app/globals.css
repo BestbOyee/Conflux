@@ -262,6 +262,22 @@
   }
 }
 
+/* "What am I looking at?" inspect mode: mark inspectable elements without
+   changing layout or intercepting normal interaction. */
+body[data-help-inspect="true"] [data-explain-id] {
+  cursor: help;
+}
+
+body[data-help-inspect="true"] [data-explain-id]:hover {
+  outline: 1px dashed color-mix(in srgb, var(--color-accent) 80%, transparent);
+  outline-offset: 2px;
+}
+
+body[data-help-inspect="true"] [data-explain-id]::after {
+  content: "";
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

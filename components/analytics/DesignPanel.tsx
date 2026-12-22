@@ -7,6 +7,7 @@ import {
   cloneInfrastructureConfiguration,
   validateConfigurationStructure,
 } from "@/lib/simulation/analysis/configuration";
+import { ExplanationButton } from "@/components/education/ExplanationButton";
 import { evaluateConfigurationAtTimes } from "@/lib/simulation/analysis/evaluation";
 import { runDisruptionTestSuite } from "@/lib/simulation/analysis/disruptionTesting";
 import {
@@ -239,7 +240,7 @@ export function DesignPanel({
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-explain-id="design-panel">
       <section className={CARD}>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -248,6 +249,7 @@ export function DesignPanel({
               <div className={LABEL}>
                 {experimentMode ? "My design · interactive configuration" : "Configuration builder"}
               </div>
+              <ExplanationButton explanationId="optimization" />
             </div>
             <p className="mt-1 max-w-3xl text-[10px] leading-relaxed text-ink-faint">
               Select proposed additions or changes. Every metric is recomputed by an isolated engine at t = 0, 30, and 60 minutes.

@@ -8,6 +8,7 @@ import {
   cloneInfrastructureConfiguration,
   validateConfigurationStructure,
 } from "@/lib/simulation/analysis/configuration";
+import { ExplanationButton } from "@/components/education/ExplanationButton";
 import { createDefaultCandidateSet } from "@/lib/simulation/optimization/candidates";
 import { describeOptimizationAction } from "@/lib/simulation/optimization/optimizer";
 import type {
@@ -350,7 +351,7 @@ export function OptimizationPanel({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-explain-id="optimization-panel">
       {experiment !== null ? (
         <section className="rounded-lg border border-accent/25 bg-accent/[0.05] p-3 text-[10px] leading-relaxed text-ink-muted">
           <div className="font-semibold uppercase tracking-[0.14em] text-accent-strong">
@@ -369,6 +370,7 @@ export function OptimizationPanel({
           <div className="flex items-center gap-1.5">
             <Settings2 aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
             <div className={LABEL}>Optimization controls</div>
+            <ExplanationButton explanationId="optimization" />
           </div>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             <Field label="Objective">
@@ -480,6 +482,7 @@ export function OptimizationPanel({
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               type="button"
+              data-tutorial-id="run-optimizer"
               onClick={runOptimization}
               disabled={running}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-accent/40 bg-accent/10 px-3 py-1.5 text-[11px] font-medium text-accent-strong hover:bg-accent/15 disabled:cursor-not-allowed disabled:opacity-50"

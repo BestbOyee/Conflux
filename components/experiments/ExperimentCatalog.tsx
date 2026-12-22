@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
+  GraduationCap,
   ChartNoAxesCombined,
   CheckCircle2,
   Circle,
@@ -152,7 +153,7 @@ export function ExperimentCatalog() {
   };
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="h-full overflow-y-auto" data-explain-id="experiments-catalog">
       <div className="mx-auto w-full max-w-[1240px] px-4 pb-16 pt-4 sm:px-6">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -168,8 +169,25 @@ export function ExperimentCatalog() {
             </p>
           </div>
           <div className="cf-panel px-3 py-2 text-[10px] text-ink-faint">
-            {GUIDED_EXPERIMENT_TRACKS.length} guided tracks ·{" "}
-            {new Set(GUIDED_EXPERIMENT_TRACKS.map((track) => track.scenarioId)).size} engine scenarios
+            <div>
+              {GUIDED_EXPERIMENT_TRACKS.length} guided tracks ·{" "}
+              {new Set(GUIDED_EXPERIMENT_TRACKS.map((track) => track.scenarioId)).size} engine scenarios
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line/70 pt-2">
+              <span>These are open-ended normal experiments.</span>
+              <button
+                type="button"
+                onClick={() => router.push("/academy")}
+                className="cf-btn h-7 text-[9px]"
+              >
+                <GraduationCap aria-hidden="true" className="h-3 w-3" />
+                Open CONFLUX Academy
+              </button>
+            </div>
+            <p className="mt-1.5 text-[9px] leading-relaxed text-ink-faint">
+              Academy missions are guided tutorials with validated steps and progress, using these
+              same registered scenarios.
+            </p>
           </div>
         </header>
 

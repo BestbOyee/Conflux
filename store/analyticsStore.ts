@@ -7,16 +7,11 @@ import type {
   OptimizationResult,
   ResilienceWeights,
 } from "@/types/analysis";
+import type { AnalyticsTabId } from "@/types/interface";
 import { DEFAULT_COVERAGE_UI } from "@/components/analytics/types";
 import type { CoverageUiState } from "@/components/analytics/types";
 
-export type AnalyticsTabId =
-  | "overview"
-  | "bottlenecks"
-  | "optimize"
-  | "design"
-  | "compare"
-  | "time";
+export type { AnalyticsTabId };
 
 interface StoredOptimizerResult {
   scenarioId: string;

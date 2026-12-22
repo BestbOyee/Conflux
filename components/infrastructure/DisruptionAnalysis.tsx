@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { Scale } from "lucide-react";
+import { ExplanationButton } from "@/components/education/ExplanationButton";
 import { formatMegabitsPerSecond, formatPercent } from "@/lib/format/geo";
 import {
   buildDisruptionComparison,
@@ -76,12 +77,17 @@ export function DisruptionAnalysis() {
   }, [satellites, groundStations]);
 
   return (
-    <section className="border-b border-line px-4 py-4" aria-label="Before-and-after analysis">
-      <div className="flex items-baseline justify-between gap-2">
+    <section
+      className="border-b border-line px-4 py-4"
+      aria-label="Before-and-after analysis"
+      data-explain-id="before-after-analysis"
+    >
+      <div className="flex items-center justify-between gap-2">
         <h3 className={SECTION_LABEL_CLASS}>Before / after</h3>
         <span className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-faint">
           <Scale aria-hidden="true" className="h-3 w-3" strokeWidth={1.75} />
           Baseline vs current
+          <ExplanationButton explanationId="baseline-performance" />
         </span>
       </div>
 

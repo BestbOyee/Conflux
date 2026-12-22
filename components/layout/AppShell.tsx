@@ -4,8 +4,12 @@ import { useEffect } from "react";
 import { X } from "lucide-react";
 import { useSimulationClockDriver } from "@/hooks/useSimulationClock";
 import { useInterfaceStore } from "@/store/interfaceStore";
+import { ExplanationDialog } from "@/components/education/ExplanationDialog";
+import { WhatAmILookingAt } from "@/components/education/WhatAmILookingAt";
 import { OnboardingDialog } from "@/components/onboarding/OnboardingDialog";
 import { ToastRegion } from "@/components/ui/ToastRegion";
+import { TutorialOverlay } from "@/components/tutorial/TutorialOverlay";
+import { TutorialProvider } from "@/components/tutorial/TutorialProvider";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
 
@@ -72,8 +76,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
       </div>
 
+      <TutorialProvider />
       <ToastRegion />
+      <WhatAmILookingAt />
       <OnboardingDialog />
+      <TutorialOverlay />
+      <ExplanationDialog />
     </div>
   );
 }

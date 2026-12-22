@@ -45,7 +45,12 @@ export function GroundStationManager() {
   }, [groundStations, search, statusFilter]);
 
   return (
-    <section className="border-b border-line px-4 py-4" aria-label="Ground station management">
+    <section
+      className="border-b border-line px-4 py-4"
+      aria-label="Ground station management"
+      data-tutorial-id="ground-station-manager"
+      data-explain-id="ground-station-manager"
+    >
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="cf-section-label">Ground stations</h3>
         <span className="font-mono text-[10px] tabular-nums text-ink-faint">

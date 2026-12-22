@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { AlertTriangle, GitBranch, ListOrdered, Network, RadioTower } from "lucide-react";
+import { ExplanationButton } from "@/components/education/ExplanationButton";
 import { analyzeBottlenecks } from "@/lib/simulation/analysis/bottlenecks";
 import { nodeKey } from "@/lib/simulation/network/communicationGraph";
 import { formatMegabitsPerSecond, formatPercent } from "@/lib/format/geo";
@@ -65,13 +66,15 @@ export function BottleneckPanel({ interSatelliteLinksEnabled }: BottleneckPanelP
   const remainingEntries = result.ranking.filter((entry) => entry.criticalityScore <= 1e-9);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-explain-id="bottlenecks-panel">
       <section className={CARD}>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <div className="flex items-center gap-1.5">
               <ListOrdered aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
               <div className={LABEL}>Critical infrastructure ranking</div>
+              <ExplanationButton explanationId="bottlenecks" />
+              <ExplanationButton explanationId="redundancy" />
             </div>
             <p className="mt-1 max-w-3xl text-[10px] leading-relaxed text-ink-faint">
               Hypothetical single-node removal using isolated graph and network calculations. The active simulation is not changed.
@@ -187,6 +190,7 @@ export function BottleneckPanel({ interSatelliteLinksEnabled }: BottleneckPanelP
           <div className="flex items-center gap-1.5">
             <Network aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
             <div className={LABEL}>Capacity bottlenecks</div>
+            <ExplanationButton explanationId="communication-capacity" />
           </div>
           <div className="mt-2 space-y-3 text-[10px]">
             <div>

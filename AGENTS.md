@@ -54,6 +54,8 @@ lib/simulation/optimization/ candidate generation, deterministic greedy optimize
 lib/simulation/shared/     constants, random, units, validation, type re-exports
 lib/scenarios/             scenario definitions (demonstration, Global Ground Network, experiments A/B/C and D),
                            guided tracks and live experiment progress
+lib/tutorial/              pure Academy tutorial engine, missions, observation projection,
+                           explanation registry, tutorial storage adapter
 workers/                   Web Worker entry for optimization
 lib/format/                display-only time and geographic formatting
 ```
@@ -72,9 +74,12 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 | --- | --- |
 | `app/simulation/page.tsx` | Primary workspace route |
 | `app/experiments/page.tsx`, `app/analytics/page.tsx` | Scenario Lab catalog (Experiments A–D) and Phase 5 resilience workspace |
+| `app/academy/page.tsx` | CONFLUX Academy catalog route (five guided missions, progress, replay/reset, concept links) |
 | `components/analytics/` | Overview, Bottlenecks, Optimize, My Design, Compare, Time Series panels, Recharts charts, 3D visual helpers, formatting (Optimization/Design/Comparison/Time Series lazy-loaded in `ResilienceWorkspace`) |
 | `components/experiments/` | `ExperimentCatalog` (eight guided tracks with initial metrics, criteria, live progress, reset) and `ExperimentRibbon` (compact active-track strip above the viewport) |
-| `components/onboarding/` | Dismissible/reopenable first-time `OnboardingDialog` with recommended Missing Satellite start |
+| `components/education/` | `ExplanationButton` + `openExplanationForUser`, shared `ExplanationDialog`, persistent non-blocking `WhatAmILookingAt` inspect/search help panel |
+| `components/tutorial/` | `TutorialProvider` (observation bridge and annotated-control click listener), `TutorialOverlay` (spotlight card, pause/exit, progress, mission-complete actions), `AcademyCatalog`, `useAcademyLauncher` (real scenario loading + entry routing) |
+| `components/onboarding/` | Non-blocking, dismissible/reopenable first-time `OnboardingDialog` with three paths: start CONFLUX Academy, open The Missing Satellite sample experiment, or explore independently |
 | `components/ui/` | Shared `StatusBadge`/`LinkStatusBadge`, `ConfirmDialog`, and `ToastRegion` |
 | `components/layout/` | App shell, sidebar, header, navigation |
 | `components/simulation/` | Workspace composition, viewport, `LayerControls` popover, controls, timeline, status |
@@ -109,9 +114,14 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 | `lib/scenarios/experimentProgress.ts` | Live progress for Experiments A–C derived from event history and current/baseline metrics |
 | `lib/scenarios/scenarioRegistry.ts` | Available scenario summaries (including experiments A–D) and fresh scenario builder by id |
 | `lib/simulation/shared/` | Physical constants, seeded PRNG, validation, unit helpers |
-| `store/` | `simulationStore` (clock + orchestrator + scenario/working-scenario loading + satellite/station/event actions), `interfaceStore` (workspace mode, inspector tab, selection, layers/preferences, onboarding, mobile panel state), `feedbackStore` (bounded toasts), `scenarioStore`, `analyticsStore` (workspace UI state preserved across navigation) |
-| `types/` | Domain models: space, network, simulation, scenarios, analysis, interface (layers/modes/toasts) |
-| `tests/` | Vitest suites for clock, coordinates, orbital mechanics, ground stations, visibility, graph, network integration, engine, orchestrator, scenarios, config, storage, Phase 5 analytics/optimization/Experiment D, and Phase 6 satellite CRUD/layers/guided experiments/working scenario/component tests |
+| `lib/tutorial/tutorialEngine.ts` | Pure progression/validation engine: condition evaluation (action, viewport, selection, panel, parameter change, disruption, metric, optimization, event review, explanation, all/any), simulation requirements, step completion, skip rules, start/replay/pause/resume/exit/continue, optional branching, progress normalization |
+| `lib/tutorial/tutorialMissions.ts` | Five mission definitions (33 steps) with typed targets, completion conditions, hints, concept ids, scenario reuse policies, and skip rules |
+| `lib/tutorial/observation.ts` | Pure `buildTutorialObservation(input)` projection from real simulation/interface/analytics state; shared by the provider and tests |
+| `lib/tutorial/explanationRegistry.ts` | Centralized 17-concept registry (all 15 required concepts plus cascading failures and baseline-relative performance) and interface/entity registry with lookup/search helpers |
+| `lib/tutorial/tutorialStorage.ts` | Versioned tutorial progress envelope on shared `StorageAdapter`, key `conflux:tutorial-progress:v1` |
+| `store/` | `simulationStore` (clock + orchestrator + scenario/working-scenario loading + satellite/station/event actions), `interfaceStore` (workspace mode, inspector tab, selection, layers/preferences, onboarding, explanation/help state, mobile panel state), `feedbackStore` (bounded toasts), `scenarioStore`, `analyticsStore` (workspace UI state preserved across navigation), `tutorialStore` (Academy progress + persisted session recorder) |
+| `types/` | Domain models: space, network, simulation, scenarios, analysis, interface (layers/modes/toasts), tutorial (missions, steps, conditions, observation, explanations, progress) |
+| `tests/` | Vitest suites for clock, coordinates, orbital mechanics, ground stations, visibility, graph, network integration, engine, orchestrator, scenarios, config, storage, Phase 5 analytics/optimization/Experiment D, Phase 6 satellite CRUD/layers/guided experiments/working scenario/component tests, and Academy engine/persistence/workflow/component tests |
 | `docs/` | Architecture, models, roadmap, decisions |
 | `public/assets/earth/` | Local Earth textures + attribution |
 
@@ -371,6 +381,159 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 
 Full detail: `docs/SIMULATION_MODELS.md`.
 
+## CONFLUX Academy (Phase 6 extension)
+
+CONFLUX Academy is an integrated tutorial/onboarding/guidance layer over the real
+application. It does not add simulation physics, does not use an AI chatbot, and
+does not contain fake demonstrations or disconnected static lesson pages.
+
+### Architecture
+
+```text
+lib/tutorial/ (pure TS: no React/Zustand/engine imports)
+  tutorialMissions.ts      five typed missions and 33 steps
+  tutorialEngine.ts        pure condition evaluation + progress transitions
+  observation.ts           pure live-state projection shared with tests
+  explanationRegistry.ts   concepts + interface/entity explanations + search
+  tutorialStorage.ts       StorageAdapter-backed versioned envelope
+        ▲
+store/tutorialStore.ts     progress, session interaction recorder, persistence
+store/interfaceStore.ts    explanation dialog + help panel presentation state
+        ▲
+components/tutorial/
+  TutorialProvider.tsx     subscribes to simulation/interface/analytics stores,
+                           builds throttled observations (microtask), records
+                           clicks on [data-tutorial-action] / [data-tutorial-param]
+  TutorialOverlay.tsx       spotlight target measurement, compact instruction card,
+                           validated Continue, Skip (optional only), pause/exit pill,
+                           mission-complete actions
+  AcademyCatalog.tsx       mission catalog, progress, replay/resume/reset
+  useAcademyLauncher.ts    loads linked registered scenarios, sets entry view,
+                           starts/replays/resumes/resumes safely
+components/education/
+  ExplanationButton.tsx    reusable concept access point; records opened concept
+  ExplanationDialog.tsx    shared compact four-section concept dialog
+  WhatAmILookingAt.tsx     persistent inspect/search help panel
+components/onboarding/OnboardingDialog.tsx
+                           non-modal three-path welcome card
+app/academy/page.tsx       Academy route
+```
+
+- Tutorial state is separate from simulation state and saved scenarios. The
+  tutorial store never calls simulation or scenario mutation actions. The only
+  writes to simulation state come from the learner using real controls or from
+  `useAcademyLauncher` loading a registered scenario for a mission.
+- `TutorialProvider` is rendered once in `AppShell`. It observes live state and
+  skips observation work when no step is active or the current step is already
+  validated. It records direct UI interactions via data attributes on real
+  controls; it never fakes state changes.
+- `data-tutorial-id` marks step targets, `data-tutorial-action` marks one-shot
+  real actions (review-event, run-comparison), `data-tutorial-param` marks
+  parameter controls (time-rate, layer-visibility), and `data-explain-id` marks
+  contextual explanation access points and inspectable panels.
+- The overlay is a compact fixed card with a pointer-events-none spotlight
+  shadow; the application remains usable underneath. Pause hides the overlay into
+  a resume pill without clearing progress. Exit hides it and saves position.
+
+### Mission definitions and scenario reuse
+
+| Mission | Focus | Linked real scenario | Entry |
+| --- | --- | --- | --- |
+| 1 | Understanding the Space Environment | Working scenario or Global Ground Network | `/simulation` |
+| 2 | Building the Network | The Global Ground Network (`if-no-ground-stations`) | `/simulation` |
+| 3 | Causing a Disruption | Experiment A — The Missing Satellite (`always`) | `/simulation` |
+| 4 | Measuring Resilience | The Missing Satellite (`unless-user-disruption`, preserves an existing learner disruption) | `/simulation` → Analysis |
+| 5 | Engineering a Better System | Experiment D — Design a Resilient Constellation (`always`) | `/analytics` → Optimization |
+
+Scenarios are referenced by registry id only; the tutorial never copies scenario
+data or engine logic. The Academy catalog labels each mission as an "Academy
+mission" with its linked registered scenario, while `/experiments` and the
+catalog both state that normal Experiments are open-ended, not tutorials.
+
+### Step-completion validation
+
+- Every step has a unique `id`, `missionId`, `title`, `instruction`, optional
+  `detail`, target selector list, typed `completion` condition, optional
+  `simulationRequirement`, optional `next` rules, `hint`, `completionMessage`, and
+  `allowSkip` (core interaction steps set `false`).
+- `evaluateCondition(condition, observation, session)` supports: `action`,
+  `viewport` (rotate/zoom), `selection` (node kind, link type, active-link
+  requirement), `panel` (route/workspace/inspector/analytics tab), `parameter-change`,
+  `disruption` (real user engine event, optional affected-link requirement),
+  `metric` (threshold, zero/nonzero, or baseline-relative comparison),
+  `optimization` (real optimizer result present/status), `event-reviewed`
+  (actual event row action plus eligible user event), `explanation-opened`,
+  and `all`/`any` composition. `resolveNextStepId` supports optional conditional
+  branching. `normalizeTutorialProgress` validates loaded data.
+- `TutorialProvider` builds a `TutorialObservation` from the real stores and the
+  active route. `evaluateStepCompletion` runs only when that observation changes
+  or an interaction is recorded. Clicking **Continue** does nothing unless
+  `progress.stepComplete` is already true; Skip only advances optional steps and
+  records `skippedStepIds`.
+- Mission completion sets `activeStepId: null`, adds the mission id to
+  `completedMissionIds`, and shows the completion card. Replay clears only that
+  mission's completion and skipped steps, keeping other missions' progress.
+
+### Persistence
+
+- Key: `conflux:tutorial-progress:v1`, a versioned JSON envelope
+  (`{ version: 1, progress }`) stored through the existing `StorageAdapter`
+  (`createDefaultStorageAdapter`). Corrupt, foreign, or wrong-version data loads
+  as no progress; unknown mission/step ids and duplicate ids are filtered or
+  rejected by normalization.
+- Persisted fields: active mission/step, `stepComplete`, completed mission ids,
+  skipped step ids, overlay visibility, pause state, and `started`.
+- Persistence is independent of `conflux.scenarios.v1`, working scenarios,
+  layer preferences, and onboarding dismissal. `resetProgress` removes only the
+  tutorial key and resets tutorial state; it never modifies simulation or saved
+  scenarios. Tests verify this isolation explicitly.
+
+### Explanation registry and "What am I looking at?"
+
+- All educational copy lives in `lib/tutorial/explanationRegistry.ts`:
+  `EXPLANATIONS` (required concepts: orbital altitude/inclination/period,
+  ground stations, line of sight, communication links, network connectivity,
+  connected components, redundancy, bottlenecks, communication capacity,
+  coverage, infrastructure availability, resilience, optimization, plus cascading
+  failures and baseline-relative performance) and `INTERFACE_EXPLANATIONS`
+  (viewport, controls, timeline, layers, context panel/tabs, inspectors,
+  network/disruption/history/analysis panels, analytics cards, optimizer/design/
+  compare/time-series panels, navigation, header clock, catalog, onboarding,
+  tutorial card, entity templates, help control).
+- Each concept has plain-language definition, why it matters, how it appears in
+  CONFLUX, a practical example, and related ids. Each interface entry has what
+  it is, what it does, why it matters, how it affects the simulation, technical
+  terminology, and related concepts.
+- `ExplanationButton` (chips or compact icons) is placed in relevant inspectors,
+  controls, analytics cards, experiment/academy views, and tutorial cards. It
+  opens `ExplanationDialog` and calls `recordExplanationOpened`.
+- `WhatAmILookingAt` is always reachable from the header help control
+  (`aria-pressed`), shows selected satellite/station/link live details and
+  registry explanations, supports search over both registries, and offers an
+  inspect mode that reads the nearest `data-explain-id` on pointerover/click.
+  Clicking still works normally; Escape exits inspect mode or closes the panel.
+  Inspect-mode highlight styling is in `app/globals.css` under
+  `body[data-help-inspect="true"]`.
+
+### Adding a future mission
+
+1. Add the mission id to `TutorialMissionId` in `types/tutorial.ts` if it is new.
+2. Append a `TutorialMission` in `lib/tutorial/tutorialMissions.ts` with an
+   `order`, entry route/view, optional registered `entry.scenario` and
+   `linkedScenarioId`, concepts, and typed steps.
+3. For each step, add a unique id, short instruction, optional explanation ids,
+   target selectors that exist on real elements (`data-tutorial-id` or
+   `data-explain-id`), and a `completion` condition. Prefer real state
+   conditions (`panel`, `selection`, `disruption`, `optimization`, `metric`)
+   over action flags; use `allowSkip: false` for core interactions.
+4. If a new condition or target interaction is needed, add it to the typed
+   union in `types/tutorial.ts`, evaluate it in `tutorialEngine.ts`, and record
+   it in `tutorialStore.ts` / `TutorialProvider.tsx` from the real control. Add
+   any new explanation text to `explanationRegistry.ts` only.
+5. Add or update tests in `tests/tutorialEngine.test.ts`,
+   `tests/tutorialPersistence.test.ts`, `tests/tutorialWorkflow.test.ts`, and
+   `tests/tutorialComponents.test.tsx`; update `AGENTS.md` and docs.
+
 ## Commands
 
 ```bash
@@ -386,7 +549,7 @@ npm run test:watch   # Vitest watch mode
 
 Run this check set before finishing any change:
 `npm run typecheck && npm run lint && npm test && npm run build`. Current test
-suite: **26 files, 277 tests**.
+suite: **30 files, 312 tests**.
 The app requires no backend, authentication, or external API keys. Node.js 24.15
 or later is recommended (Vitest 5 / jsdom 31 requirement).
 

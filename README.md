@@ -295,14 +295,18 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 | `/simulation` | Primary workspace: 3D Earth, ten visualization layers, satellites, ground stations, active/failed links, simulation controls, timeline, Inspect/Manage/Network context panel, satellite and station management, disruption workflow, event history, and scenario selector |
 | `/experiments` | Guided experiments catalog: eight named tracks built on the existing scenario registry, with learning objectives, initial metrics, instructions, criteria, live progress, and reset |
 | `/analytics` | Analysis and optimization workspace: Overview, Bottlenecks, Compare, Time Series, Optimize, My Design |
+| `/academy` | CONFLUX Academy: five interactive guided missions using the real simulation and registered scenarios, saved progress, resume/replay, concept explanations, and reset progress |
 
 ### Try it
 
-1. Open `/simulation`. The first visit shows the welcome guide; start with **The
-   Missing Satellite** or choose **Explore on my own**. The default scenario is
-   **The Global Ground Network**: 12 satellites on three colored orbital rings,
-   six pink ground-station diamonds, and active cyan satellite-ground / amber
-   inter-satellite links.
+1. Open `/simulation`. The first visit shows a non-blocking welcome guide with
+   three paths: **Start CONFLUX Academy**, **Open a sample experiment** (The
+   Missing Satellite), or **Explore the simulation independently**. The default
+   scenario is **The Global Ground Network**: 12 satellites on three colored
+   orbital rings, six pink ground-station diamonds, and active cyan
+   satellite-ground / amber inter-satellite links. Use the header **What am I
+   looking at?** button at any time for contextual explanations and inspect mode.
+   Open `/academy` to start, resume, replay, or reset the five guided missions.
 2. Open **Layers** in the viewport to toggle the ten visualization layers. Try
    **Geographic coverage** or **Network connectivity**, then **Save** or
    **Reset** preferences. These toggles change presentation only.
@@ -356,9 +360,12 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 ## Project structure
 
 ```text
-app/                          Next.js routes (/, /simulation, /experiments, /analytics)
+app/                          Next.js routes (/, /simulation, /experiments, /analytics, /academy)
 components/
   layout/                     AppShell, Sidebar, Navigation, Header, ModuleNotice
+  education/                  ExplanationButton, ExplanationDialog, WhatAmILookingAt
+  tutorial/                   TutorialProvider, TutorialOverlay, AcademyCatalog,
+                              useAcademyLauncher
   simulation/                 Workspace, Viewport, LayerControls, Controls, Timeline, Status
   space/                      EarthScene, Earth, SpaceEnvironment, SatelliteLayer,
                               Satellite, OrbitalPath, GroundStationLayer,
@@ -373,7 +380,7 @@ components/
                               OptimizationPanel, DesignPanel, ComparisonPanel,
                               TimeSeriesPanel, Recharts charts, 3D helpers
   experiments/                ExperimentCatalog, ExperimentRibbon
-  onboarding/                 OnboardingDialog
+  onboarding/                 OnboardingDialog (non-modal, three starting paths)
   ui/                         StatusBadge, ConfirmDialog, ToastRegion
 lib/
   simulation/
@@ -391,12 +398,15 @@ lib/
   scenarios/                  demonstrationConstellation, globalGroundNetwork,
                               disruptionExperiments, resilienceExperiment,
                               guidedExperiments, experimentProgress, scenarioRegistry
+  tutorial/                   tutorialEngine, tutorialMissions, observation,
+                              explanationRegistry, tutorialStorage
   format/                     time.ts, geo.ts (display-only formatting)
   storage/                    StorageAdapter implementations and scenarioStorage
   utils/cn.ts                 Conditional class-name helper
 workers/                      optimization.worker.ts
 store/                        simulationStore (clock + orchestrator + scenario),
-                              interfaceStore, scenarioStore, analyticsStore, feedbackStore
+                              interfaceStore, scenarioStore, analyticsStore,
+                              feedbackStore, tutorialStore
 hooks/                        useSimulationClock, useSimulation, useSelectedEntity, useClientReady
 types/                        space, network, simulation, scenarios, analysis, interface
 tests/                        Vitest suites
@@ -524,8 +534,12 @@ npm test
 | `tests/guidedExperiments.test.ts` | Eight required guided tracks, scenario reuse, completion criteria, real-engine initial metrics, live progress and reset for Experiments A–C |
 | `tests/workingScenario.test.ts` | Isolated working-scenario loading, reset behavior, baseline preservation, optimizer progress callback, best-found application |
 | `tests/phase6Components.test.tsx` | Five-mode navigation, layer popover toggles/save/reset, contextual panel tabs and satellite selection, non-color status badges, confirmation dialog, toast live region |
+| `tests/tutorialEngine.test.ts` | Five missions / 33 steps, required concept registry and interface lookup/search, every condition type, incorrect actions, requirement mismatch, Continue gating, optional/core skip rules, pause/resume/exit/replay, branching, progress normalization |
+| `tests/tutorialPersistence.test.ts` | Save/load current step and skips, completion persistence, pause/exit, replay, reset, corrupt/version handling, isolation from simulation state and saved scenario storage |
+| `tests/tutorialWorkflow.test.ts` | Complete five-mission workflow against the real simulation: scenario loads, satellite/link selection, real satellite disable and event history, baseline/analytics metrics, and real optimizer execution |
+| `tests/tutorialComponents.test.tsx` | Onboarding three paths, overlay validation/pause/skip/mission complete, explanation dialog and help panel inspect/search, inspector explanation access + real disable action, provider click recording on SimulationControls |
 
-Current result: **26 files, 277 tests, all passing.**
+Current result: **30 files, 312 tests, all passing.**
 
 ## Documentation
 

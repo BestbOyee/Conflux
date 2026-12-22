@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { Activity, Gauge, MapPinned, PieChart, RotateCcw, ShieldCheck } from "lucide-react";
+import { ExplanationButton } from "@/components/education/ExplanationButton";
 import { formatElapsedSeconds, formatUtcTimestamp } from "@/lib/format/time";
 import {
   COVERAGE_REGION_IDS,
@@ -136,10 +137,13 @@ export function OverviewPanel({
   return (
     <div className="space-y-4">
       <div className="grid gap-3 lg:grid-cols-[1.15fr_1fr]">
-        <section className={cn(CARD, "relative overflow-hidden")}>
+        <section className={cn(CARD, "relative overflow-hidden")} data-explain-id="resilience-score">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <div className={LABEL}>Composite resilience score</div>
+              <div className="flex items-center gap-1.5">
+                <div className={LABEL}>Composite resilience score</div>
+                <ExplanationButton explanationId="resilience" />
+              </div>
               <div className="mt-2 flex items-baseline gap-2">
                 <span className={cn("font-mono text-5xl leading-none tabular-nums", severity(assessment.score === null ? null : assessment.score / 100))}>
                   {assessment.score === null ? "—" : formatScore(assessment.score)}
@@ -187,7 +191,11 @@ export function OverviewPanel({
             ))}
           </div>
           <p className="mt-3 text-[9px] leading-relaxed text-ink-faint">
-            Baseline-relative performance is reported separately: P = Qafter / Qbaseline where Q is allocated (served) demand throughput.
+            <span className="inline-flex items-center gap-1 align-middle">
+              Baseline-relative performance
+              <ExplanationButton explanationId="baseline-performance" />
+            </span>{" "}
+            is reported separately: P = Qafter / Qbaseline where Q is allocated (served) demand throughput.
             {" "}Baseline Q = {formatMbps(baselineQ)}; current Q = {formatMbps(currentQ)};{" "}
             {performanceRatio.ratio === null ? (
               <span className="text-warn">P is undefined (baseline Q is zero).</span>
@@ -229,10 +237,13 @@ export function OverviewPanel({
       </div>
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <div className={CARD}>
+        <div className={CARD} data-explain-id="availability-card">
           <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.12em] text-ink-faint">
             <Activity aria-hidden="true" className="h-3.5 w-3.5" />
             A · Availability
+            <span className="ml-auto flex items-center">
+              <ExplanationButton explanationId="infrastructure-availability" />
+            </span>
           </div>
           <div className="mt-2 font-mono text-2xl tabular-nums text-ink">
             {formatFraction(assessment.availability.overallAvailabilityFraction)}
@@ -243,10 +254,14 @@ export function OverviewPanel({
             {assessment.availability.operationalGroundStations}/{assessment.availability.totalGroundStations} stations)
           </p>
         </div>
-        <div className={CARD}>
+        <div className={CARD} data-explain-id="connectivity-card">
           <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.12em] text-ink-faint">
             <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
             C · Connectivity
+            <span className="ml-auto flex items-center">
+              <ExplanationButton explanationId="network-connectivity" />
+              <ExplanationButton explanationId="connected-components" />
+            </span>
           </div>
           <div className="mt-2 font-mono text-2xl tabular-nums text-ink">
             {formatFraction(assessment.connectivity.groundConnectedSatelliteFraction)}
@@ -256,10 +271,13 @@ export function OverviewPanel({
             {" "}· {assessment.connectivity.connectedComponents} components · largest {assessment.connectivity.largestComponentSize}
           </p>
         </div>
-        <div className={CARD}>
+        <div className={CARD} data-explain-id="coverage-card">
           <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.12em] text-ink-faint">
             <MapPinned aria-hidden="true" className="h-3.5 w-3.5" />
             G · Coverage
+            <span className="ml-auto flex items-center">
+              <ExplanationButton explanationId="coverage" />
+            </span>
           </div>
           <div className="mt-2 font-mono text-2xl tabular-nums text-ink">
             {formatFraction(assessment.coverage.selected.selectedCoverageFraction)}
@@ -269,10 +287,13 @@ export function OverviewPanel({
             {" "}· {assessment.coverage.selected.region} · min elevation {assessment.coverage.selected.minimumElevationDeg}°
           </p>
         </div>
-        <div className={CARD}>
+        <div className={CARD} data-explain-id="capacity-card">
           <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.12em] text-ink-faint">
             <Gauge aria-hidden="true" className="h-3.5 w-3.5" />
             B · Demand served
+            <span className="ml-auto flex items-center">
+              <ExplanationButton explanationId="communication-capacity" />
+            </span>
           </div>
           <div className="mt-2 font-mono text-2xl tabular-nums text-ink">
             {formatFraction(assessment.capacity.servedDemandFraction)}
@@ -285,10 +306,11 @@ export function OverviewPanel({
       </div>
 
       <div className="grid gap-3 lg:grid-cols-[1.2fr_1fr]">
-        <section className={CARD}>
+        <section className={CARD} data-explain-id="coverage-card">
           <div className="flex items-center gap-1.5">
             <MapPinned aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
             <div className={LABEL}>Geographic coverage definitions</div>
+            <ExplanationButton explanationId="coverage" />
           </div>
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             <div className="rounded border border-line/70 bg-void/30 p-2">
@@ -377,10 +399,11 @@ export function OverviewPanel({
           ) : null}
         </section>
 
-        <section className={CARD}>
+        <section className={CARD} data-explain-id="capacity-card">
           <div className="flex items-center gap-1.5">
             <PieChart aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
             <div className={LABEL}>Capacity and current status</div>
+            <ExplanationButton explanationId="communication-capacity" />
           </div>
           <dl className="mt-3 space-y-1.5 text-[10px]">
             {[

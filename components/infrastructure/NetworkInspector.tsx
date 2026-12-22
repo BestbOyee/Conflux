@@ -14,6 +14,7 @@ import {
   LINK_TYPE_LABELS,
   SATELLITE_GROUND_LINK_COLOR,
 } from "@/components/space/networkVisuals";
+import { ExplanationButton } from "@/components/education/ExplanationButton";
 import { formatMegabitsPerSecond, formatPercent } from "@/lib/format/geo";
 import { analyzeNetworkGraph } from "@/lib/simulation/network/networkModel";
 import { nodeKey } from "@/lib/simulation/network/communicationGraph";
@@ -90,7 +91,7 @@ export function NetworkInspector() {
 
   if (metrics === null) {
     return (
-      <section className="border-b border-line px-4 py-4">
+      <section className="border-b border-line px-4 py-4" data-explain-id="network-inspector">
         <h3 className={SECTION_LABEL_CLASS}>Network analytics</h3>
         <p className="mt-2 text-[11px] leading-relaxed text-ink-faint">
           No network metrics are computed for this state.
@@ -104,7 +105,7 @@ export function NetworkInspector() {
   const totalNodes = metrics.totalSatellites + metrics.totalGroundStations;
 
   return (
-    <section className="border-b border-line px-4 py-4">
+    <section className="border-b border-line px-4 py-4" data-explain-id="network-inspector">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className={SECTION_LABEL_CLASS}>Network inspector</h3>
         <span className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-accent-strong">
@@ -117,6 +118,10 @@ export function NetworkInspector() {
         <div className="flex items-center gap-1.5 text-[9px] font-medium uppercase tracking-[0.12em] text-ink-faint">
           <CircleDot aria-hidden="true" className="h-3 w-3" strokeWidth={1.75} />
           Connectivity status
+          <span className="ml-auto flex items-center">
+            <ExplanationButton explanationId="network-connectivity" />
+            <ExplanationButton explanationId="connected-components" />
+          </span>
         </div>
         <div className="mt-1.5 text-[12px] font-semibold text-ink">{status}</div>
         <p className="mt-1 text-[10px] leading-relaxed text-ink-faint">
@@ -222,8 +227,11 @@ export function NetworkInspector() {
         />
       </dl>
 
-      <div className="mt-3 border-t border-line/70 pt-2.5">
-        <h4 className={SECTION_LABEL_CLASS}>Connections</h4>
+      <div className="mt-3 border-t border-line/70 pt-2.5" data-tutorial-id="network-connections">
+        <div className="flex items-center gap-1.5">
+          <h4 className={SECTION_LABEL_CLASS}>Connections</h4>
+          <ExplanationButton explanationId="communication-links" />
+        </div>
         {links.length === 0 ? (
           <p className="mt-1.5 text-[10px] leading-relaxed text-ink-faint">
             No links pass visibility, range, and operational rules at this simulated time.
@@ -298,7 +306,10 @@ export function NetworkInspector() {
       </div>
 
       <div className="mt-3 border-t border-line/70 pt-2.5">
-        <h4 className={SECTION_LABEL_CLASS}>Connected components</h4>
+        <div className="flex items-center gap-1.5">
+          <h4 className={SECTION_LABEL_CLASS}>Connected components</h4>
+          <ExplanationButton explanationId="connected-components" />
+        </div>
         <ul className="mt-1.5 space-y-1 text-[10px]">
           {analysis.components.map((component, index) => (
             <li key={component.id} className="rounded border border-line/70 bg-panel/30 px-2 py-1.5">

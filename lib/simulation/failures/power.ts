@@ -21,6 +21,12 @@ import {
 } from "@/lib/simulation/shared/validation";
 import type { Satellite } from "@/types/space";
 
+/** Effective power rates for one step. Watts. Used for environmental effects. */
+export interface SatellitePowerRates {
+  generationWatts: number;
+  consumptionWatts: number;
+}
+
 /** Net battery change rate. Positive means charging, negative means draining. Watts. */
 export function satelliteNetPowerRateWatts(satellite: Satellite): number {
   return satellite.powerGenerationRateWatts - satellite.powerConsumptionRateWatts;
@@ -45,11 +51,30 @@ export function clampSatellitePowerWh(satellite: Satellite, powerWh: number): nu
  * never mutated.
  */
 export function advanceSatellitePower(satellite: Satellite, dtSeconds: number): Satellite {
+  return advanceSatellitePowerWithRates(satellite, dtSeconds, {
+    generationWatts: satellite.powerGenerationRateWatts,
+    consumptionWatts: satellite.powerConsumptionRateWatts,
+  });
+}
+
+/**
+ * Advance one satellite's power using explicit effective generation and
+ * consumption rates. Used when a simplified space-weather effect modifies the
+ * rates for a time window. Offline satellites keep their current energy.
+ */
+export function advanceSatellitePowerWithRates(
+  satellite: Satellite,
+  dtSeconds: number,
+  rates: SatellitePowerRates,
+): Satellite {
   assertFinitePositive(dtSeconds, "dtSeconds");
+  assertFiniteNonNegative(rates.generationWatts, "rates.generationWatts");
+  assertFiniteNonNegative(rates.consumptionWatts, "rates.consumptionWatts");
   if (satellite.status === "offline") {
     return satellite;
   }
-  const deltaWh = (satelliteNetPowerRateWatts(satellite) * dtSeconds) / 3600;
+  const deltaWh =
+    ((rates.generationWatts - rates.consumptionWatts) * dtSeconds) / 3600;
   const currentPowerWh = clampSatellitePowerWh(satellite, satellite.currentPowerWh + deltaWh);
   if (currentPowerWh === satellite.currentPowerWh) {
     return satellite;

@@ -1068,6 +1068,339 @@ units; candidate sets are bounded; worker execution stops at the 15 s UI cap;
 restoration is immediate at current geometry/status; and composite weights are
 priority choices, not a universal standard.
 
+### 4.5 Phase 7 — Advanced scenarios and complex disruptions (implemented, with limitations)
+
+Simplified engineering approximations built on the existing power, network, and
+event models. They are not physical propagation or risk-prediction models. See
+`docs/SCENARIOS.md` for the registered scenario reference.
+
+#### Additive disruption models — Approximation
+
+- **Space weather (`SpaceWeatherEffect`):** applies configurable multipliers to
+  selected satellites (or all if `affectedSatelliteIds === null`): power
+  generation ×`powerGenerationMultiplier`, consumption ×`powerConsumptionMultiplier`,
+  communication capacity ×`communicationCapacityMultiplier`, and optional
+  `degradeAvailability`. Affected available satellites get status `degraded`
+  while the effect is active; offline satellites are unchanged. The engine's
+  power step uses effective generation/consumption rates from the existing
+  battery model; available satellites deplete below the operational threshold
+  if the reserve cannot support the event. When aggregated, the most severe
+  multipliers apply (minimum generation/capacity, maximum consumption).
+  Affected links are flagged `degraded` when effective link capacity is below
+  nominal capacity. **Not modeled:** solar flux, geomagnetic indices, particle
+  propagation, radiation damage, or orbit errors.
+- **Communication interference (`CommunicationInterferenceEffect`):** matches
+  links by explicit link ids, ground-station ids, or station `region` (or all
+  links). Matching links get capacity ×`capacityMultiplier`; if `unavailable`,
+  matching links become temporarily unavailable (`failed` with
+  `failureKind: "temporary"`), distinct from permanent failures. Interference
+  changes actual link capacity and graph edges through the existing
+  `computeNetwork` path. **Not modeled:** RFI/electromagnetic propagation,
+  spectrum sharing, antenna patterns, or jammer geometry.
+- **Demand surge (`DemandSurgeEffect`):** matches links by explicit node keys,
+  station regions, or all nodes. Matching links have offered demand multiplied
+  by `demandMultiplier` and increased by `addedDemandMbps` inside the existing
+  local capacity/allocation model. Multiple active surges multiply and add
+  additively in deterministic effect-id order. Existing capacity, utilization,
+  unserved-demand, and overload metrics report the results; overload does not
+  auto-fail endpoints. **Not modeled:** routing, queues, admission control, or
+  flow rebalancing beyond existing demand allocation.
+- **Effect lifecycle:** effects live in
+  `SimulationState.environmentalEffects` with `startedAtSimSeconds` and
+  `endsAtSimSeconds`. `step()` processes scheduled events, due effect expiries,
+  and completion on simulated time. Expiry emits deterministic `*_ENDED`
+  events; degraded satellites return to operational, temporary outages restore
+  through the existing restoration path, and expired effects stop affecting
+  network/power calculations. Power already spent is not refunded.
+
+#### Orbital congestion indicators — Approximation (not collision risk)
+
+- Satellites with circular orbits are assigned to altitude shells by
+  altitude = `semiMajorAxisMeters − EARTH_MEAN_RADIUS_METERS`, using
+  `minAltitudeMeters <= altitude < maxAltitudeMeters`.
+- Shell volume is the spherical-shell volume
+  `(4/3)π(r_outer_km³ − r_inner_km³)` with radii `(R_E + altitude)/1,000`.
+- Density is `satelliteCount / volumeKm3 × 10^9` (satellites per billion km³).
+  Shared-plane occupancy counts satellites with the same circular plane key
+  (radius, inclination, RAAN) within the shell; the busiest plane is reported.
+- Status: **high** if density ≥ high threshold or busiest plane ≥ plane-high
+  threshold; **moderate** if density ≥ warning or busiest plane ≥ plane-warning;
+  otherwise **low**. Regions with density or plane above warning are listed as
+  congested. User threshold overrides in `interfaceStore` affect indicators and
+  the 3D layer; scenario objective evaluation uses the scenario's defined
+  thresholds.
+- Every assessment returns `collisionRiskModeled: false` and an explicit
+  limitation string. **Not modeled:** collision probability, conjunction
+  screening, object-size/velocity distributions, covariance, or debris evolution.
+  A dense-region indicator must never be read as a collision prediction.
+
+#### Scenario scheduling, observation, and evaluation — Modeled
+
+- `scenarioRun` stores duration, schedule entries (unique ids, `atSimSeconds` or
+  `afterEventId`/`delaySeconds`, optional `dependsOnEventIds`), fired/skipped
+  ids, deterministic disruption/user-intervention event ids, observed extremes,
+  and first baseline recovery time.
+- Scheduled events fire only when simulated time reaches their due time and all
+  dependencies have fired. Ties sort by resolved due time then entry id. If a
+  dependency finishes later than an entry's nominal time, the event is recorded
+  at the later time for chronological history. A failed or skipped dependency
+  causes its dependents to be skipped deterministically. A rejected scheduled
+  event is skipped (no partial state).
+- Scenario ids: `scenario-<scenarioId>-<scheduleId>`;
+  `auto-<kind>-ended-<effectId>`; `auto-scenario-completed-<scenarioId>`.
+  Completion occurs at the scenario duration once every schedule entry has been
+  processed. Completion adds an event, pauses the clock, and freezes the engine
+  at the completion boundary (interventions still apply at that simulated time).
+- Observation tracks extremes from actual engine metrics/state after each step
+  (highest unserved demand, lowest operational satellites/ground-connected
+  satellites/active links/ground stations, highest overloaded links, components,
+  etc.). Recovery time is the first observed time when no active environmental
+  effects remain, operational satellites and ground stations are at least their
+  baseline counts, and unserved demand is no greater than baseline.
+- Objectives compare existing metrics or congestion indicators against
+  explicit thresholds and operators. Results report initial/final conditions,
+  major disruptions, lowest observed performance, unserved demand, disconnected
+  components, recovery, bottlenecks, objective status and plain-language
+  criteria, plus user interventions separately. No arbitrary success score is
+  computed.
+- Initial battery overrides for scenarios are validated against satellite
+  capacity and operational bounds before runtime creation. Scenario runs always
+  build fresh definitions and never mutate saved configurations or registry
+  baselines.
+- Phase comparison uses observed phases and explicitly marks them as not
+  equivalent; configuration comparison reuses Phase 5
+  `compareConfigurations` under shared epoch/evaluation times.
+
+**Known Phase 7 limitations:** simplified space-weather/interference/demand
+models; no collision probability; no routing/queueing; no separate multi-stage
+repair process; recovery is immediate effect expiry/restoration at current
+geometry/status; no event replay or timeline scrubbing; congestion density uses
+simplified spherical shells and shared-plane keys only.
+
+### 4.6 Phase 8 — Infrastructure intelligence, dependency analysis, stress testing, and recommendations (implemented, with limitations)
+
+All Phase 8 analysis is pure TypeScript in `lib/simulation/intelligence/` and
+`types/intelligence.ts`; it has no React, Three.js, or store imports. It reuses
+the existing active-link graph (`createCommunicationGraph`), network
+recalculation (`computeNetwork`), resilience assessment
+(`calculateResilienceAssessmentAt`), coverage sampling, and Phase 5 budget
+model. It does not run a second simulation engine.
+
+**Important distinction:** these are deterministic findings about the
+simplified CONFLUX model at the current simulated instant. They are not
+real-world engineering predictions, failure probabilities, or safety
+certifications.
+
+#### 4.6.1 Dependency analysis
+
+`analyzeDependencies` builds typed relationships from active links and from
+sampled geographic visibility. It distinguishes:
+
+- **Direct communication** (`direct-communication`): an active communication
+  link in the current graph. It does not by itself imply an operational ground
+  dependency.
+- **Operational ground access** (`operational-ground-access`): a satellite's
+  modeled route to a reachable operational ground station through active links
+  (shortest path by latency). The route records its link ids, latency, whether
+  it is the only route, and the alternative-route count. A ground-station
+  profile records the operational satellites that can reach it.
+- **Alternative routes** (`alternative-route`): emitted only when a satellite
+  can reach more than one operational station. Each route's shared bottleneck
+  links are recorded.
+- **Resource / shared bottleneck** (`resource-shared-bottleneck`): an active
+  link at utilization ≥ 0.75, with unserved demand > 0, or with zero capacity,
+  plus `sharedBottleneckGroups` listing every node whose direct links or
+  operational routes use that link.
+- **Geographic service dependencies** (`geographicDependencies`): the coverage
+  sampler's regional grid (default 30° dependency step) records covering
+  satellites, serving stations, ground-access fraction, and whether at least
+  two serving stations make the region redundant. This is a sampled
+  approximation, not continuous coverage.
+
+Node profiles also report direct links/neighbors, nodes that would lose all
+modeled ground access if the node were removed, articulation/bridge status,
+shared bottleneck links, regions served, and service-point counts. Dependencies
+are derived only from actual links and visibility; unknown infrastructure is
+not invented. Limitations: active graph and geometry are evaluated at one
+instant; routing is shortest-path, not load-aware; no RF, antenna-pattern,
+spectrum, or contractual dependencies are modeled.
+
+#### 4.6.2 Criticality and graph algorithms
+
+Shared graph algorithms extended in `communicationGraph.ts`:
+
+- degree centrality (active neighbor count), normalized by `N − 1`;
+- betweenness centrality by Brandes' algorithm (unweighted, undirected, over
+  connected node pairs), normalized by `(N−1)(N−2)/2` for `N > 2`;
+- articulation points and bridge links via Tarjan low-link DFS;
+- connected components, isolated nodes, diameter/average path length (hop
+  counts, only when connected; per component otherwise), density
+  `2E/(N(N−1))`, average degree, and redundancy distribution.
+
+Node removal consequences are computed by removing one node from an isolated
+draft, recomputing network and resilience-free graph metrics, and comparing
+with the baseline: ground-reachable satellite loss fraction, largest-component
+loss fraction, allocated-demand loss fraction, and newly isolated nodes/ground
+access loss.
+
+Documented composite formulas (`criticality.ts`):
+
+```
+nodeCriticality = 0.35 * removalConsequence
+                + 0.15 * normalizedBetweenness
+                + 0.15 * normalizedDependents
+                + 0.10 * normalizedDegree
+                + 0.10 * normalizedServiceImportance
+                + 0.15 * lackOfAlternatives
+
+removalConsequence = 0.40 * groundAccessLoss
+                   + 0.25 * largestComponentLoss
+                   + 0.20 * demandThroughputLoss
+                   + 0.15 * articulationIndicator
+
+linkCriticality = 0.40 * groundAccessLoss
+                + 0.25 * largestComponentLoss
+                + 0.20 * demandThroughputLoss
+                + 0.15 * bridgeIndicator
+```
+
+All components are clamped to [0, 1]. `lackOfAlternatives` is 1 for an
+operational satellite with exactly one reachable operational station, or an
+operational station with at least one sole-route dependent; otherwise 0.
+Service importance is service sample points divided by the maximum across
+present nodes. Individual measures, components, formulas, normalization, and
+limitations are exposed in the assessment/UI. Scores are transparent model
+rankings; weights are not empirically calibrated.
+
+#### 4.6.3 Vulnerability assessment
+
+`assessVulnerabilities` emits a finding only when a documented rule is crossed.
+Each finding includes id, name, category, severity, severity rationale,
+affected node/link/region keys, measured metrics, simulation evidence, why it
+exists, potential consequences, and mitigation strategies. Categories:
+single point of failure (node/articulation or bridge link), insufficient
+ground-station redundancy, limited alternative routes, station dependence,
+weakly connected regions, isolated infrastructure, weak geographic coverage,
+capacity bottlenecks, and insufficient satellite power reserves.
+
+Severity rules (`vulnerabilityAssessment.ts`):
+
+- **Impact-fraction findings** (SPOF, bridge links, station dependence,
+  limited routes, redundancy, isolation, weak connectivity): critical ≥ 50%,
+  high 25–49%, medium 10–24%, low < 10% or zero immediate modeled loss.
+- **Geographic coverage deficits**: based on sampled ground-network access
+  fraction for regions below 50%: critical ≤ 5%, high < 25%, medium < 50%.
+  Regions with ≥ 50% access are not flagged.
+- **Capacity**: critical when utilization ≥ 100% with unserved demand or
+  utilization ≥ 125%; high when unserved demand exists or utilization ≥ 90%;
+  medium 75–89%; edge-case zero/very low capacity is low.
+- **Power reserve**: critical at/below operational threshold; high within 125%
+  of threshold or below 10% of capacity; medium below 20% of capacity. This
+  uses current battery energy in the simplified energy model.
+
+These thresholds are CONFLUX documentation rules, not industry standards or
+failure probabilities. Severity therefore describes immediate modeled impact,
+not likelihood. Duplicate symptoms can produce separate findings (for example a
+bridge link and its dependent satellite).
+
+#### 4.6.4 Isolated stress testing and failure propagation
+
+`runStressTest`/`runStressTestBatch` clone the input into a fresh draft, apply
+one hypothetical change, recompute visibility/links/capacity with
+`computeNetwork`, recalculate coverage/resilience with
+`calculateResilienceAssessmentAt`, and compare with the same baseline computed
+in an isolated copy. The active simulation, saved configurations, and input
+arrays are never mutated. Supported specs: remove satellite, remove ground
+station, fail link, multiple simultaneous node/link failures (including custom
+selections), regional loss (removes all ground stations assigned to a region;
+station region names are normalized so `"Asia"` and `"asia"` match), percentage
+loss of operational nodes, capacity reduction (all/ground stations/satellites),
+and demand increase. Percentage loss selects `ceil(operationalNodes * pct/100)`
+nodes by sorted qualified key deterministically.
+
+Batch guards: default max 60 tests (hard cap 500), pairwise default limit 40
+(up to 1000); `createPairwiseFailureSpecs` reports the full possible operational
+node-pair count and the tested subset. Results include requested/tested/
+not-applicable/skipped counts, completion status, cancellation state, limit,
+and limitation text. `onProgress` and `shouldCancel` are synchronous hooks; the
+UI yields between small chunks to keep 3D rendering responsive. `complete` is
+true only when every requested case ran without cancellation or truncation.
+Not-applicable targets return an explicit reason and null after/deltas.
+
+**Failure propagation** (`failurePropagation.ts`) emits only stages supported
+by actual before/after calculations or event records:
+
+1. `direct-failure` — requested removal/failure/capacity/demand change, with
+   directly affected active links.
+2. `network-disconnection` — surviving operational nodes lose their last
+   ground path or become isolated, or operational components increase. Nodes
+   that became unavailable are excluded here.
+3. `capacity-shift` — surviving active links show increased utilization or new
+   overload/pressure after traffic shifts.
+4. `coverage-loss` — measured global ground-network-access or operational
+   coverage declines.
+5. `secondary-failure` — a non-target operational node actually becomes
+   unavailable in the after state. Isolated snapshot tests do not simulate
+   time-dependent power depletion, repair, or cascades, so this stage is never
+   fabricated from disconnection or unserved demand; time-dependent cascades
+   remain in the engine's event history.
+
+Limitations: evaluated at one simulated instant; 30° default coverage grid;
+no time evolution, queues, load-aware rerouting, repair, or stochastic
+probability. Removing a component from the draft is not the same as a
+scheduled scenario event over time.
+
+#### 4.6.5 Topology analysis
+
+`analyzeTopology` reports nodes (operational/offline, status, degree, component
+index, critical/vulnerable/SPOF flags, region, ground reachability), links
+(active/degraded/failed, critical, capacity, utilization, unserved demand),
+components with per-component size/operational counts/internal edge
+count/diameter/average path length, largest component, fragmentation fraction
+(outside largest component), network diameter/average path (whole network only
+when connected), density, average degree, isolated and failed node keys,
+articulation points, bridges, and degree redundancy distribution.
+`computeTopologyLayout` places components on a grid with satellites on an outer
+ring and stations on an inner ring in sorted-key order. Positions are
+deterministic diagram coordinates, not geographic/orbital positions.
+
+#### 4.6.6 Explainable recommendations
+
+`generateRecommendations` builds deterministic candidates from current findings
+and, where a concrete action exists, tests it in an isolated copy using
+`evaluateRecommendationAction`. Tested actions: add ground station (coverage
+gap or under a dependent satellite's footprint), add backup satellite in a
+critical satellite's orbit, increase node capacity, reduce node demand. Each
+recommendation includes problem, evidence, proposed intervention, expected
+improvement, tradeoffs, estimated cost, category, action, status, and test
+result. Status is `tested-improvement`, `tested-no-improvement`, or `untested`.
+A tested result compares baseline/after resilience score, served/unserved
+demand, ground-reachable satellites, active links, coverage, and components;
+improvement requires a measured positive change in a metric and no worse
+headline harm (see `buildTestResult`). Costs use Phase 5 relative budget units
+(`modeled: true`), not real prices. Untested suggestions (orbital redesign,
+power hardware) have `action: null`, `testResult: null`, modeled cost false, and
+explicitly claim no improvement. No generative AI is used.
+
+Limitations: recommendations are snapshot-specific and may improve one metric
+while trading off another; only a small deterministic action set is modeled;
+coverage uses the configured sampling grid; no real cost, launch, schedule, or
+multi-step build sequence is modeled.
+
+#### 4.6.7 Caching and UI performance
+
+`computeIntelligenceReport` combines modules and shares dependency/criticality/
+vulnerability objects. `getCachedIntelligenceReport` caches up to four reports
+keyed by a rounded state fingerprint (simulation time, epoch, satellite
+positions/status/power/capacity/orbit fields, stations, failed links, demand,
+effects, link status/capacity/unserved, and analysis options). The
+`useIntelligenceReport` hook subscribes to the simulation store and trailing
+throttles updates by 750 ms (and injects the active scenario's
+inter-satellite-link setting); it disables work when passed `null`. The 3D
+overlay computes a recommendation-free report only when an intelligence layer
+is enabled. Cache/throttling affect responsiveness only, not the deterministic
+result for a given input/options.
+
 ## 5. Constants reference
 
 | Constant | Value | Use |
@@ -1100,6 +1433,10 @@ priority choices, not a universal standard.
 | `DEFAULT_SATELLITE_OPERATIONAL_POWER_THRESHOLD_WH` | 500 Wh | Default battery threshold for automatic power failure |
 | `MAX_NODE_DEMAND_MBPS` | 1,000,000 Mbps | Maximum explicit node demand accepted by `DEMAND_CHANGED` |
 | `MAX_CASCADE_ITERATIONS` | 16 | Safe upper bound on automatic cascade events per primary event |
+| `DEFAULT_ORBITAL_CONGESTION_THRESHOLDS` | density warning 0.05, high 0.15 /bn km³; plane warning 6, high 10 satellites | Phase 7 congestion indicators (not collision risk) |
+| `DEFAULT_ORBITAL_CONGESTION_REGIONS` | 300–700, 700–1,000, 1,000–1,500, 1,500–2,000 km | Simplified altitude shells |
+| `DEFAULT_ORBITAL_CONGESTION_THRESHOLDS` | density warning 0.05, high 0.15 /bn km³; plane warning 6, high 10 satellites | Phase 7 congestion indicators (not collision risk) |
+| `DEFAULT_ORBITAL_CONGESTION_REGIONS` | 300–700, 700–1,000, 1,000–1,500, 1,500–2,000 km | Simplified altitude shells |
 
 The authoritative values are in `lib/simulation/shared/constants.ts`; this table
 is a summary.

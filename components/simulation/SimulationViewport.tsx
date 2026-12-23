@@ -10,11 +10,19 @@ import { LoaderCircle, X } from "lucide-react";
 import {
   AFFECTED_HIGHLIGHT_COLOR,
   ANALYSIS_HIGHLIGHT_COLOR,
+  CONGESTION_HIGH_COLOR,
+  CONGESTION_MODERATE_COLOR,
+  DEGRADED_LINK_COLOR,
+  DISCONNECTED_NODE_COLOR,
+  ENVIRONMENT_SATELLITE_COLOR,
   FAILED_LINK_COLOR,
   GROUND_STATION_COLOR,
   INTER_SATELLITE_LINK_COLOR,
+  OVERLOADED_LINK_COLOR,
   PROPOSED_SATELLITE_COLOR,
+  RECOVERY_COLOR,
   SATELLITE_GROUND_LINK_COLOR,
+  TEMPORARY_UNAVAILABLE_LINK_COLOR,
 } from "@/components/space/networkVisuals";
 import { SATELLITE_CATEGORY_COLORS } from "@/components/space/satelliteVisuals";
 import { useInterfaceStore } from "@/store/interfaceStore";
@@ -180,7 +188,68 @@ export function SimulationViewport() {
                   className="h-[2px] w-3 rounded-full"
                   style={{ backgroundColor: FAILED_LINK_COLOR }}
                 />
-                Failed link
+                Permanent failure
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-[2px] w-3 rounded-full"
+                  style={{ backgroundColor: TEMPORARY_UNAVAILABLE_LINK_COLOR }}
+                />
+                Temporary outage
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-[2px] w-3 rounded-full"
+                  style={{ backgroundColor: DEGRADED_LINK_COLOR }}
+                />
+                Degraded link
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-[2px] w-3 rounded-full"
+                  style={{ backgroundColor: OVERLOADED_LINK_COLOR }}
+                />
+                Overloaded link
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 rounded-full border"
+                  style={{ borderColor: ENVIRONMENT_SATELLITE_COLOR }}
+                />
+                Environment-affected
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 rounded-full border"
+                  style={{ borderColor: RECOVERY_COLOR }}
+                />
+                Recovery
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 rounded-full border"
+                  style={{ borderColor: DISCONNECTED_NODE_COLOR }}
+                />
+                Disconnected (layer)
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 rounded-full border"
+                  style={{ borderColor: CONGESTION_MODERATE_COLOR }}
+                />
+                <span
+                  aria-hidden="true"
+                  className="-ml-2 h-2 w-2 rounded-full border"
+                  style={{ borderColor: CONGESTION_HIGH_COLOR }}
+                />
+                Congested shells (not collision risk)
               </span>
               <span className="flex items-center gap-1.5">
                 <span

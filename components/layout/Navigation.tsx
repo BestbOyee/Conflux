@@ -7,6 +7,7 @@ import {
   FlaskConical,
   GraduationCap,
   Orbit,
+  Radar,
   Satellite,
   SlidersHorizontal,
   type LucideIcon,
@@ -29,6 +30,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { mode: "experiments", href: "/experiments", label: "Experiments", icon: FlaskConical },
   { mode: "analysis", href: "/analytics", label: "Analysis", icon: ChartNoAxesCombined },
   { mode: "optimization", href: "/analytics", label: "Optimization", icon: SlidersHorizontal },
+  { mode: "intelligence", href: "/intelligence", label: "Infrastructure Intelligence", icon: Radar },
 ];
 
 interface NavigationProps {
@@ -45,6 +47,9 @@ export function Navigation({ onNavigate }: NavigationProps) {
   const effectiveMode = (item: NavItem): boolean => {
     if (item.mode === "experiments") {
       return pathname === "/experiments" || pathname.startsWith("/experiments/");
+    }
+    if (item.mode === "intelligence") {
+      return pathname === "/intelligence" || pathname.startsWith("/intelligence/");
     }
     if (item.mode === "simulation" || item.mode === "infrastructure") {
       if (pathname !== "/simulation") return false;

@@ -183,7 +183,12 @@ function buildCapacityReport(
  */
 export function analyzeBottlenecks(
   state: Pick<SimulationState, "satellites" | "groundStations" | "links" | "metrics" | "failedLinkIds" | "demandByNodeKey"> &
-    Partial<Pick<SimulationState, "epochUnixSeconds" | "simulationTimeSeconds">>,
+    Partial<
+      Pick<
+        SimulationState,
+        "epochUnixSeconds" | "simulationTimeSeconds" | "environmentalEffects"
+      >
+    >,
   options: BottleneckAnalysisOptions = {},
 ): BottleneckAnalysisResult {
   const nearThreshold = options.nearCapacityUtilization ?? NEAR_CAPACITY_UTILIZATION;
@@ -206,6 +211,7 @@ export function analyzeBottlenecks(
     interSatelliteLinksEnabled,
     failedLinkIds: state.failedLinkIds,
     demandByNodeKey: state.demandByNodeKey,
+    environmentalEffects: state.environmentalEffects ?? [],
   });
   const baselineMetrics = state.metrics ?? baselineNetwork.metrics;
 
@@ -239,6 +245,7 @@ export function analyzeBottlenecks(
       interSatelliteLinksEnabled,
       failedLinkIds: filteredFailedLinkIds,
       demandByNodeKey: state.demandByNodeKey,
+      environmentalEffects: state.environmentalEffects ?? [],
     });
     const impact = analyzeNodeRemovalImpact(
       state.satellites,

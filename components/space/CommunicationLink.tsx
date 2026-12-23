@@ -12,9 +12,13 @@ import type { CommunicationLink as CommunicationLinkModel } from "@/types/networ
 import type { GroundStation, OrbitalElements } from "@/types/space";
 import {
   AFFECTED_HIGHLIGHT_COLOR,
+  DEGRADED_LINK_COLOR,
   FAILED_LINK_COLOR,
   INTER_SATELLITE_LINK_COLOR,
+  OVERLOADED_LINK_COLOR,
+  RECOVERY_COLOR,
   SATELLITE_GROUND_LINK_COLOR,
+  TEMPORARY_UNAVAILABLE_LINK_COLOR,
 } from "./networkVisuals";
 
 export type LinkEndpoint =
@@ -31,6 +35,10 @@ interface CommunicationLinkProps {
   selected: boolean;
   /** True when this link is touched by the latest event and highlighting is enabled. */
   affected: boolean;
+  /** True when active offered demand exceeds effective capacity or leaves unserved demand. */
+  overloaded?: boolean;
+  /** True when this link just recovered to normal operation. */
+  recovered?: boolean;
   /** Analysis highlight colour for overloaded/selected analytical links. */
   analysisHighlightColor?: string | null;
   /** True when some other entity is selected, so other links dim. */
@@ -74,6 +82,8 @@ export function CommunicationLink({
   highlighted,
   selected,
   affected,
+  overloaded = false,
+  recovered = false,
   analysisHighlightColor = null,
   dimmed,
   onSelect,
@@ -85,42 +95,66 @@ export function CommunicationLink({
   const clock = useSimulationStore((state) => state.clock);
 
   const failed = link.status === "failed";
+  const temporaryFailure = failed && link.failureKind === "temporary";
+  const degraded = !failed && link.degraded === true;
   const analysisHighlighted = analysisHighlightColor !== null;
   const color = analysisHighlighted
     ? analysisHighlightColor
     : failed
-      ? FAILED_LINK_COLOR
-      : affected
-        ? AFFECTED_HIGHLIGHT_COLOR
-        : link.type === "satellite-ground"
-          ? SATELLITE_GROUND_LINK_COLOR
-          : INTER_SATELLITE_LINK_COLOR;
+      ? temporaryFailure
+        ? TEMPORARY_UNAVAILABLE_LINK_COLOR
+        : FAILED_LINK_COLOR
+      : overloaded
+        ? OVERLOADED_LINK_COLOR
+        : degraded
+          ? DEGRADED_LINK_COLOR
+          : recovered
+            ? RECOVERY_COLOR
+            : affected
+              ? AFFECTED_HIGHLIGHT_COLOR
+              : link.type === "satellite-ground"
+                ? SATELLITE_GROUND_LINK_COLOR
+                : INTER_SATELLITE_LINK_COLOR;
   const opacity = selected
     ? 1
     : analysisHighlighted
       ? 1
       : highlighted
         ? 0.95
-        : affected
+        : overloaded
           ? 0.9
-          : dimmed
-            ? 0.1
-            : failed
-              ? 0.42
-              : 0.55;
+          : degraded
+            ? 0.76
+            : recovered
+              ? 0.8
+              : affected
+                ? 0.9
+                : dimmed
+                  ? 0.1
+                  : failed
+                    ? 0.42
+                    : 0.55;
   const radius = selected
     ? 0.0052
     : analysisHighlighted
       ? 0.005
       : highlighted
         ? 0.0042
-        : affected
-          ? 0.0036
-          : dimmed
-            ? 0.0014
-            : failed
-              ? 0.0016
-              : 0.0022;
+        : overloaded
+          ? 0.0034
+          : affected
+            ? 0.0036
+            : degraded
+              ? 0.0027
+              : recovered
+                ? 0.0026
+                : dimmed
+                  ? 0.0014
+                  : failed
+                    ? temporaryFailure
+                      ? 0.002
+                      : 0.0016
+                    : 0.0022;
   const geometryArgs = useMemo<[number, number, number, number, number, boolean]>(
     () => [1, 1, 1, 6, 1, true],
     [],

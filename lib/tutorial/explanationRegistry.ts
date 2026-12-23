@@ -248,6 +248,202 @@ export const EXPLANATIONS: readonly TutorialExplanation[] = [
       "If baseline served demand was 1,200 Mbps and after a failure it is 900 Mbps, P = 0.750.",
     relatedIds: ["resilience", "communication-capacity"],
   },
+  {
+    id: "space-weather",
+    term: "Space weather (simplified model)",
+    category: "orbit",
+    definition:
+      "Space weather here is a simplified event window that changes power and communication assumptions for selected satellites.",
+    whyItMatters:
+      "A single external event can degrade many satellites at once, reducing power reserves and link capacity without physically destroying hardware.",
+    inConflux:
+      "An active space-weather effect applies configurable power generation, power consumption, and communication capacity multipliers to selected satellites and can mark them degraded. The model is a simplified engineering approximation, not a physical space-weather propagation model. Recovery occurs when the time window ends unless a separate permanent failure exists.",
+    example:
+      "During The Solar Storm, nine satellites operate at 20% generation, double consumption, and 55% communication capacity for 600 simulated seconds.",
+    relatedIds: ["baseline-performance", "redundancy", "communication-capacity"],
+  },
+  {
+    id: "communication-interference",
+    term: "Communication interference (simplified model)",
+    category: "network",
+    definition:
+      "Communication interference is a temporary condition that reduces effective capacity or temporarily blocks selected communication links.",
+    whyItMatters:
+      "Lower link capacity can turn normal demand into overloaded links and unserved demand, even while satellites and stations remain operational.",
+    inConflux:
+      "An interference effect matches links by link id, station, region, or all links, then scales effective link capacity or marks matching links temporarily unavailable with failureKind \"temporary\". It is not a radio-frequency or electromagnetic propagation model. Capacity and availability return to normal when the effect ends.",
+    example:
+      "In The Global Communications Crisis, links touching selected regions drop to 35% capacity for part of the scenario.",
+    relatedIds: ["communication-capacity", "bottlenecks", "communication-links"],
+  },
+  {
+    id: "orbital-congestion",
+    term: "Orbital congestion indicators",
+    category: "orbit",
+    definition:
+      "Orbital congestion indicators describe how many satellites occupy simplified altitude shells and shared orbital planes.",
+    whyItMatters:
+      "Growing populations change distribution and design tradeoffs. Density indicators make crowded regions visible without claiming to predict collisions.",
+    inConflux:
+      "CONFLUX counts satellites per configured altitude shell, computes density = count / spherical-shell volume, and counts satellites sharing a plane within each shell. Regions are flagged against user-defined density and plane thresholds. These indicators are not collision probability, conjunction screening, or debris-risk estimates.",
+    example:
+      "The Congested Orbit scenario places a shared-plane cluster inside the 700–1,000 km shell; the indicator reports satellites per billion km³ and the busiest plane occupancy.",
+    relatedIds: ["orbital-altitude", "orbital-inclination", "redundancy"],
+  },
+  {
+    id: "demand-surge",
+    term: "Demand surge",
+    category: "measurement",
+    definition:
+      "A demand surge is a temporary increase in offered communication demand for selected regions, nodes, or all links.",
+    whyItMatters:
+      "Capacity that is sufficient at normal demand can become overloaded during a surge, producing unserved demand and revealing bottlenecks.",
+    inConflux:
+      "A demand-surge effect multiplies the base offered demand on matching links and adds optional Mbps for its duration. The existing local link capacity allocation then computes served demand, unserved demand, utilization, and overload. Base demand remains the existing default or explicit node overrides.",
+    example:
+      "In The Compound Failure, all active links are multiplied by 3 and gain 100 Mbps for 90 simulated seconds, overloading the 250 Mbps station links.",
+    relatedIds: ["communication-capacity", "bottlenecks", "baseline-performance"],
+  },
+  {
+    id: "advanced-scenarios",
+    term: "Advanced multi-stage scenarios",
+    category: "method",
+    definition:
+      "Advanced scenarios are data-driven experiments with scheduled events on simulated time, objectives, failure checks, and recorded user interventions.",
+    whyItMatters:
+      "Engineering problems usually combine several interacting disruptions. Multi-stage scenarios let you observe how effects compound and how interventions change outcomes.",
+    inConflux:
+      "Scenarios are registered in the scenario registry and reuse the existing engine, event system, power/network/demand models, and metrics. Events fire by simulated time or dependency; identical initial conditions and event sequences give deterministic results. Objectives are transparent threshold comparisons, not arbitrary success scores. Timeline history is event-based because the engine does not reconstruct past states for scrubbing.",
+    example:
+      "A scenario can start normally, introduce a demand surge, degrade links, disable a station, and then let you restore infrastructure and compare performance.",
+    relatedIds: ["resilience", "bottlenecks", "redundancy"],
+  },
+  {
+    id: "network-centrality",
+    term: "Network centrality",
+    category: "network",
+    definition:
+      "Centrality measures how important a node is to the shape of a network. Degree counts direct neighbors; betweenness counts how often a node lies on shortest paths between other nodes.",
+    whyItMatters:
+      "A node with many links is not always the most important one. A node that sits between otherwise separate groups can matter more even with only two links.",
+    inConflux:
+      "Dependency analysis builds the active-link graph from the current simulation. Degree centrality is the number of active neighbors. Betweenness uses Brandes' algorithm (unweighted, undirected) over connected pairs. Both are shown separately from removal consequences; the composite criticality score states its weights and normalization explicitly.",
+    example:
+      "A relay satellite linked to only two satellites can still have high betweenness if every path from one group to a ground station passes through it.",
+    relatedIds: ["articulation-points", "single-points-of-failure", "bottlenecks"],
+  },
+  {
+    id: "articulation-points",
+    term: "Articulation points",
+    category: "network",
+    definition:
+      "An articulation point is a node whose removal increases the number of connected components in the active graph.",
+    whyItMatters:
+      "When an articulation point fails, a single component splits into separate pieces even if the failed node itself was not the only source of traffic.",
+    inConflux:
+      "The shared CommunicationGraph uses Tarjan's algorithm on the active satellite-ground and inter-satellite links. Critical Infrastructure lists articulation points alongside individual measures, and single-node removal is recomputed in an isolated copy to show actual consequences.",
+    example:
+      "If only one satellite connects a cluster of relay satellites to the rest of the network, removing it splits the graph into two components.",
+    relatedIds: ["single-points-of-failure", "network-fragmentation", "network-centrality"],
+  },
+  {
+    id: "single-points-of-failure",
+    term: "Single points of failure",
+    category: "network",
+    definition:
+      "A single point of failure is one component whose loss alone causes a major loss of function, such as disconnecting satellites from all ground access or splitting the network.",
+    whyItMatters:
+      "Redundancy is a property of the active topology, not just the count of assets. Six stations can still leave one gateway as the only working path.",
+    inConflux:
+      "The intelligence engine marks a node as a single point of failure when it is an articulation point or when removal leaves operational satellites without ground access. Bridge links get the same treatment. Vulnerability Assessment attaches the measured removal consequence and evidence to each finding.",
+    example:
+      "In The Hidden Bottleneck, all six stations are online, but at the start only the Tokyo station has active satellite links; removing it removes ground access for its dependent satellite.",
+    relatedIds: ["articulation-points", "redundancy", "vulnerability-assessment"],
+  },
+  {
+    id: "network-fragmentation",
+    term: "Network fragmentation",
+    category: "network",
+    definition:
+      "Network fragmentation means the active graph is split into multiple connected components that cannot exchange traffic through modeled links.",
+    whyItMatters:
+      "Fragmented groups cannot route demand to each other or to shared ground gateways. Small components become easier to isolate completely.",
+    inConflux:
+      "Connected components are computed on all present nodes and active links. Topology Analysis reports each component, its operational nodes, diameter, and average path length. Fragmentation is one minus the largest component's share of nodes; the vulnerability assessment reports weakly connected operational regions separately.",
+    example:
+      "If satellite groups A and B have no active inter-satellite link and no shared path to a station, the topology view shows them as separate clusters.",
+    relatedIds: ["articulation-points", "connected-components", "network-connectivity"],
+  },
+  {
+    id: "infrastructure-dependencies",
+    term: "Infrastructure dependencies",
+    category: "network",
+    definition:
+      "A dependency means one component needs another to perform its function. Dependencies can be direct links, multi-hop operational routes, geographic service, shared bottlenecks, or alternative routes.",
+    whyItMatters:
+      "Not every active communication link is an operational dependency. A satellite can have a direct link to another satellite and still have no path to a ground station.",
+    inConflux:
+      "Dependency Explorer separates direct communication edges, operational ground-access routes, resource dependencies through shared bottleneck links, alternative routes, and sampled geographic service. Removing an offline node or unlinked satellite does not invent dependencies; everything comes from the current graph and model.",
+    example:
+      "Selecting a ground station shows which satellites lose all ground access without it and which regions it helps serve.",
+    relatedIds: ["network-centrality", "single-points-of-failure", "bottlenecks"],
+  },
+  {
+    id: "vulnerability-assessment",
+    term: "Vulnerability assessment",
+    category: "method",
+    definition:
+      "Vulnerability assessment finds weaknesses before a disruption happens. Each finding names the affected infrastructure, severity, simulation evidence, cause, consequences, and possible mitigations.",
+    whyItMatters:
+      "A prioritized weakness with evidence is more useful than a vague warning. It points to a specific component and a measurable consequence.",
+    inConflux:
+      "The engine evaluates single points of failure, ground-station dependence, limited alternative routes, insufficient redundancy, isolation, weak connectivity, capacity bottlenecks, geographic coverage gaps, and low power reserves. Severity uses documented thresholds on measured impact fractions; low-evidence issues are not generated to fill the interface.",
+    example:
+      "A capacity finding lists the link's capacity, utilization, unserved Mbps, and the nodes that depend on it, then suggests increasing capacity or adding a route.",
+    relatedIds: ["stress-testing", "single-points-of-failure", "bottlenecks"],
+  },
+  {
+    id: "stress-testing",
+    term: "Stress testing",
+    category: "method",
+    definition:
+      "Stress testing applies a hypothetical failure or load change to an isolated copy of the current simulation and compares the recalculated result with the baseline.",
+    whyItMatters:
+      "It lets you ask what if without breaking the running scenario or changing saved designs.",
+    inConflux:
+      "Each test clones state, applies removals, link failures, regional or percentage losses, capacity reductions, or demand increases, then recomputes visibility, links, connectivity, capacity, coverage, and resilience with the normal models. Baseline and after metrics are shown together; batches report how many cases ran and respect limits and cancellation.",
+    example:
+      "Remove a station in a stress test and compare ground-reachable satellites, active links, served demand, and coverage with the unchanged baseline.",
+    relatedIds: ["vulnerability-assessment", "failure-propagation", "resilience"],
+  },
+  {
+    id: "failure-propagation",
+    term: "Failure propagation",
+    category: "method",
+    definition:
+      "Failure propagation is the chain from a direct failure to later effects: lost links, disconnected infrastructure, traffic shifted to other links, capacity overload, and coverage loss.",
+    whyItMatters:
+      "Knowing the chain helps distinguish the component that failed from the components that only lost connectivity or capacity.",
+    inConflux:
+      "Intelligence compares before and after calculations and shows only supported stages. Direct failure, network disconnection, capacity shift, coverage loss, and genuine secondary node failure are separate labels; a secondary failure is not invented from unserved demand or isolation.",
+    example:
+      "A station outage removes its links, satellites without another station lose ground access, surviving links carry more traffic, and sampled coverage falls.",
+    relatedIds: ["stress-testing", "bottlenecks", "infrastructure-dependencies"],
+  },
+  {
+    id: "bottleneck-analysis",
+    term: "Bottleneck analysis",
+    category: "method",
+    definition:
+      "Bottleneck analysis finds the components or links that limit network performance: capacity ceilings, shared routes, and nodes whose removal causes large consequences.",
+    whyItMatters:
+      "Adding capacity at the wrong place may not help if another link or endpoint is the real limit.",
+    inConflux:
+      "Active links at or above 75% modeled utilization, with unserved demand, or with zero capacity are capacity bottlenecks. Dependency analysis shows which nodes share each bottleneck; criticality also ranks removal consequences, betweenness, articulation points, and lack of alternatives. Capacity bottleneck indicators are model findings, not radio measurements.",
+    example:
+      "If several satellites depend on one 120 Mbps station link under a demand surge, unserved demand appears on that link and the shared-bottleneck group lists all affected nodes.",
+    relatedIds: ["communication-capacity", "vulnerability-assessment", "network-centrality"],
+  },
 ];
 
 export const INTERFACE_EXPLANATIONS: readonly InterfaceExplanation[] = [
@@ -287,8 +483,8 @@ export const INTERFACE_EXPLANATIONS: readonly InterfaceExplanation[] = [
   {
     id: "layer-controls",
     label: "Layers control",
-    whatItIs: "A popover with ten visualization layers for the 3D scene.",
-    whatItDoes: "Toggles Earth, atmosphere, orbits, markers, links, connectivity, coverage, failed infrastructure, and analysis overlays.",
+    whatItIs: "A popover with fourteen visualization layers for the 3D scene.",
+    whatItDoes: "Toggles Earth, atmosphere, orbits, markers, links, connectivity, coverage, failed infrastructure, environmental effects, disconnected components, degraded coverage areas, congested orbital regions, and analysis overlays.",
     whyItMatters: "It lets you focus on one part of the system without changing the simulation.",
     simulationEffect:
       "Presentation only. Toggles never change the engine, network graph, metrics, or event history. Saved preferences are stored in this browser.",
@@ -457,7 +653,7 @@ export const INTERFACE_EXPLANATIONS: readonly InterfaceExplanation[] = [
   {
     id: "experiments-catalog",
     label: "Guided experiments catalog",
-    whatItIs: "The Experiments page with eight real scenarios and challenge tracks.",
+    whatItIs: "The Experiments page with baseline, disruption, design, and advanced multi-stage scenario tracks.",
     whatItDoes: "Explains objectives, initial metrics, completion criteria, and opens scenarios in the simulation or analysis workspace.",
     whyItMatters: "It offers open-ended investigations; CONFLUX Academy missions are the guided tutorial path.",
     simulationEffect: "Opening a track loads a registered scenario at its initial state. Experiments are not tutorials.",
@@ -671,6 +867,100 @@ export const INTERFACE_EXPLANATIONS: readonly InterfaceExplanation[] = [
       "Choosing a path may load a registered scenario or start a tutorial mission. Dismissing it never changes simulation state.",
     terminology: ["onboarding", "Academy"],
     conceptIds: [],
+  },
+  {
+    id: "scenario-panel",
+    label: "Advanced scenario panel",
+    whatItIs: "The Inspect-tab section shown for advanced multi-stage scenarios.",
+    whatItDoes: "Shows what is happening, live objectives, the scenario event timeline, intervention controls, results summary, performance comparison, and congestion indicators when modeled.",
+    whyItMatters: "It connects each scenario stage to its measurable consequences and to the real actions you can take.",
+    simulationEffect:
+      "Reads the live engine state. Buttons inside it call normal store actions (restore, capacity update, demand change, scenario reload with options) or switch tabs; every simulation change is a real typed event recorded in history.",
+    terminology: ["objective", "intervention", "results summary"],
+    conceptIds: ["advanced-scenarios", "resilience"],
+  },
+  {
+    id: "scenario-timeline",
+    label: "Scenario event timeline",
+    whatItIs: "A chronological simulated-time list of scenario events, active disruptions, recoveries, user interventions, and completion.",
+    whatItDoes: "Shows scheduled events as pending until fired, labels scenario vs user vs automatic sources, and lists currently active effects with their end times.",
+    whyItMatters: "It separates original scenario progression from your modifications and makes event order and recovery timing inspectable.",
+    simulationEffect:
+      "Read-only history from the engine event log and scenario run state. It is not a scrubber because CONFLUX does not reconstruct past simulation states.",
+    terminology: ["simulated time", "scenario event", "intervention"],
+    conceptIds: ["advanced-scenarios"],
+  },
+  {
+    id: "scenario-congestion",
+    label: "Orbital congestion overview",
+    whatItIs: "The orbital density and plane-occupancy indicator panel for the congestion scenario.",
+    whatItDoes: "Displays region density, busiest plane occupancy, flagged regions, user-defined thresholds, optional 3D shells, and orbital population restart controls.",
+    whyItMatters: "It lets you inspect distribution tradeoffs and threshold sensitivity without confusing density with collision risk.",
+    simulationEffect:
+      "Indicators are recalculated from the live satellites. Threshold changes and shell visibility are presentation only. Applying a new orbital population restarts the registered scenario through loadScenario and resets the clock and events.",
+    terminology: ["altitude shell", "density", "plane occupancy"],
+    conceptIds: ["orbital-congestion"],
+  },
+  {
+    id: "scenario-results",
+    label: "Scenario results summary",
+    whatItIs: "The completion summary for an advanced scenario.",
+    whatItDoes: "Reports initial condition, major disruptions, lowest observed performance, final condition, unserved demand, disconnected infrastructure, recovery performance, important bottlenecks, and objective outcomes.",
+    whyItMatters: "It summarizes what happened using existing metrics and transparent criteria instead of an arbitrary success score.",
+    simulationEffect:
+      "Derived from recorded engine metrics, event history, scenario run observations, and the existing bottleneck analysis. It does not change simulation state.",
+    terminology: ["baseline", "recovery", "objective threshold"],
+    conceptIds: ["advanced-scenarios", "bottlenecks", "baseline-performance"],
+  },
+  {
+    id: "intelligence-workspace",
+    label: "Infrastructure Intelligence workspace",
+    whatItIs: "The workspace with Overview, Dependency Explorer, Vulnerability Assessment, Stress Testing, and optional Network Topology tabs.",
+    whatItDoes: "Analyzes the active simulation's infrastructure structure, dependencies, vulnerabilities, and hypothetical failures, and tests evidence-based recommendations in isolated copies.",
+    whyItMatters: "It explains why the network is vulnerable and what could help, using calculations from the existing simulation models rather than a generic dashboard score.",
+    simulationEffect: "Read-only analysis. Stress tests and recommendation tests clone state and never mutate the active simulation or saved configurations. Layer toggles change presentation only.",
+    terminology: ["dependency", "criticality", "stress test", "isolated copy"],
+    conceptIds: ["infrastructure-dependencies", "vulnerability-assessment", "stress-testing"],
+  },
+  {
+    id: "intelligence-dependency-explorer",
+    label: "Dependency Explorer",
+    whatItIs: "An inspector for one selected infrastructure component's dependency relationships.",
+    whatItDoes: "Shows direct links, operational ground-access routes, alternative routes, dependent satellites or stations, shared bottleneck links, and sampled regions served.",
+    whyItMatters: "It makes indirect dependencies visible: which satellites depend on a station, which regions rely on a satellite, and which nodes share a bottleneck.",
+    simulationEffect: "Reads the dependency analysis of the current snapshot. It does not change the simulation.",
+    terminology: ["operational dependency", "alternative route", "shared bottleneck"],
+    conceptIds: ["infrastructure-dependencies", "network-centrality"],
+  },
+  {
+    id: "intelligence-vulnerability-panel",
+    label: "Vulnerability Assessment panel",
+    whatItIs: "A severity-ordered list of current weaknesses with expandable evidence.",
+    whatItDoes: "Shows each vulnerability's affected infrastructure, severity rationale, simulation evidence, why it exists, consequences, and mitigation ideas.",
+    whyItMatters: "It connects every warning to concrete measurements and a documented threshold.",
+    simulationEffect: "Read-only analysis of the current snapshot. Following a mitigation means using the existing editors or isolated Stress Testing.",
+    terminology: ["severity", "evidence", "mitigation"],
+    conceptIds: ["vulnerability-assessment", "single-points-of-failure"],
+  },
+  {
+    id: "intelligence-stress-testing-panel",
+    label: "Stress Testing panel",
+    whatItIs: "A hypothetical what-if runner with single, multiple, regional, percentage, capacity, and demand tests.",
+    whatItDoes: "Runs tests in isolated copies with progress and cancel controls, compares before and after metrics, and shows supported failure-propagation stages.",
+    whyItMatters: "It tests vulnerability hypotheses with the actual engine models before you change the running scenario.",
+    simulationEffect: "Never mutates the active simulation. Results are snapshot findings at the current simulated time; batches enforce a visible case limit.",
+    terminology: ["isolated copy", "baseline comparison", "failure propagation"],
+    conceptIds: ["stress-testing", "failure-propagation"],
+  },
+  {
+    id: "intelligence-topology-view",
+    label: "Network Topology view",
+    whatItIs: "An optional deterministic graph view of satellites, stations, active/degraded/failed links, and components.",
+    whatItDoes: "Shows network structure separately from geographic positions, reports topology metrics, and lets you select nodes to inspect them.",
+    whyItMatters: "Orbital and geographic views hide graph structure. A topology view makes fragmentation, bridges, and clusters easy to see.",
+    simulationEffect: "Presentation only, synchronized with the live snapshot. Layout coordinates are deterministic diagram positions, not orbital or ground coordinates.",
+    terminology: ["node", "edge", "connected component", "bridge"],
+    conceptIds: ["network-fragmentation", "articulation-points", "network-centrality"],
   },
 ];
 

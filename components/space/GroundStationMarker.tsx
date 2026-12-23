@@ -11,10 +11,12 @@ import type { GroundStation } from "@/types/space";
 import {
   AFFECTED_HIGHLIGHT_COLOR,
   DEGRADED_GROUND_STATION_COLOR,
+  ENVIRONMENT_STATION_COLOR,
   GROUND_STATION_COLOR,
   GROUND_STATION_SELECTED_COLOR,
   NETWORK_CONNECTIVITY_COLOR,
   OFFLINE_GROUND_STATION_COLOR,
+  RECOVERY_COLOR,
 } from "./networkVisuals";
 
 interface GroundStationMarkerProps {
@@ -26,6 +28,14 @@ interface GroundStationMarkerProps {
   analysisHighlightColor?: string | null;
   /** True when the connectivity layer is on and this station reaches a satellite. */
   connectivityHighlighted?: boolean;
+  /** True when an active environmental effect targets this station. */
+  environmentalAffected?: boolean;
+  /** True when this node just recovered to normal operation. */
+  recovered?: boolean;
+  /** Phase 8 intelligence layer: highlighted as critical infrastructure. */
+  criticalInfrastructure?: boolean;
+  /** Phase 8 intelligence layer: affected by a current vulnerability finding. */
+  vulnerableInfrastructure?: boolean;
   onSelect: (stationId: string) => void;
 }
 
@@ -43,6 +53,10 @@ export function GroundStationMarker({
   affected,
   analysisHighlightColor = null,
   connectivityHighlighted = false,
+  environmentalAffected = false,
+  recovered = false,
+  criticalInfrastructure = false,
+  vulnerableInfrastructure = false,
   onSelect,
 }: GroundStationMarkerProps) {
   const groupRef = useRef<THREE.Group>(null);
@@ -113,6 +127,33 @@ export function GroundStationMarker({
         </mesh>
       ) : null}
 
+      {environmentalAffected ? (
+        <mesh rotation={[Math.PI / 2, 0, 0]} renderOrder={11}>
+          <torusGeometry args={[0.05, 0.003, 6, 24]} />
+          <meshBasicMaterial
+            color={ENVIRONMENT_STATION_COLOR}
+            transparent
+            opacity={0.9}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      ) : null}
+
+      {recovered ? (
+        <mesh renderOrder={12}>
+          <octahedronGeometry args={[0.055, 0]} />
+          <meshBasicMaterial
+            color={RECOVERY_COLOR}
+            transparent
+            opacity={0.36}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      ) : null}
+
       {affected ? (
         <mesh renderOrder={13}>
           <octahedronGeometry args={[0.058, 0]} />
@@ -160,6 +201,8 @@ export function GroundStationMarker({
           <div className="pointer-events-none whitespace-nowrap rounded border border-pink-300/45 bg-abyss/95 px-1.5 py-0.5 text-[9px] font-medium leading-none text-pink-200 shadow-md shadow-black/50">
             {station.name}
             {offline ? " · offline" : station.status === "degraded" ? " · degraded" : ""}
+            {criticalInfrastructure ? " · critical" : ""}
+            {vulnerableInfrastructure ? " · vulnerable" : ""}
           </div>
         </Html>
       ) : null}
@@ -182,6 +225,20 @@ export function GroundStationMarker({
         <sphereGeometry args={[0.075, 12, 12]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
       </mesh>
+
+      {criticalInfrastructure ? (
+        <mesh rotation={[Math.PI / 2, 0, 0]} renderOrder={12}>
+          <torusGeometry args={[0.075, 0.004, 6, 28]} />
+          <meshBasicMaterial color="#fbbf24" transparent opacity={0.92} depthWrite={false} toneMapped={false} />
+        </mesh>
+      ) : null}
+
+      {vulnerableInfrastructure ? (
+        <mesh rotation={[Math.PI / 2, 0, 0]} renderOrder={12}>
+          <torusGeometry args={[0.088, 0.003, 6, 28]} />
+          <meshBasicMaterial color="#fb7185" transparent opacity={0.86} depthWrite={false} toneMapped={false} />
+        </mesh>
+      ) : null}
     </group>
   );
 }

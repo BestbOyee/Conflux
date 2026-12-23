@@ -8,6 +8,7 @@
 
 import { create } from "zustand";
 import type { AnalysisHighlight, ProposedInfrastructurePreview } from "@/types/analysis";
+import type { OrbitalCongestionThresholds } from "@/types/environment";
 import type { EntitySelection } from "@/types/simulation";
 import {
   DEFAULT_LAYER_VISIBILITY,
@@ -57,6 +58,8 @@ export interface InterfaceStore {
   layerVisibility: LayerVisibility;
   /** True after the user has saved or reset layer preferences in this session. */
   hasSavedLayerPreferences: boolean;
+  /** Optional user-defined orbital congestion thresholds; null uses scenario defaults. */
+  congestionThresholds: OrbitalCongestionThresholds | null;
   /** True while the onboarding dialog is opened manually or automatically. */
   onboardingOpen: boolean;
   onboardingDismissed: boolean;
@@ -80,6 +83,8 @@ export interface InterfaceStore {
   saveLayerPreferences(): boolean;
   resetLayerPreferences(): void;
   applySavedLayerPreferences(): boolean;
+  setCongestionThresholds(thresholds: OrbitalCongestionThresholds | null): void;
+  resetCongestionThresholds(): void;
   setOnboardingOpen(open: boolean): void;
   dismissOnboarding(): void;
   reopenOnboarding(): void;
@@ -100,6 +105,7 @@ export const useInterfaceStore = create<InterfaceStore>()((set) => ({
   previewInfrastructure: null,
   layerVisibility: { ...DEFAULT_LAYER_VISIBILITY },
   hasSavedLayerPreferences: false,
+  congestionThresholds: null,
   onboardingOpen: false,
   onboardingDismissed: false,
   selectedGuidedTrackId: null,
@@ -190,6 +196,14 @@ export const useInterfaceStore = create<InterfaceStore>()((set) => ({
     }
     set({ layerVisibility: saved, hasSavedLayerPreferences: true });
     return true;
+  },
+
+  setCongestionThresholds(thresholds) {
+    set({ congestionThresholds: thresholds === null ? null : { ...thresholds } });
+  },
+
+  resetCongestionThresholds() {
+    set({ congestionThresholds: null });
   },
 
   setOnboardingOpen(open) {

@@ -17,6 +17,7 @@ import { SCENARIO_SUMMARIES } from "@/lib/scenarios/scenarioRegistry";
 import { getCircularOrbitPlaneKey } from "@/lib/simulation/space/orbitalMechanics";
 import { cn } from "@/lib/utils/cn";
 import type { InspectorTabId } from "@/types/interface";
+import { ScenarioPanel } from "@/components/scenarios/ScenarioPanel";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Collapsible } from "@/components/ui/Collapsible";
 import { useFeedbackStore } from "@/store/feedbackStore";
@@ -292,6 +293,7 @@ export function InfrastructurePanel() {
                 )}
               </section>
 
+              <ScenarioPanel />
               <DisruptionPanel />
               <EventHistory />
               <DisruptionAnalysis />

@@ -57,9 +57,19 @@ import { computeNetwork } from "@/lib/simulation/network/networkModel";
 import { nodeKey } from "@/lib/simulation/network/communicationGraph";
 import { validateSimulationEventPayload } from "@/lib/simulation/failures/eventValidation";
 import {
-  advanceSatellitePower,
+  advanceSatellitePowerWithRates,
   isBelowOperationalPowerThreshold,
 } from "@/lib/simulation/failures/power";
+import { getSatelliteEnvironmentModifiers } from "@/lib/simulation/environment/effects";
+import {
+  addScenarioDisruptionEventId,
+  addUserInterventionEventId,
+  cloneScenarioRunState,
+  isScenarioDisruptionEventType,
+  observeScenarioRun,
+  resolveScheduledEventDueTime,
+  scenarioScheduleEventId,
+} from "@/lib/simulation/environment/scenarioRun";
 import {
   evaluateDisruptionConsequences,
   getLinkEndpointNodeKeys,
@@ -72,6 +82,12 @@ import {
 } from "./satellites";
 import { propagateOrbit, type OrbitState } from "./orbitalMechanics";
 import type {
+  CommunicationInterferenceEffect,
+  DemandSurgeEffect,
+  EnvironmentalEffect,
+  SpaceWeatherEffect,
+} from "@/types/environment";
+import type {
   GroundStation,
   GroundStationChanges,
   OrbitalElements,
@@ -80,6 +96,7 @@ import type {
 } from "@/types/space";
 import type {
   ActiveDisruption,
+  ScenarioRunState,
   SimulationConfig,
   SimulationEvent,
   SimulationEventPayloads,
@@ -95,6 +112,10 @@ export interface SpaceScenarioInput {
   groundStations?: readonly GroundStation[];
   demandByNodeKey?: Readonly<Record<string, number>>;
   failedLinkIds?: readonly string[];
+  /** Optional initial battery energy overrides keyed by satellite id. Watt-hours. */
+  initialSatellitePowerWhBySatelliteId?: Readonly<Record<string, number>>;
+  /** Optional advanced-scenario schedule/observation state. */
+  scenarioRun?: ScenarioRunState | null;
 }
 
 export interface SpaceSimulationEngineOptions {
@@ -183,6 +204,20 @@ export function createSpaceInitialState(
     createRuntimeSatellite(definition, config.epochUnixSeconds),
   );
   assertUniqueIds(satellites, "satellite");
+  const initialPower = input.initialSatellitePowerWhBySatelliteId ?? {};
+  for (const [satelliteId, powerWh] of Object.entries(initialPower)) {
+    const target = satellites.find((satellite) => satellite.id === satelliteId);
+    if (target === undefined) {
+      throw new RangeError(`initialSatellitePowerWhBySatelliteId references unknown satellite "${satelliteId}".`);
+    }
+    assertFiniteNonNegative(powerWh, `initialSatellitePowerWhBySatelliteId["${satelliteId}"]`);
+    if (powerWh > target.powerCapacityWh) {
+      throw new RangeError(
+        `initialSatellitePowerWhBySatelliteId["${satelliteId}"] cannot exceed satellite powerCapacityWh (${target.powerCapacityWh} Wh).`,
+      );
+    }
+    target.currentPowerWh = powerWh;
+  }
 
   const groundStations = (input.groundStations ?? []).map((station) => {
     assertValidGroundStation(station);
@@ -209,6 +244,9 @@ export function createSpaceInitialState(
     groundStations,
     failedLinkIds,
     demandByNodeKey,
+    scenarioRun: input.scenarioRun === undefined || input.scenarioRun === null
+      ? null
+      : cloneScenarioRunState(input.scenarioRun),
   };
 }
 
@@ -237,6 +275,52 @@ function uniqueSorted(values: Iterable<string>): string[] {
 
 function describeReason(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+}
+
+function createEnvironmentalEndEvent(effect: EnvironmentalEffect): SimulationEvent {
+  const context = {
+    id: `auto-${effect.kind}-ended-${effect.id}`,
+    occurredAtSimSeconds: Math.max(0, effect.endsAtSimSeconds),
+    source: "automatic" as const,
+    description: `${effect.label} ended; affected systems begin to recover.`,
+  };
+  switch (effect.kind) {
+    case "space-weather":
+      return createSimulationEvent(
+        "SPACE_WEATHER_ENDED",
+        { effectId: effect.id, reason: "Space-weather duration elapsed." },
+        context,
+      );
+    case "communication-interference":
+      return createSimulationEvent(
+        "COMMUNICATION_INTERFERENCE_ENDED",
+        { effectId: effect.id, reason: "Interference duration elapsed." },
+        context,
+      );
+    case "demand-surge":
+      return createSimulationEvent(
+        "DEMAND_SURGE_ENDED",
+        { effectId: effect.id, reason: "Demand surge duration elapsed." },
+        context,
+      );
+  }
+}
+
+function createScheduledEventFromEntry(
+  eventId: string,
+  entry: { event: { type: SimulationEventType; payload: unknown; description?: string }; label: string },
+  occurredAtSimSeconds: number,
+): SimulationEvent {
+  return createSimulationEvent(
+    entry.event.type as never,
+    entry.event.payload as never,
+    {
+      id: eventId,
+      occurredAtSimSeconds,
+      source: "scenario",
+      description: entry.event.description ?? entry.label,
+    },
+  ) as SimulationEvent;
 }
 
 function describeEventTarget(
@@ -291,6 +375,20 @@ function describeEventTarget(
       return `Satellite ${targetId} orbit modified.`;
     case "DEMAND_CHANGED":
       return "Communication demand changed.";
+    case "SPACE_WEATHER_STARTED":
+      return "Space-weather event started.";
+    case "SPACE_WEATHER_ENDED":
+      return "Space-weather event ended.";
+    case "COMMUNICATION_INTERFERENCE_STARTED":
+      return "Communication interference started.";
+    case "COMMUNICATION_INTERFERENCE_ENDED":
+      return "Communication interference ended.";
+    case "DEMAND_SURGE_STARTED":
+      return "Demand surge started.";
+    case "DEMAND_SURGE_ENDED":
+      return "Demand surge ended.";
+    case "SCENARIO_COMPLETED":
+      return "Scenario completed.";
     default:
       return "Simulation event processed.";
   }
@@ -335,9 +433,20 @@ export class SpaceSimulationEngine implements SimulationEngine {
   step(dtSeconds: number): void {
     const state = this.requireState();
     assertFinitePositive(dtSeconds, "dtSeconds");
+    // A completed scenario is frozen at its completion boundary so results and
+    // objectives stay consistent. User interventions still apply at that time.
+    if (state.scenarioRun?.completed === true) return;
+    let effectiveDtSeconds = dtSeconds;
+    if (state.scenarioRun !== null) {
+      const remaining = state.scenarioRun.durationSimSeconds - state.simulationTimeSeconds;
+      if (remaining > 1e-9 && effectiveDtSeconds > remaining) {
+        effectiveDtSeconds = remaining;
+      }
+    }
 
-    const simulationTimeSeconds = state.simulationTimeSeconds + dtSeconds;
+    const simulationTimeSeconds = state.simulationTimeSeconds + effectiveDtSeconds;
     const unixSeconds = state.epochUnixSeconds + simulationTimeSeconds;
+    const effects = state.environmentalEffects ?? [];
     const newlyDepletedSatelliteIds: string[] = [];
 
     const satellites = state.satellites.map((satellite) => {
@@ -347,7 +456,13 @@ export class SpaceSimulationEngine implements SimulationEngine {
         positionEciMeters: kinematics.positionEciMeters,
         velocityEciMetersPerSecond: kinematics.velocityEciMetersPerSecond,
       };
-      const withPower = advanceSatellitePower(withMechanics, dtSeconds);
+      const modifier = getSatelliteEnvironmentModifiers(satellite.id, effects);
+      const withPower = advanceSatellitePowerWithRates(withMechanics, effectiveDtSeconds, {
+        generationWatts:
+          withMechanics.powerGenerationRateWatts * modifier.powerGenerationMultiplier,
+        consumptionWatts:
+          withMechanics.powerConsumptionRateWatts * modifier.powerConsumptionMultiplier,
+      });
       if (
         availableStatus(satellite.status) &&
         isBelowOperationalPowerThreshold(withPower)
@@ -362,6 +477,11 @@ export class SpaceSimulationEngine implements SimulationEngine {
       simulationTimeSeconds,
       satellites,
     };
+
+    // Scenario progression and environmental recovery run on simulated time.
+    nextState = this.processScheduledScenarioEvents(nextState, simulationTimeSeconds);
+    nextState = this.processDueEnvironmentalEffectExpiries(nextState, simulationTimeSeconds);
+    nextState = this.processScenarioCompletion(nextState, simulationTimeSeconds);
 
     if (newlyDepletedSatelliteIds.length > 0) {
       // Refresh before failures so consequences compare against the network at
@@ -400,8 +520,192 @@ export class SpaceSimulationEngine implements SimulationEngine {
     ) {
       this.state = this.refreshNetwork(nextState);
     } else {
-      this.state = nextState;
+      this.state = this.observeScenarioState(nextState);
     }
+  }
+
+  /** Process scenario-scheduled events whose simulated time or dependencies are satisfied. */
+  private processScheduledScenarioEvents(
+    state: SimulationState,
+    simulationTimeSeconds: number,
+  ): SimulationState {
+    let current = state;
+    if (current.scenarioRun === null) return current;
+    const maxRounds = current.scenarioRun.schedule.length + 1;
+    for (let round = 0; round < maxRounds; round += 1) {
+      const run = current.scenarioRun;
+      if (run === null) break;
+      const processed = new Set([...run.firedScheduleIds, ...run.skippedScheduleIds]);
+      const candidates: { entry: (typeof run.schedule)[number]; dueTime: number }[] = [];
+      for (const entry of run.schedule) {
+        if (processed.has(entry.id)) continue;
+        const dueTime = resolveScheduledEventDueTime(
+          run.scenarioId,
+          entry,
+          run.schedule,
+          current.eventHistory,
+        );
+        if (dueTime === null || dueTime > simulationTimeSeconds + 1e-9) continue;
+        candidates.push({ entry, dueTime });
+      }
+      if (candidates.length === 0) break;
+      candidates.sort(
+        (left, right) =>
+          left.dueTime - right.dueTime || left.entry.id.localeCompare(right.entry.id),
+      );
+      let progressed = false;
+      for (const { entry, dueTime } of candidates) {
+        const latestRun = current.scenarioRun;
+        if (latestRun === null) break;
+        if (
+          latestRun.firedScheduleIds.includes(entry.id) ||
+          latestRun.skippedScheduleIds.includes(entry.id)
+        ) {
+          continue;
+        }
+        const dependencies = entry.dependsOnEventIds ?? [];
+        if (dependencies.some((id) => latestRun.skippedScheduleIds.includes(id))) {
+          current = {
+            ...current,
+            scenarioRun: {
+              ...latestRun,
+              skippedScheduleIds: [...latestRun.skippedScheduleIds, entry.id],
+            },
+          };
+          progressed = true;
+          continue;
+        }
+        if (dependencies.some((id) => !latestRun.firedScheduleIds.includes(id))) {
+          continue;
+        }
+        const eventId = scenarioScheduleEventId(latestRun.scenarioId, entry.id);
+        if (current.eventHistory.some((record) => record.id === eventId)) {
+          current = {
+            ...current,
+            scenarioRun: {
+              ...latestRun,
+              firedScheduleIds: [...latestRun.firedScheduleIds, entry.id],
+            },
+          };
+          progressed = true;
+          continue;
+        }
+        // If a dependency finished after this entry's nominal time, record the
+        // event at the later time so history stays chronological and
+        // deterministic.
+        let occurredAtSimSeconds = dueTime;
+        for (const dependencyId of dependencies) {
+          const dependencyRecord = current.eventHistory.find(
+            (record) =>
+              record.id === scenarioScheduleEventId(latestRun.scenarioId, dependencyId),
+          );
+          if (
+            dependencyRecord !== undefined &&
+            dependencyRecord.occurredAtSimSeconds > occurredAtSimSeconds
+          ) {
+            occurredAtSimSeconds = dependencyRecord.occurredAtSimSeconds;
+          }
+        }
+        const event = createScheduledEventFromEntry(eventId, entry, occurredAtSimSeconds);
+        const markedState: SimulationState = {
+          ...current,
+          scenarioRun: {
+            ...latestRun,
+            firedScheduleIds: [...latestRun.firedScheduleIds, entry.id],
+          },
+        };
+        const result = this.processEventSequence(markedState, event, null);
+        if (result.accepted) {
+          current = result.state;
+        } else {
+          current = {
+            ...current,
+            scenarioRun: {
+              ...latestRun,
+              skippedScheduleIds: [...latestRun.skippedScheduleIds, entry.id],
+            },
+          };
+        }
+        progressed = true;
+      }
+      if (!progressed) break;
+    }
+    return current;
+  }
+
+  /** End environmental effects whose simulated end time has been reached. */
+  private processDueEnvironmentalEffectExpiries(
+    state: SimulationState,
+    simulationTimeSeconds: number,
+  ): SimulationState {
+    let current = state;
+    for (let round = 0; round < 32; round += 1) {
+      const effects = current.environmentalEffects ?? [];
+      const due = effects
+        .filter((effect) => effect.endsAtSimSeconds <= simulationTimeSeconds + 1e-9)
+        .sort(
+          (left, right) =>
+            left.endsAtSimSeconds - right.endsAtSimSeconds || left.id.localeCompare(right.id),
+        );
+      if (due.length === 0) break;
+      let progressed = false;
+      for (const effect of due) {
+        if (!(current.environmentalEffects ?? []).some((entry) => entry.id === effect.id)) {
+          continue;
+        }
+        const result = this.processEventSequence(
+          current,
+          createEnvironmentalEndEvent(effect),
+          effect.startedByEventId,
+        );
+        if (result.accepted) {
+          current = result.state;
+          progressed = true;
+        }
+      }
+      if (!progressed) break;
+    }
+    return current;
+  }
+
+  /** Complete an advanced scenario once its duration and scheduled events are done. */
+  private processScenarioCompletion(
+    state: SimulationState,
+    simulationTimeSeconds: number,
+  ): SimulationState {
+    const run = state.scenarioRun;
+    if (run === null || run.completed) return state;
+    if (simulationTimeSeconds + 1e-9 < run.durationSimSeconds) return state;
+    const processed = new Set([...run.firedScheduleIds, ...run.skippedScheduleIds]);
+    if (processed.size < run.schedule.length) return state;
+    const eventId = `auto-scenario-completed-${run.scenarioId}`;
+    if (state.eventHistory.some((record) => record.id === eventId)) return state;
+    const event = createSimulationEvent(
+      "SCENARIO_COMPLETED",
+      { scenarioId: run.scenarioId },
+      {
+        id: eventId,
+        occurredAtSimSeconds: run.durationSimSeconds,
+        source: "automatic",
+        description: `Scenario ${run.scenarioId} completed.`,
+      },
+    );
+    const result = this.processEventSequence(state, event, null);
+    return result.accepted ? result.state : state;
+  }
+
+  private observeScenarioState(state: SimulationState): SimulationState {
+    if (state.scenarioRun === null) return state;
+    return {
+      ...state,
+      scenarioRun: observeScenarioRun(
+        state.scenarioRun,
+        state.metrics,
+        state.simulationTimeSeconds,
+        state.baselineMetrics,
+        (state.environmentalEffects ?? []).length,
+      ),
+    };
   }
 
   dispatchEvent(event: SimulationEvent): SimulationEventOutcome {
@@ -436,9 +740,20 @@ export class SpaceSimulationEngine implements SimulationEngine {
     const normalized = normalizeInitialState(initialState);
     this.lastNetworkUpdateSimSeconds = normalized.simulationTimeSeconds;
     const refreshed = this.refreshNetwork(normalized);
+    const baselineMetrics = refreshed.metrics === null ? null : { ...refreshed.metrics };
     return {
       ...refreshed,
-      baselineMetrics: refreshed.metrics === null ? null : { ...refreshed.metrics },
+      baselineMetrics,
+      scenarioRun:
+        refreshed.scenarioRun === null
+          ? null
+          : observeScenarioRun(
+              refreshed.scenarioRun,
+              refreshed.metrics,
+              refreshed.simulationTimeSeconds,
+              baselineMetrics,
+              refreshed.environmentalEffects.length,
+            ),
     };
   }
 
@@ -455,6 +770,7 @@ export class SpaceSimulationEngine implements SimulationEngine {
       interSatelliteLinksEnabled: this.interSatelliteLinksEnabled,
       failedLinkIds: state.failedLinkIds,
       demandByNodeKey: state.demandByNodeKey,
+      environmentalEffects: state.environmentalEffects ?? [],
     });
     this.lastNetworkUpdateSimSeconds = state.simulationTimeSeconds;
     return {
@@ -462,6 +778,16 @@ export class SpaceSimulationEngine implements SimulationEngine {
       links: result.links,
       groundStations: result.groundStations,
       metrics: result.metrics,
+      scenarioRun:
+        state.scenarioRun === null
+          ? null
+          : observeScenarioRun(
+              state.scenarioRun,
+              result.metrics,
+              state.simulationTimeSeconds,
+              state.baselineMetrics,
+              (state.environmentalEffects ?? []).length,
+            ),
     };
   }
 
@@ -556,8 +882,24 @@ export class SpaceSimulationEngine implements SimulationEngine {
         causedByEventId: item.causedByEventId,
       };
 
+      let nextScenarioRun: ScenarioRunState | null = afterNetwork.scenarioRun;
+      if (nextScenarioRun !== null) {
+        let updatedRun: ScenarioRunState = nextScenarioRun;
+        if (event.source === "user") {
+          updatedRun = addUserInterventionEventId(updatedRun, event.id) ?? updatedRun;
+        }
+        if (event.source === "scenario" && isScenarioDisruptionEventType(event.type)) {
+          updatedRun = addScenarioDisruptionEventId(
+            updatedRun,
+            event.id,
+            event.occurredAtSimSeconds,
+          );
+        }
+        nextScenarioRun = updatedRun;
+      }
       currentState = {
         ...afterNetwork,
+        scenarioRun: nextScenarioRun,
         eventHistory: [...afterNetwork.eventHistory, record],
       };
 
@@ -619,6 +961,20 @@ export class SpaceSimulationEngine implements SimulationEngine {
         return this.applySatellitePowerChanged(state, event);
       case "DEMAND_CHANGED":
         return this.applyDemandChanged(state, event);
+      case "SPACE_WEATHER_STARTED":
+        return this.applySpaceWeatherStarted(state, event);
+      case "SPACE_WEATHER_ENDED":
+        return this.applySpaceWeatherEnded(state, event);
+      case "COMMUNICATION_INTERFERENCE_STARTED":
+        return this.applyCommunicationInterferenceStarted(state, event);
+      case "COMMUNICATION_INTERFERENCE_ENDED":
+        return this.applyCommunicationInterferenceEnded(state, event);
+      case "DEMAND_SURGE_STARTED":
+        return this.applyDemandSurgeStarted(state, event);
+      case "DEMAND_SURGE_ENDED":
+        return this.applyDemandSurgeEnded(state, event);
+      case "SCENARIO_COMPLETED":
+        return this.applyScenarioCompleted(state, event);
       default:
         return reject(
           `Event type ${String((event as { type?: unknown }).type)} is not supported by the space engine.`,
@@ -694,12 +1050,14 @@ export class SpaceSimulationEngine implements SimulationEngine {
       return reject(`Satellite "${satelliteId}" lacks operational power. Restore power first.`);
     }
 
+    const environment = getSatelliteEnvironmentModifiers(target.id, state.environmentalEffects ?? []);
+    const restoredStatus = environment.availabilityDegraded ? "degraded" : "operational";
     return {
       accepted: true,
       nextState: {
         ...state,
         satellites: state.satellites.map((satellite) =>
-          satellite.id === target.id ? { ...satellite, status: "operational" } : satellite,
+          satellite.id === target.id ? { ...satellite, status: restoredStatus } : satellite,
         ),
         activeDisruptions: state.activeDisruptions.filter(
           (entry) => !(entry.kind === "satellite-disabled" && entry.targetId === target.id),
@@ -710,7 +1068,7 @@ export class SpaceSimulationEngine implements SimulationEngine {
       description: describeEventTarget(event.type, event.payload, event.description),
       causeSummary: `satellite ${target.name} was restored`,
       directEffects: [
-        `Satellite ${target.name} restored to operational status; links are recalculated from current visibility.`,
+        `Satellite ${target.name} restored to ${restoredStatus} status; links are recalculated from current visibility and environmental effects.`,
       ],
       affectedNodeKeys: [nodeKey({ kind: "satellite", id: target.id })],
       affectedLinkIds: [],
@@ -737,6 +1095,10 @@ export class SpaceSimulationEngine implements SimulationEngine {
       );
     } catch (error) {
       return reject(error instanceof Error ? error.message : "Satellite definition is invalid.");
+    }
+    const environment = getSatelliteEnvironmentModifiers(runtime.id, state.environmentalEffects ?? []);
+    if (environment.availabilityDegraded) {
+      runtime = { ...runtime, status: "degraded" };
     }
     return {
       accepted: true,
@@ -1395,6 +1757,377 @@ export class SpaceSimulationEngine implements SimulationEngine {
       followUps: [],
     };
   }
+
+  private applySpaceWeatherStarted(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "SPACE_WEATHER_STARTED" }>,
+  ): ApplyOutcome {
+    const payload = event.payload;
+    if (state.environmentalEffects.some((effect) => effect.id === payload.effectId)) {
+      return reject(`Environmental effect \"${payload.effectId}\" is already active.`);
+    }
+    let affectedSatelliteIds: string[] | null = null;
+    if (payload.affectedSatelliteIds !== null) {
+      for (const satelliteId of payload.affectedSatelliteIds) {
+        if (!state.satellites.some((satellite) => satellite.id === satelliteId)) {
+          return reject(`Satellite \"${satelliteId}\" does not exist.`);
+        }
+      }
+      affectedSatelliteIds = uniqueSorted(payload.affectedSatelliteIds);
+    }
+    const effect: SpaceWeatherEffect = {
+      id: payload.effectId,
+      kind: "space-weather",
+      label: payload.label,
+      startedAtSimSeconds: event.occurredAtSimSeconds,
+      endsAtSimSeconds: event.occurredAtSimSeconds + payload.durationSeconds,
+      affectedSatelliteIds,
+      powerGenerationMultiplier: payload.powerGenerationMultiplier,
+      powerConsumptionMultiplier: payload.powerConsumptionMultiplier,
+      communicationCapacityMultiplier: payload.communicationCapacityMultiplier,
+      degradeAvailability: payload.degradeAvailability,
+      startedByEventId: event.id,
+      source: event.source,
+    };
+    const affectedSet = affectedSatelliteIds === null ? null : new Set(affectedSatelliteIds);
+    let degradedCount = 0;
+    const satellites = state.satellites.map((satellite) => {
+      if (!payload.degradeAvailability || satellite.status !== "operational") return satellite;
+      if (affectedSet !== null && !affectedSet.has(satellite.id)) return satellite;
+      degradedCount += 1;
+      return { ...satellite, status: "degraded" as const };
+    });
+    const disruption: ActiveDisruption = {
+      id: event.id,
+      kind: "space-weather",
+      targetId: payload.effectId,
+      startedAtSimSeconds: event.occurredAtSimSeconds,
+      description: payload.label,
+    };
+    const affectedNodeKeys =
+      affectedSatelliteIds === null
+        ? state.satellites.map((satellite) => nodeKey({ kind: "satellite", id: satellite.id }))
+        : affectedSatelliteIds.map((id) => nodeKey({ kind: "satellite", id }));
+    return {
+      accepted: true,
+      nextState: {
+        ...state,
+        satellites,
+        environmentalEffects: [...state.environmentalEffects, effect],
+        activeDisruptions: [
+          ...state.activeDisruptions.filter(
+            (entry) => !(entry.kind === "space-weather" && entry.targetId === payload.effectId),
+          ),
+          disruption,
+        ],
+      },
+      targetKind: "network",
+      targetId: payload.effectId,
+      description: describeEventTarget(event.type, event.payload, event.description),
+      causeSummary: `space-weather event \"${payload.label}\" started`,
+      directEffects: [
+        `Space-weather event \"${payload.label}\" started for ${affectedSatelliteIds === null ? "all satellites" : `${affectedSatelliteIds.length} selected satellites`} until T+${effect.endsAtSimSeconds.toFixed(0)} s.`,
+        `Effective power generation ×${payload.powerGenerationMultiplier.toFixed(2)}, consumption ×${payload.powerConsumptionMultiplier.toFixed(2)}, communication capacity ×${payload.communicationCapacityMultiplier.toFixed(2)}.`,
+        payload.degradeAvailability
+          ? `${degradedCount} operational satellite(s) marked degraded for the duration.`
+          : "Operational availability is not reduced by this effect.",
+      ],
+      affectedNodeKeys: uniqueSorted(affectedNodeKeys),
+      affectedLinkIds: [],
+      followUps: [],
+    };
+  }
+
+  private applySpaceWeatherEnded(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "SPACE_WEATHER_ENDED" }>,
+  ): ApplyOutcome {
+    const effect = state.environmentalEffects.find(
+      (entry) => entry.id === event.payload.effectId && entry.kind === "space-weather",
+    );
+    if (effect === undefined || effect.kind !== "space-weather") {
+      return reject(`Active space-weather effect \"${event.payload.effectId}\" does not exist.`);
+    }
+    const remaining = state.environmentalEffects.filter((entry) => entry.id !== effect.id);
+    const affectedSet =
+      effect.affectedSatelliteIds === null ? null : new Set(effect.affectedSatelliteIds);
+    let recoveredCount = 0;
+    const satellites = state.satellites.map((satellite) => {
+      if (satellite.status !== "degraded") return satellite;
+      if (affectedSet !== null && !affectedSet.has(satellite.id)) return satellite;
+      const modifiers = getSatelliteEnvironmentModifiers(satellite.id, remaining);
+      if (modifiers.availabilityDegraded) return satellite;
+      recoveredCount += 1;
+      return { ...satellite, status: "operational" as const };
+    });
+    return {
+      accepted: true,
+      nextState: {
+        ...state,
+        satellites,
+        environmentalEffects: remaining,
+        activeDisruptions: state.activeDisruptions.filter(
+          (entry) => !(entry.kind === "space-weather" && entry.targetId === effect.id),
+        ),
+      },
+      targetKind: "network",
+      targetId: effect.id,
+      description: describeEventTarget(event.type, event.payload, event.description),
+      causeSummary: `space-weather event \"${effect.label}\" ended`,
+      directEffects: [
+        `Space-weather effect \"${effect.label}\" ended; ${recoveredCount} degraded satellite(s) recovered to operational status.`,
+        "Power rates, communication capacity, and links are recalculated without this effect.",
+      ],
+      affectedNodeKeys:
+        effect.affectedSatelliteIds === null
+          ? state.satellites.map((satellite) => nodeKey({ kind: "satellite", id: satellite.id }))
+          : effect.affectedSatelliteIds.map((id) => nodeKey({ kind: "satellite", id })),
+      affectedLinkIds: [],
+      followUps: [],
+    };
+  }
+
+  private applyCommunicationInterferenceStarted(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "COMMUNICATION_INTERFERENCE_STARTED" }>,
+  ): ApplyOutcome {
+    const payload = event.payload;
+    if (state.environmentalEffects.some((effect) => effect.id === payload.effectId)) {
+      return reject(`Environmental effect \"${payload.effectId}\" is already active.`);
+    }
+    for (const stationId of payload.affectedGroundStationIds) {
+      if (!state.groundStations.some((station) => station.id === stationId)) {
+        return reject(`Ground station \"${stationId}\" does not exist.`);
+      }
+    }
+    const effect: CommunicationInterferenceEffect = {
+      id: payload.effectId,
+      kind: "communication-interference",
+      label: payload.label,
+      startedAtSimSeconds: event.occurredAtSimSeconds,
+      endsAtSimSeconds: event.occurredAtSimSeconds + payload.durationSeconds,
+      affectedLinkIds: uniqueSorted(payload.affectedLinkIds),
+      affectedGroundStationIds: uniqueSorted(payload.affectedGroundStationIds),
+      affectedRegions: uniqueSorted(payload.affectedRegions),
+      allLinks: payload.allLinks,
+      capacityMultiplier: payload.capacityMultiplier,
+      unavailable: payload.unavailable,
+      startedByEventId: event.id,
+      source: event.source,
+    };
+    const disruption: ActiveDisruption = {
+      id: event.id,
+      kind: "communication-interference",
+      targetId: payload.effectId,
+      startedAtSimSeconds: event.occurredAtSimSeconds,
+      description: payload.label,
+    };
+    const affectedLinkIds = state.links
+      .filter((link) => link.status === "active" && link.effectIds !== undefined)
+      .map((link) => link.id);
+    return {
+      accepted: true,
+      nextState: {
+        ...state,
+        environmentalEffects: [...state.environmentalEffects, effect],
+        activeDisruptions: [
+          ...state.activeDisruptions.filter(
+            (entry) =>
+              !(
+                entry.kind === "communication-interference" &&
+                entry.targetId === payload.effectId
+              ),
+          ),
+          disruption,
+        ],
+      },
+      targetKind: "network",
+      targetId: payload.effectId,
+      description: describeEventTarget(event.type, event.payload, event.description),
+      causeSummary: `communication interference \"${payload.label}\" started`,
+      directEffects: [
+        payload.unavailable
+          ? `Interference \"${payload.label}\" temporarily blocks matching links until T+${effect.endsAtSimSeconds.toFixed(0)} s.`
+          : `Interference \"${payload.label}\" reduces matching link capacity to ×${payload.capacityMultiplier.toFixed(2)} until T+${effect.endsAtSimSeconds.toFixed(0)} s.`,
+        "Matching links are resolved from the current network geometry and affected region/station/link selectors.",
+      ],
+      affectedNodeKeys:
+        payload.affectedGroundStationIds.length > 0
+          ? payload.affectedGroundStationIds.map((id) => nodeKey({ kind: "ground-station", id }))
+          : [],
+      affectedLinkIds: uniqueSorted(affectedLinkIds),
+      followUps: [],
+    };
+  }
+
+  private applyCommunicationInterferenceEnded(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "COMMUNICATION_INTERFERENCE_ENDED" }>,
+  ): ApplyOutcome {
+    const effect = state.environmentalEffects.find(
+      (entry) =>
+        entry.id === event.payload.effectId && entry.kind === "communication-interference",
+    );
+    if (effect === undefined || effect.kind !== "communication-interference") {
+      return reject(`Active interference effect \"${event.payload.effectId}\" does not exist.`);
+    }
+    return {
+      accepted: true,
+      nextState: {
+        ...state,
+        environmentalEffects: state.environmentalEffects.filter((entry) => entry.id !== effect.id),
+        activeDisruptions: state.activeDisruptions.filter(
+          (entry) =>
+            !(entry.kind === "communication-interference" && entry.targetId === effect.id),
+        ),
+      },
+      targetKind: "network",
+      targetId: effect.id,
+      description: describeEventTarget(event.type, event.payload, event.description),
+      causeSummary: `communication interference \"${effect.label}\" ended`,
+      directEffects: [
+        `Interference \"${effect.label}\" ended; matching links recover capacity or availability where geometry and endpoints permit.`,
+      ],
+      affectedNodeKeys: [],
+      affectedLinkIds: state.links
+        .filter((link) => link.effectIds?.includes(effect.id))
+        .map((link) => link.id),
+      followUps: [],
+    };
+  }
+
+  private applyDemandSurgeStarted(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "DEMAND_SURGE_STARTED" }>,
+  ): ApplyOutcome {
+    const payload = event.payload;
+    if (state.environmentalEffects.some((effect) => effect.id === payload.effectId)) {
+      return reject(`Environmental effect \"${payload.effectId}\" is already active.`);
+    }
+    for (const key of payload.affectedNodeKeys) {
+      const separator = key.indexOf(":");
+      const kind = separator > 0 ? key.slice(0, separator) : "";
+      const id = separator > 0 ? key.slice(separator + 1) : "";
+      const exists =
+        (kind === "satellite" && state.satellites.some((satellite) => satellite.id === id)) ||
+        (kind === "ground-station" &&
+          state.groundStations.some((station) => station.id === id));
+      if (!exists) {
+        return reject(`Demand target \"${key}\" does not exist.`);
+      }
+    }
+    const effect: DemandSurgeEffect = {
+      id: payload.effectId,
+      kind: "demand-surge",
+      label: payload.label,
+      startedAtSimSeconds: event.occurredAtSimSeconds,
+      endsAtSimSeconds: event.occurredAtSimSeconds + payload.durationSeconds,
+      affectedRegions: uniqueSorted(payload.affectedRegions),
+      affectedNodeKeys: uniqueSorted(payload.affectedNodeKeys),
+      allNodes: payload.allNodes,
+      demandMultiplier: payload.demandMultiplier,
+      addedDemandMbps: payload.addedDemandMbps,
+      startedByEventId: event.id,
+      source: event.source,
+    };
+    const disruption: ActiveDisruption = {
+      id: event.id,
+      kind: "demand-surge",
+      targetId: payload.effectId,
+      startedAtSimSeconds: event.occurredAtSimSeconds,
+      description: payload.label,
+    };
+    return {
+      accepted: true,
+      nextState: {
+        ...state,
+        environmentalEffects: [...state.environmentalEffects, effect],
+        activeDisruptions: [
+          ...state.activeDisruptions.filter(
+            (entry) => !(entry.kind === "demand-surge" && entry.targetId === payload.effectId),
+          ),
+          disruption,
+        ],
+      },
+      targetKind: "network",
+      targetId: payload.effectId,
+      description: describeEventTarget(event.type, event.payload, event.description),
+      causeSummary: `demand surge \"${payload.label}\" started`,
+      directEffects: [
+        `Demand surge \"${payload.label}\" multiplies offered demand by ×${payload.demandMultiplier.toFixed(2)}${payload.addedDemandMbps > 0 ? ` and adds ${payload.addedDemandMbps.toFixed(0)} Mbps` : ""} until T+${effect.endsAtSimSeconds.toFixed(0)} s.`,
+        "Existing per-node demand overrides and default link demand remain the base for this multiplier.",
+      ],
+      affectedNodeKeys: [...effect.affectedNodeKeys],
+      affectedLinkIds: [],
+      followUps: [],
+    };
+  }
+
+  private applyDemandSurgeEnded(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "DEMAND_SURGE_ENDED" }>,
+  ): ApplyOutcome {
+    const effect = state.environmentalEffects.find(
+      (entry) => entry.id === event.payload.effectId && entry.kind === "demand-surge",
+    );
+    if (effect === undefined || effect.kind !== "demand-surge") {
+      return reject(`Active demand surge \"${event.payload.effectId}\" does not exist.`);
+    }
+    return {
+      accepted: true,
+      nextState: {
+        ...state,
+        environmentalEffects: state.environmentalEffects.filter((entry) => entry.id !== effect.id),
+        activeDisruptions: state.activeDisruptions.filter(
+          (entry) => !(entry.kind === "demand-surge" && entry.targetId === effect.id),
+        ),
+      },
+      targetKind: "network",
+      targetId: effect.id,
+      description: describeEventTarget(event.type, event.payload, event.description),
+      causeSummary: `demand surge \"${effect.label}\" ended`,
+      directEffects: [
+        `Demand surge \"${effect.label}\" ended; offered demand returns to the base demand model.`,
+      ],
+      affectedNodeKeys: [...effect.affectedNodeKeys],
+      affectedLinkIds: [],
+      followUps: [],
+    };
+  }
+
+  private applyScenarioCompleted(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "SCENARIO_COMPLETED" }>,
+  ): ApplyOutcome {
+    const run = state.scenarioRun;
+    if (run === null || run.scenarioId !== event.payload.scenarioId) {
+      return reject(`Scenario \"${event.payload.scenarioId}\" is not active.`);
+    }
+    if (run.completed) {
+      return reject(`Scenario \"${event.payload.scenarioId}\" is already completed.`);
+    }
+    return {
+      accepted: true,
+      nextState: {
+        ...state,
+        scenarioRun: {
+          ...run,
+          completed: true,
+          completedAtSimSeconds: event.occurredAtSimSeconds,
+        },
+      },
+      targetKind: "network",
+      targetId: run.scenarioId,
+      description: describeEventTarget(event.type, event.payload, event.description),
+      causeSummary: `scenario \"${run.scenarioId}\" completed`,
+      directEffects: [
+        `Scenario completed at T+${event.occurredAtSimSeconds.toFixed(0)} s. Objectives are evaluated against the recorded baseline, disruption, and final metrics.`,
+      ],
+      affectedNodeKeys: [],
+      affectedLinkIds: [],
+      followUps: [],
+    };
+  }
 }
 
 /**
@@ -1453,6 +2186,32 @@ function normalizeInitialState(initialState: SimulationState): SimulationState {
   const demandByNodeKey: Record<string, number> = { ...(initialState.demandByNodeKey ?? {}) };
   assertValidDemandMap(demandByNodeKey);
   const failedLinkIds = uniqueSorted(initialState.failedLinkIds ?? []);
+  const environmentalEffects = (initialState.environmentalEffects ?? []).map((effect) => {
+    if (effect.kind === "space-weather") {
+      return {
+        ...effect,
+        affectedSatelliteIds:
+          effect.affectedSatelliteIds === null ? null : [...effect.affectedSatelliteIds],
+      };
+    }
+    if (effect.kind === "communication-interference") {
+      return {
+        ...effect,
+        affectedLinkIds: [...effect.affectedLinkIds],
+        affectedGroundStationIds: [...effect.affectedGroundStationIds],
+        affectedRegions: [...effect.affectedRegions],
+      };
+    }
+    return {
+      ...effect,
+      affectedRegions: [...effect.affectedRegions],
+      affectedNodeKeys: [...effect.affectedNodeKeys],
+    };
+  });
+  const scenarioRun =
+    initialState.scenarioRun === undefined || initialState.scenarioRun === null
+      ? null
+      : cloneScenarioRunState(initialState.scenarioRun);
 
   return {
     ...initialState,
@@ -1465,6 +2224,8 @@ function normalizeInitialState(initialState: SimulationState): SimulationState {
       initialState.baselineMetrics === null ? null : { ...initialState.baselineMetrics },
     failedLinkIds,
     demandByNodeKey,
+    environmentalEffects,
+    scenarioRun,
     eventHistory: (initialState.eventHistory ?? []).map((record) => ({
       ...record,
       directEffects: [...record.directEffects],

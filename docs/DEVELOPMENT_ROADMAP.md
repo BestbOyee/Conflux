@@ -1,6 +1,6 @@
 # CONFLUX Development Roadmap
 
-Last updated: 2026-12-21 (Phase 6 complete).
+Last updated: 2026-12-22 (Phase 8 complete).
 
 The roadmap follows the phase order defined for the project. A phase is complete
 only when its behavior is implemented, tested, documented, and runnable.
@@ -15,6 +15,9 @@ only when its behavior is implemented, tested, documented, and runnable.
 | 4 | Disruptions and failures | **Complete** |
 | 5 | Resilience, analytics, experiments | **Complete** |
 | 6 | Interface refinement, 3D visualization, UX | **Complete** |
+| 6+ | CONFLUX Academy and UX simplification | **Complete** |
+| 7 | Advanced scenarios and complex disruptions | **Complete** |
+| 8 | Advanced systems intelligence, dependency analysis, predictive vulnerability assessment | **Complete** |
 
 ## Phase 1 — Architecture and foundation (complete)
 
@@ -560,6 +563,143 @@ Remaining limitations:
 - [x] **Validation:** added `tests/uxRedesign.test.tsx`; full suite **31 files,
   316 tests**. Typecheck, lint, production build, and desktop/mobile production
   browser checks passed. Final report includes remaining usability limitations.
+
+## Phase 7 — Advanced scenarios and complex disruptions (complete)
+
+- [x] **Scenario architecture:** extended `ScenarioDefinition` with
+  `advancedScenario` metadata (identity, learning objectives, assumptions,
+  schedule, dependencies, objectives, failure conditions, completion criteria,
+  congestion config, hints). Registered four data-driven scenarios through the
+  existing registry with fresh builders and validated build options.
+- [x] **Simulated-time execution:** extended `SpaceSimulationEngine` with
+  `environmentalEffects` and `scenarioRun`; scheduled events, dependencies,
+  effect expiries, completion, and recovery observation run on simulated time
+  with deterministic ids and ordering. Existing typed event/cascade path reused.
+- [x] **Disruption models:** simplified space weather (configurable satellite
+  selection, power generation/consumption multipliers, capacity degradation,
+  temporary degraded status, duration/recovery), communication interference
+  (capacity reduction and temporary link/station outage by link/station/region),
+  infrastructure demand surge (regional/all-node multiplier + offset), and
+  orbital congestion indicators (configurable populations, altitude shells,
+  shared-plane occupancy, validated user thresholds; explicitly not collision
+  probability).
+- [x] **Four multi-stage scenarios:** The Solar Storm, The Global Communications
+  Crisis, The Congested Orbit, and The Compound Failure, each initialized and
+  playable to completion using real engine/network/power mechanics.
+- [x] **Objectives, results, interventions:** transparent objective evaluation
+  with plain-language criteria; completion results summary (initial/final,
+  disruptions, lowest observed, unserved demand, disconnected infrastructure,
+  recovery, bottlenecks, objective status); user interventions use real
+  application actions and are tracked as separate user events; no arbitrary
+  scores.
+- [x] **Comparison:** equivalent-condition configuration comparison reused from
+  Phase 5; observed phase comparison explicitly labels conditions as not
+  equivalent; Analysis Compare lists the new registered scenarios.
+- [x] **Interface and visualization:** Scenario panel (briefing, live objectives,
+  active effects, intervention shortcuts, timeline, congestion controls,
+  results, assumptions) inside Infrastructure; event-history timeline with no
+  fake scrubber; four default-off/optional new layers plus engine-state visuals
+  for degraded/temporary/permanent/recovery/overloaded states and congested
+  shells/coverage; independent presentation-only toggles; Academy explanations
+  for new concepts and panels; advanced parameters behind `Collapsible`.
+- [x] **Documentation:** added `docs/SCENARIOS.md`; updated AGENTS.md, README.md,
+  ARCHITECTURE.md, SIMULATION_MODELS.md, this roadmap, DECISIONS.md (ADR-036,
+  ADR-037), and the Phase 7 plan.
+- [x] **Validation:** `tests/environmentEffects.test.ts`,
+  `tests/advancedScenarios.test.ts`, `tests/phase7Components.test.tsx`; full
+  suite **34 files, 350 tests**; typecheck, lint, production build, and manual
+  desktop/mobile browser checks of the four scenarios.
+- Known Phase 7 limits: simplified engineering approximations for weather,
+  interference, and surge; congestion is not collision risk; no routing/queues;
+  restoration is immediate at current geometry/status; no event replay or
+  timeline scrubbing; battery/congestion UI uses configurable defaults rather
+  than full physical propagation.
+
+## Phase 8 — Advanced systems intelligence, dependency analysis, and vulnerability assessment (complete)
+
+- [x] **Pure intelligence engine:** `types/intelligence.ts` and
+  `lib/simulation/intelligence/` (`hypothetical`, `dependencyAnalysis`,
+  `criticality`, `vulnerabilityAssessment`, `failurePropagation`,
+  `stressTesting`, `topologyAnalysis`, `recommendations`, `intelligenceEngine`)
+  with no React/Three.js/store imports. Reuses the existing graph, network
+  recomputation, resilience/coverage, and budget models; no duplicate
+  simulation engine.
+- [x] **Shared graph algorithms:** extended `communicationGraph.ts` with
+  Tarjan `getBridges()` and Brandes `getBetweennessCentrality()` (unweighted,
+  undirected) alongside existing articulation points, components, shortest path,
+  reachability, and diagnostics.
+- [x] **Typed dependency analysis:** separate direct communication, operational
+  ground-access routes, alternative routes, shared bottleneck resources, and
+  sampled geographic service dependencies; profiles answer which satellites
+  depend on a station, which regions rely on a satellite, which nodes share a
+  bottleneck, which satellites lack alternatives, and which components connect
+  separate regions.
+- [x] **Critical infrastructure:** individual degree, betweenness, articulation,
+  dependent count, reachable/alternative routes, service importance, capacity/
+  utilization, and isolated node-removal consequences; documented composite node
+  and link formulas, normalization, weights, explanation, and limitations.
+- [x] **Vulnerability assessment:** rule-based findings across SPOF, geographic
+  coverage, redundancy, capacity, station dependence, isolation, weak
+  connectivity, limited alternative routes, and power reserves, each with
+  severity/rationale, affected infrastructure, metrics, evidence, cause,
+  consequences, and mitigations; documented severity criteria and no arbitrary
+  warnings.
+- [x] **Isolated stress testing:** single satellite/station removal, link
+  failure, multiple simultaneous failures (including custom selections), regional
+  loss, percentage loss, capacity reduction, and demand increase. Recomputes
+  visibility/links/connectivity/capacity/coverage/resilience at the snapshot
+  time, compares with baseline, never mutates active state, and reports
+  batch/combination counts, hard limits, progress, cancellation, and
+  not-applicable reasons.
+- [x] **Failure propagation:** causal stages limited to calculation-supported
+  direct failure, network disconnection, capacity shift, coverage loss, and
+  genuine secondary node failure; disconnection/unserved demand are not
+  relabeled as failed nodes.
+- [x] **Topology analysis:** fragmentation, components, diameter/path lengths,
+  alternative paths, bridges/articulation, density, isolation, redundancy
+  distribution, and a deterministic optional SVG graph synchronized with live
+  state and selectable into the existing inspector.
+- [x] **Explainable deterministic recommendations:** problem, evidence,
+  intervention, expected improvement, tradeoffs, modeled/untested cost; tested
+  actions (add station/satellite, increase capacity, reduce demand) are evaluated
+  in isolated copies and clearly distinguished from untested suggestions; no
+  generative AI.
+- [x] **Infrastructure Intelligence workspace:** `/intelligence` with Overview,
+  Dependency Explorer, Vulnerability Assessment, Stress Testing, and optional
+  Topology; concise defaults, expandable evidence/details, cache/throttle via
+  `useIntelligenceReport`, async chunked stress batches with progress/cancel.
+- [x] **3D analytical layers:** five new default-off presentation layers
+  (critical, vulnerable, dependency connections, capacity bottlenecks, coverage
+  weaknesses) with selectable highlighted components; toggles never mutate
+  simulation state. `EarthScene` computes a cheap overlay report only when a
+  layer is enabled.
+- [x] **Scenario integration:** investigation prompts per advanced scenario;
+  new fifth scenario **The Hidden Bottleneck** (`advanced-hidden-bottleneck`)
+  with hidden gateway, stress-test investigation, pre-disruption intervention,
+  real T+90 s Tokyo outage, verifiable objectives, guided track, progress step,
+  and scenario comparison; Solar Storm power-reserve vulnerability and existing
+  scenario investigation supported.
+- [x] **Academy:** concepts for network centrality, articulation points, single
+  points of failure, network fragmentation, infrastructure dependencies,
+  redundancy, vulnerability assessment, stress testing, failure propagation,
+  and bottleneck analysis, plus interface explanations for the workspace panels.
+- [x] **Documentation:** updated AGENTS.md, README.md, ARCHITECTURE.md,
+  SIMULATION_MODELS.md, SCENARIOS.md, this roadmap, and DECISIONS.md (ADR-038,
+  ADR-039); documented algorithms, formulas, severity rules, stress
+  methodology, recommendation logic, caching, and known limitations.
+- [x] **Validation:** `tests/intelligence.test.ts` (17 tests) and
+  `tests/intelligenceComponents.test.tsx` (7 tests); full suite **36 files,
+  374 tests**; typecheck, lint, production build; manual desktop/mobile browser
+  verification of `/intelligence`, stress tests across scenarios, Hidden
+  Bottleneck, 3D layers, and simulation-state isolation.
+- Known Phase 8 limits: all findings are deterministic analyses of the simplified
+  snapshot model, not real-world engineering predictions or failure
+  probabilities; coverage uses sampled grids; stress tests are single-instant
+  isolated recalculations without future orbital motion, time-dependent cascades,
+  queues, load-aware routing, repair, or stochastic risk; composite weights and
+  severity thresholds are transparent model rules, not empirically calibrated;
+  recommendation action set is small and costs use relative budget units;
+  topology layout is diagrammatic, not geographic.
 
 ## Working agreements
 

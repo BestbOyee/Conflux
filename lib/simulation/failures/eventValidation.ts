@@ -21,6 +21,43 @@ function invalid(reason: string): EventValidationResult {
   return { valid: false, reason };
 }
 
+function isNonNegativeFinite(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function isFiniteInRange(value: unknown, minimum: number, maximum: number): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= minimum &&
+    value <= maximum
+  );
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.every((entry) => typeof entry === "string" && entry.trim().length > 0)
+  );
+}
+
+function validateEffectDuration(payload: Record<string, unknown>): EventValidationResult {
+  if (!isNonEmptyString(payload.effectId)) {
+    return invalid("Environmental effect events require a non-empty effectId.");
+  }
+  if (!isNonEmptyString(payload.label)) {
+    return invalid("Environmental effect events require a non-empty label.");
+  }
+  if (
+    typeof payload.durationSeconds !== "number" ||
+    !Number.isFinite(payload.durationSeconds) ||
+    payload.durationSeconds <= 0
+  ) {
+    return invalid("durationSeconds must be a finite positive number.");
+  }
+  return { valid: true };
+}
+
 export function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
@@ -132,6 +169,83 @@ export function validateSimulationEventPayload(event: SimulationEvent): EventVal
     }
     case "DEMAND_CHANGED":
       return validateDemandPayload(payload as unknown as SimulationEventPayloads["DEMAND_CHANGED"]);
+    case "SPACE_WEATHER_STARTED": {
+      const base = validateEffectDuration(payload);
+      if (!base.valid) return base;
+      const affected = payload.affectedSatelliteIds;
+      if (affected !== null && !isStringArray(affected)) {
+        return invalid("affectedSatelliteIds must be null or a list of non-empty ids.");
+      }
+      if (!isFiniteInRange(payload.powerGenerationMultiplier, 0, 2)) {
+        return invalid("powerGenerationMultiplier must be between 0 and 2.");
+      }
+      if (!isFiniteInRange(payload.powerConsumptionMultiplier, 0, 5)) {
+        return invalid("powerConsumptionMultiplier must be between 0 and 5.");
+      }
+      if (!isFiniteInRange(payload.communicationCapacityMultiplier, 0, 1)) {
+        return invalid("communicationCapacityMultiplier must be between 0 and 1.");
+      }
+      if (typeof payload.degradeAvailability !== "boolean") {
+        return invalid("degradeAvailability must be a boolean.");
+      }
+      return VALID;
+    }
+    case "COMMUNICATION_INTERFERENCE_STARTED": {
+      const base = validateEffectDuration(payload);
+      if (!base.valid) return base;
+      if (!isStringArray(payload.affectedLinkIds)) {
+        return invalid("affectedLinkIds must be a list of non-empty ids.");
+      }
+      if (!isStringArray(payload.affectedGroundStationIds)) {
+        return invalid("affectedGroundStationIds must be a list of non-empty ids.");
+      }
+      if (!isStringArray(payload.affectedRegions)) {
+        return invalid("affectedRegions must be a list of non-empty strings.");
+      }
+      if (typeof payload.allLinks !== "boolean") {
+        return invalid("allLinks must be a boolean.");
+      }
+      if (!isFiniteInRange(payload.capacityMultiplier, 0, 1)) {
+        return invalid("capacityMultiplier must be between 0 and 1.");
+      }
+      if (typeof payload.unavailable !== "boolean") {
+        return invalid("unavailable must be a boolean.");
+      }
+      return VALID;
+    }
+    case "DEMAND_SURGE_STARTED": {
+      const base = validateEffectDuration(payload);
+      if (!base.valid) return base;
+      if (!isStringArray(payload.affectedRegions)) {
+        return invalid("affectedRegions must be a list of non-empty strings.");
+      }
+      if (!isStringArray(payload.affectedNodeKeys)) {
+        return invalid("affectedNodeKeys must be a list of non-empty strings.");
+      }
+      if (typeof payload.allNodes !== "boolean") {
+        return invalid("allNodes must be a boolean.");
+      }
+      if (!isFiniteInRange(payload.demandMultiplier, 0, 100)) {
+        return invalid("demandMultiplier must be between 0 and 100.");
+      }
+      if (
+        !isNonNegativeFinite(payload.addedDemandMbps) ||
+        payload.addedDemandMbps > MAX_NODE_DEMAND_MBPS
+      ) {
+        return invalid(`addedDemandMbps must be between 0 and ${MAX_NODE_DEMAND_MBPS}.`);
+      }
+      return VALID;
+    }
+    case "SPACE_WEATHER_ENDED":
+    case "COMMUNICATION_INTERFERENCE_ENDED":
+    case "DEMAND_SURGE_ENDED":
+      return isNonEmptyString(payload.effectId)
+        ? VALID
+        : invalid(`${event.type} requires a non-empty effectId.`);
+    case "SCENARIO_COMPLETED":
+      return isNonEmptyString(payload.scenarioId)
+        ? VALID
+        : invalid("SCENARIO_COMPLETED requires a non-empty scenarioId.");
     default:
       return invalid("Unsupported simulation event type.");
   }

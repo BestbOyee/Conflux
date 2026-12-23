@@ -198,6 +198,22 @@ export class SimulationClock {
   }
 
   /**
+   * Undo `stepsToUndo` whole fixed steps already accounted for by `advance`,
+   * clear pending time, and pause. Used when the engine stops mid-advance at
+   * a deterministic boundary (for example, scenario completion).
+   */
+  rewindSteps(stepsToUndo: number): void {
+    if (!Number.isInteger(stepsToUndo) || stepsToUndo < 0 || stepsToUndo > this._stepsExecuted) {
+      throw new RangeError(`stepsToUndo must be an integer between 0 and stepsExecuted (${this._stepsExecuted}).`);
+    }
+    this._timeSeconds -= stepsToUndo * this.fixedStepSeconds;
+    if (this._timeSeconds < 0 && this._timeSeconds > -STEP_EPSILON) this._timeSeconds = 0;
+    this._stepsExecuted -= stepsToUndo;
+    this._pendingSimulatedSeconds = 0;
+    this._running = false;
+  }
+
+  /**
    * Advance exactly one fixed step immediately, whether running or paused.
    * Returns the new simulation time in seconds. The accumulator is unchanged.
    */

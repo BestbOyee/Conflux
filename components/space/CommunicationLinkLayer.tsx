@@ -5,6 +5,7 @@ import { useInterfaceStore } from "@/store/interfaceStore";
 import { useSimulationStore } from "@/store/simulationStore";
 import type { GroundStation, Satellite } from "@/types/space";
 import { CommunicationLink, type LinkEndpoint } from "./CommunicationLink";
+import { getRecoveryHighlights } from "./stateVisuals";
 
 /**
  * Renders active and failed links present in the engine snapshot. Failed links
@@ -24,6 +25,10 @@ export function CommunicationLinkLayer() {
   const analysisHighlight = useInterfaceStore((state) => state.analysisHighlight);
   const layers = useInterfaceStore((state) => state.layerVisibility);
   const eventHistory = useSimulationStore((state) => state.simulationState.eventHistory);
+  const recoveredLinkIds = useMemo(
+    () => getRecoveryHighlights(eventHistory).linkIds,
+    [eventHistory],
+  );
   const analysisLinkIds = useMemo(
     () => new Set(analysisHighlight?.linkIds ?? []),
     [analysisHighlight],
@@ -63,6 +68,8 @@ export function CommunicationLinkLayer() {
       highlighted: boolean;
       selected: boolean;
       affected: boolean;
+      overloaded: boolean;
+      recovered: boolean;
       analysisHighlightColor: string | null;
       dimmed: boolean;
     }> = [];
@@ -125,6 +132,14 @@ export function CommunicationLinkLayer() {
       const selected = selectedLinkId === link.id;
       const highlighted = incidentToSelectedNode || selected;
       const someSelectionActive = selectedNodeKey !== null || selectedLinkId !== null;
+      const overloaded =
+        link.status === "active" &&
+        (link.unservedDemandMbps > 1e-9 || link.offeredDemandMbps > link.capacityMbps + 1e-9);
+      const recovered =
+        recoveredLinkIds.has(link.id) &&
+        link.status === "active" &&
+        link.degraded !== true &&
+        !overloaded;
       visuals.push({
         link,
         source,
@@ -132,6 +147,8 @@ export function CommunicationLinkLayer() {
         highlighted,
         selected,
         affected: showAnalytical && affectedLinkIds.has(link.id),
+        overloaded,
+        recovered,
         analysisHighlightColor:
           showAnalytical && analysisLinkIds.has(link.id)
             ? (analysisHighlight?.color ?? null)
@@ -147,6 +164,7 @@ export function CommunicationLinkLayer() {
     groundStations,
     selectedEntity,
     affectedLinkIds,
+    recoveredLinkIds,
     analysisLinkIds,
     analysisHighlight,
     layers.activeLinks,
@@ -156,7 +174,7 @@ export function CommunicationLinkLayer() {
 
   return (
     <group name="communication-links">
-      {linkVisuals.map(({ link, source, destination, highlighted, selected, affected, analysisHighlightColor, dimmed }) => (
+      {linkVisuals.map(({ link, source, destination, highlighted, selected, affected, overloaded, recovered, analysisHighlightColor, dimmed }) => (
         <CommunicationLink
           key={link.id}
           link={link}
@@ -165,6 +183,8 @@ export function CommunicationLinkLayer() {
           highlighted={highlighted}
           selected={selected}
           affected={affected}
+          overloaded={overloaded}
+          recovered={recovered}
           analysisHighlightColor={analysisHighlightColor}
           dimmed={dimmed}
           onSelect={handleSelect}

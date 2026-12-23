@@ -45,6 +45,12 @@ export interface CommunicationLink {
   remainingCapacityMbps: number;
   /** Present when the link was disabled by a disruption. */
   failureReason?: string;
+  /** True when an environmental effect reduced this link's effective capacity. */
+  degraded?: boolean;
+  /** Environmental effect ids currently affecting this link. */
+  effectIds?: string[];
+  /** Distinguishes a temporary environmental outage from a permanent failure. */
+  failureKind?: "permanent" | "temporary";
 }
 
 /** Configurable network model settings for a scenario or engine. */

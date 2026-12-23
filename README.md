@@ -12,17 +12,29 @@ failures, coverage, and resilience.
 The platform is built as a real simulation application, not an animated mockup.
 Every value shown to a user must come from a documented computational model.
 
-## Current status — Phase 6 (Interface refinement, 3D visualization, and UX)
+## Current status — Phase 8 (Advanced systems intelligence, dependency analysis, and vulnerability assessment)
 
-Phases 1–5 are complete: architecture/clock/Earth view, orbital mechanics,
+Phases 1–7 are complete: architecture/clock/Earth view, orbital mechanics,
 ground stations/visibility/dynamic network, typed disruptions/cascades with
-Experiments A–C, and resilience/bottleneck/optimization/experiment D analytics.
-Phase 6 integrates those systems into one cohesive, accessible, responsive
-workspace with a design-token system, five mode-based sections, ten independent
-3D visualization layers, guided experiments, first-time onboarding, visual
-feedback, collapsible mobile inspectors, engine-backed satellite management, and
-a UX simplification pass with progressive disclosure across inspectors, controls,
-analytics, and experiments (see `docs/UX_AUDIT.md`).
+Experiments A–C, resilience/bottleneck/optimization/experiment D analytics, a
+cohesive responsive workspace with guided experiments/onboarding/progressive
+disclosure, CONFLUX Academy, and four multi-stage advanced scenarios.
+
+Phase 8 adds a pure **Infrastructure Intelligence** analytical layer built on
+the existing simulation engine and network models. It computes typed
+dependencies, critical-infrastructure measures and documented composite
+formulas, rule-based vulnerability findings with evidence, isolated stress
+tests, calculation-supported failure propagation, topology analysis with an
+optional deterministic graph, and explainable deterministic recommendations
+(tested in isolated copies or clearly marked untested). The dedicated
+**Infrastructure Intelligence** workspace at `/intelligence` presents Overview,
+Dependency Explorer, Vulnerability Assessment, Stress Testing, and optional
+Network Topology. Five optional presentation-only 3D analytical layers,
+Academy explanations, scenario investigation prompts, and the fifth advanced
+scenario **The Hidden Bottleneck** integrate the capability into the existing
+product. All findings are simulated model results, not real-world engineering
+predictions. See `docs/SIMULATION_MODELS.md` §4.6, `docs/ARCHITECTURE.md` §6.4,
+and `docs/SCENARIOS.md`.
 
 ### Working now
 
@@ -31,18 +43,44 @@ analytics, and experiments (see `docs/UX_AUDIT.md`).
   tokens in `app/globals.css`; shared `.cf-panel`, `.cf-input`, `.cf-btn*`,
   `.cf-badge*`, and section-label primitives; status badges use labels, symbols,
   and color together.
-- **Five workspace modes**: Simulation, Infrastructure, Experiments, Analysis,
-  and Optimization use one application shell and shared state instead of
+- **Six workspace modes**: Simulation, Infrastructure, Experiments, Analysis,
+  Optimization, and Infrastructure Intelligence use one application shell and shared state instead of
   duplicate pages. On desktop a compact sidebar, simplified header, dominant
   viewport, compact control dock, and 336 px contextual panel share one screen.
   Analysis and Optimization share `/analytics` with a workspace switch and show
   only the active group's tabs.
-- **Independent 3D visualization layers**: Earth surface, atmosphere, orbital
-  trajectories, satellite markers, ground-station markers, active communication
-  links, network connectivity highlighting, geographic coverage sampling grid,
-  failed infrastructure, and analytical highlights. The Layers popover supports
-  Save and Reset preferences in browser storage; toggles change presentation
-  only and never alter simulation state. Default visibility avoids clutter.
+- **Infrastructure Intelligence workspace (`/intelligence`)**: Overview
+  (health, critical components, main vulnerabilities, capacity bottlenecks,
+  network summary, tested recommendations), Dependency Explorer (typed direct,
+  operational, alternative-route, shared-bottleneck, and geographic dependencies
+  with individual criticality measures and removal consequences), Vulnerability
+  Assessment (severity criteria, evidence, cause, consequences, mitigations),
+  Stress Testing (single/multiple/regional/percentage/capacity/demand tests,
+  custom simultaneous failures, progress/cancel, baseline comparison,
+  propagation chains), and optional Network Topology (deterministic SVG graph,
+  metrics, selectable nodes/inspector handoff). Analysis is pure TypeScript,
+  cached and throttled, and stress/recommendation tests run in isolated copies
+  without changing the active simulation.
+- **Independent 3D visualization layers**: nineteen layers — Earth surface,
+  atmosphere, orbital trajectories, satellite markers, ground-station markers,
+  active communication links, network connectivity highlighting, geographic
+  coverage sampling grid, failed infrastructure, analytical highlights,
+  environmental effects, disconnected components, degraded coverage areas,
+  congested orbital regions, critical infrastructure, vulnerable infrastructure,
+  dependency connections, capacity bottlenecks, and coverage weaknesses. The
+  Layers popover supports Save and Reset preferences in browser storage; toggles
+  change presentation only and never alter simulation state. Default visibility
+  avoids clutter; analytical/advanced layers default off except environmental
+  effects and core layers.
+- **Advanced multi-stage scenarios:** five scenarios — the four Phase 7 scenarios plus Phase 8 **The Hidden Bottleneck** (`advanced-hidden-bottleneck`, hidden gateway, stress-test investigation, pre-disruption intervention, real T+90 s Tokyo outage, verifiable objectives) — with simulated-time
+  schedules, event dependencies, deterministic behavior, objective evaluation
+  with plain-language criteria, completion results summaries, and separate
+  scenario/user intervention history. A `Scenario` panel inside Infrastructure
+  shows the briefing, live objectives, active effects, restore/capacity/demand
+  interventions, event timeline, congestion thresholds, and results summary.
+  The Congested Orbit supports configurable orbital populations and user density
+  thresholds; indicators are clearly labelled as density/plane occupancy, not
+  collision probability. Advanced parameters stay inside `Collapsible` sections.
 - **Direct and list-based selection**: satellites, ground stations, and
   communication links have consistent selected-state highlighting and 3D labels;
   the contextual panel has Inspect, Manage, and Network tabs, and selecting an
@@ -64,11 +102,14 @@ analytics, and experiments (see `docs/UX_AUDIT.md`).
   it as the disruption target; concise success/error toasts, a Latest change
   summary with direct/indirect counts, highlighted affected infrastructure,
   Event history with causal links, and confirmed Reset.
-- **Guided experiments:** eight named guided tracks — The Broken Constellation,
-  The Coverage Challenge, The Communication Blackout, The Global Ground Network,
-  The Missing Satellite (recommended), The Ground Network Blackout, The Capacity
-  Crisis, and Design a Resilient Constellation — reuse the existing scenario
-  registry without duplicate scenario implementations. The catalog leads with a
+- **Guided experiments:** thirteen named guided tracks — The Broken
+  Constellation, The Coverage Challenge, The Communication Blackout, The Global
+  Ground Network, The Missing Satellite (recommended), The Ground Network
+  Blackout, The Capacity Crisis, Design a Resilient Constellation, The Solar
+  Storm, The Global Communications Crisis, The Congested Orbit, The Compound
+  Failure, and The Hidden Bottleneck — reuse the existing scenario registry
+  without duplicate scenario implementations. Advanced track progress derives from the real scenario
+  objectives. The catalog leads with a
   clear title, one-sentence description, learning objective, estimated difficulty,
   time estimate, and primary start action; initial configuration/metrics,
   instructions/criteria, and result explanations are expandable. A track selector
@@ -232,7 +273,7 @@ analytics, and experiments (see `docs/UX_AUDIT.md`).
   real engine, not scripted.
 - **Scenario persistence layer**: storage adapter abstraction with localStorage
   and in-memory adapters, versioned envelope, corrupt-data and failure handling.
-- **316 passing tests** across 31 suites covering clock, transforms, orbits,
+- **Phase 8 testing:** 374 passing tests across 36 suites cover the wider suite plus dependency/criticality/vulnerability/topology/stress/propagation/recommendation analysis, isolation, caching, Hidden Bottleneck, Solar Storm power reserves, Academy integration, and intelligence UI panels. The full suite covering clock, transforms, orbits,
   ground stations, visibility, graph, network, engines, scenarios, storage,
   events, disruptions, cascades, resilience metrics, bottlenecks, optimization,
   comparison, time series, Experiment D, satellite CRUD, layer/interface state,
@@ -244,20 +285,24 @@ analytics, and experiments (see `docs/UX_AUDIT.md`).
 ### Not implemented yet (by design)
 
 - Elliptical orbit propagation (Kepler equation) and orbital perturbations.
-- Event replay engine and automatic in-run recovery policies.
+- Event replay engine, timeline scrubbing/history reconstruction, and automatic
+  in-run recovery policies beyond scenario effect expiry. Scenario timelines show
+  event history honestly, not a fake scrubber.
+- Physical space-weather propagation, RF interference propagation, and collision
+  probability / conjunction assessment. Phase 7 space weather and interference
+  are simplified engineering approximations; orbital congestion is a density
+  indicator only.
 - Capacity-aware routing/flow across multiple paths, queuing/congestion dynamics,
   and overload-triggered secondary failures.
 - Detailed power subsystem (eclipse, solar panel sizing, thermal) and RF budgets.
 - Persisting custom designs/optimizer results through `scenarioStorage` across a
   full page reload (workspace state survives client navigation only).
-- Timeline scrubbing/history reconstruction (the event history is not designed
-  as a replay log for arbitrary past state; no superficial scrubber is shown).
 - Continuous coverage/time-series guarantees beyond configured sampling grids
   and intervals; greedy optimization is not a global optimality proof.
 - Instanced rendering for very large satellite constellations; markers remain
   individual meshes rendered from engine positions.
 
-See `docs/DEVELOPMENT_ROADMAP.md` for Phase 6 completed items and limitations.
+See `docs/DEVELOPMENT_ROADMAP.md` for Phase 7 completed items and limitations.
 
 ## Technology stack
 
@@ -301,8 +346,9 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 | Route | Description |
 | --- | --- |
 | `/` | Redirects to `/simulation` |
-| `/simulation` | Primary workspace: 3D Earth, ten visualization layers, satellites, ground stations, active/failed links, simulation controls, timeline, Inspect/Manage/Network context panel, satellite and station management, disruption workflow, event history, and scenario selector |
-| `/experiments` | Compact experiment catalog: eight tracks built on the existing scenario registry with title, description, learning objective, difficulty, start action, live progress, and expandable configuration/instructions/results |
+| `/simulation` | Primary workspace: 3D Earth, nineteen visualization layers, satellites, ground stations, active/failed links, simulation controls, timeline, Inspect/Manage/Network context panel, satellite and station management, disruption workflow, event history, scenario selector, and the advanced Scenario panel |
+| `/intelligence` | Infrastructure Intelligence workspace: Overview, Dependency Explorer, Vulnerability Assessment, Stress Testing, optional Network Topology, scenario investigation prompts, and 3D intelligence layer handoff |
+| `/experiments` | Compact experiment catalog: thirteen guided tracks built on the existing scenario registry with title, description, learning objective, difficulty, start action, live progress, and expandable configuration/instructions/results |
 | `/analytics` | Analysis and optimization workspace with a workspace switch: Analysis shows Overview, Bottlenecks, Compare, Time Series; Optimization shows Optimize and My Design |
 | `/academy` | CONFLUX Academy: five interactive guided missions using the real simulation and registered scenarios, saved progress, resume/replay, concept explanations, and reset progress |
 
@@ -316,9 +362,10 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
    satellite-ground / amber inter-satellite links. Use the header **What am I
    looking at?** button at any time for contextual explanations and inspect mode.
    Open `/academy` to start, resume, replay, or reset the five guided missions.
-2. Open **Layers** in the viewport to toggle the ten visualization layers. Try
-   **Geographic coverage** or **Network connectivity**, then **Save** or
-   **Reset** preferences. These toggles change presentation only.
+2. Open **Layers** in the viewport to toggle the fourteen visualization layers.
+   Try **Geographic coverage**, **Network connectivity**, or **Congested orbital
+   regions**, then **Save** or **Reset** preferences. These toggles change
+   presentation only.
 3. Click a pink ground-station marker or select a station in **Context panel →
    Manage → Ground stations**. The **Inspect** tab shows coordinates, elevation,
    region, operational status, capacity, visible satellites, and active links.
@@ -343,18 +390,32 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
    connections** when you need advanced details. The selected object gets a 3D
    label and its active links are highlighted.
 8. Use the **Scenario** selector to switch scenarios. Expand **About this
-   scenario** for its description and reference notes.
-9. Open `/experiments` to choose one of eight guided tracks. **The Missing
+   scenario** for its description and reference notes. Choose **The Solar Storm**,
+   **The Global Communications Crisis**, **The Congested Orbit**, **The
+   Compound Failure**, or **The Hidden Bottleneck** to open the **Scenario**
+   panel in the Infrastructure context panel: watch scheduled events appear on
+   the timeline, restore offline components under **Intervene**, adjust
+   congestion thresholds/population, and read the completion **Results summary**
+   with explicit objective criteria.
+9. Open `/experiments` to choose one of thirteen guided tracks. **The Missing
    Satellite** is recommended; the active track shows live progress above the
-   viewport and in the catalog.
-10. In **Disruption controls**, pick a satellite, station, or link and apply a
+   viewport and in the catalog. The five advanced tracks open the advanced
+   scenarios with their configurable options.
+10. Open `/intelligence` from the navigation for **Infrastructure Intelligence**.
+    Use Overview for health/critical components/vulnerabilities/recommendations,
+    Dependencies to inspect a selected component, Vulnerabilities for evidence and
+    mitigations, Stress Testing to run isolated what-if failures with progress and
+    cancel, and optional Topology for the graph view. Use **3D intelligence
+    layers** to return to the Earth view and toggle critical/vulnerable/dependency/
+    bottleneck/coverage layers; toggles never change simulation state.
+11. In **Disruption controls**, pick a satellite, station, or link and apply a
     disruption: disable a satellite or station, fail a link, lower a battery to
     trigger power depletion, or change node demand. Use **Event history** to
     inspect direct effects and explained indirect consequences, and **Before /
     after** to compare baseline vs current metrics. Restore infrastructure from
     the controls, the selected-object inspector, or the link inspector. Reset
     buttons ask for confirmation because they clear events and edits.
-11. Select a satellite or ground station to see the **Hypothetical node removal**
+12. Select a satellite or ground station to see the **Hypothetical node removal**
     calculation (it never changes the simulation). In the **Network** tab, click
     a connection to inspect its endpoints, type, capacity, utilization, distance,
     status, and failure reason.
@@ -370,7 +431,7 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 ## Project structure
 
 ```text
-app/                          Next.js routes (/, /simulation, /experiments, /analytics, /academy)
+app/                          Next.js routes (/, /simulation, /experiments, /analytics, /intelligence, /academy)
 components/
   layout/                     AppShell, Sidebar, Navigation, Header, ModuleNotice
   education/                  ExplanationButton, ExplanationDialog, WhatAmILookingAt
@@ -381,7 +442,8 @@ components/
                               Satellite, OrbitalPath, GroundStationLayer,
                               GroundStationMarker, CommunicationLinkLayer,
                               CommunicationLink, CoverageLayer, PreviewInfrastructureLayer,
-                              satelliteVisuals, networkVisuals, sceneConstants
+                              IntelligenceOverlayLayer, satelliteVisuals,
+                              networkVisuals, sceneConstants
   infrastructure/             InfrastructurePanel, SatelliteManager, SatelliteForm,
                               SatelliteInspector, OrbitEditor, GroundStationInspector,
                               GroundStationManager, GroundStationForm, NetworkInspector,
@@ -389,7 +451,11 @@ components/
   analytics/                  ResilienceWorkspace, OverviewPanel, BottleneckPanel,
                               OptimizationPanel, DesignPanel, ComparisonPanel,
                               TimeSeriesPanel, Recharts charts, 3D helpers
+  intelligence/               IntelligenceWorkspace, OverviewPanel,
+                              DependencyExplorerPanel, VulnerabilityAssessmentPanel,
+                              StressTestingPanel, TopologyPanel, RecommendationList
   experiments/                ExperimentCatalog, ExperimentRibbon
+  scenarios/                  ScenarioPanel, ScenarioTimeline, CongestionOverview
   onboarding/                 OnboardingDialog (non-modal, three starting paths)
   ui/                         StatusBadge, ConfirmDialog, ToastRegion, Collapsible
 lib/
@@ -401,13 +467,20 @@ lib/
                               visibility, satellites, SpaceSimulationEngine
     network/                  communicationGraph, capacity, networkModel, connectivityHighlight
     failures/                 power, eventValidation, impact, comparison
+    environment/              effects, scenarioRun, orbitalCongestion
     analysis/                 defaults, resilience, configuration, evaluation,
                               disruptionTesting, bottlenecks, comparison
+    intelligence/             hypothetical, dependencyAnalysis, criticality,
+                              vulnerabilityAssessment, failurePropagation,
+                              stressTesting, topologyAnalysis, recommendations,
+                              intelligenceEngine
     optimization/             candidates, optimizer, workerProtocol
     shared/                   constants, random, units, validation, type re-exports
   scenarios/                  demonstrationConstellation, globalGroundNetwork,
                               disruptionExperiments, resilienceExperiment,
-                              guidedExperiments, experimentProgress, scenarioRegistry
+                              advancedScenarios, scenarioEvaluation,
+                              guidedExperiments, experimentProgress,
+                              intelligenceFocus, scenarioRegistry
   tutorial/                   tutorialEngine, tutorialMissions, observation,
                               explanationRegistry, tutorialStorage
   format/                     time.ts, geo.ts (display-only formatting)
@@ -417,8 +490,10 @@ workers/                      optimization.worker.ts
 store/                        simulationStore (clock + orchestrator + scenario),
                               interfaceStore, scenarioStore, analyticsStore,
                               feedbackStore, tutorialStore
-hooks/                        useSimulationClock, useSimulation, useSelectedEntity, useClientReady
-types/                        space, network, simulation, scenarios, analysis, interface
+hooks/                        useSimulationClock, useSimulation, useSelectedEntity,
+                              useIntelligenceReport, useClientReady
+types/                        space, network, simulation, scenarios, analysis,
+                              intelligence, interface
 tests/                        Vitest suites
 docs/                         Architecture, models, roadmap, decisions, UX audit
 public/assets/earth/          Local Earth textures + ATTRIBUTION.md
@@ -540,17 +615,22 @@ npm test
 | `tests/timeSeries.test.ts` | Sample counts/boundaries, averages/minima, outage intervals/durations, determinism |
 | `tests/experimentD.test.ts` | Experiment D baseline, real-engine recommendation, budget/disruption constraints, comparison |
 | `tests/satelliteManagement.test.ts` | Satellite definition validation, deterministic ids, partial changes, engine add/modify/remove events, invalid payload rejection, store actions |
-| `tests/layersAndInterface.test.ts` | All ten layer definitions, default visibility, toggle/save/load/reset preferences, simulation-state isolation, workspace/tab/selection state, onboarding dismissal, bounded toast queue |
-| `tests/guidedExperiments.test.ts` | Eight required guided tracks, scenario reuse, completion criteria, real-engine initial metrics, live progress and reset for Experiments A–C |
+| `tests/layersAndInterface.test.ts` | Layer metadata/default visibility, toggle/save/load/reset preferences, simulation-state isolation, workspace/tab/selection state, onboarding dismissal, bounded toast queue |
+| `tests/guidedExperiments.test.ts` | Required guided tracks, scenario reuse, completion criteria, real-engine initial metrics, live progress and reset for Experiments A–C |
+| `tests/environmentEffects.test.ts` | Environmental effect aggregation, space-weather power/capacity/degraded state and recovery, interference degradation/temporary outage, demand surge, orbital congestion calculations/validation/thresholds, scenario run initialization |
+| `tests/advancedScenarios.test.ts` | Registry and initialization for five scenarios, configurable/validated orbital populations, simulated-time event ordering and dependency skip behavior, deterministic runs, five scenarios through completion, objectives/results/interventions/recovery, equivalent vs non-equivalent comparison, saved-configuration isolation, unchanged existing scenarios |
+| `tests/phase7Components.test.tsx` | Scenario panel objectives/timeline/intervention/results rendering, no-scrubber timeline, recovery visual helpers, congestion thresholds/population restart, independent new layer toggles with simulation-state isolation |
+| `tests/intelligence.test.ts` | Typed dependency graph and no-invented-dependency checks on known S–A–B network, centrality/articulation/bridges, criticality measures/formula/determinism, vulnerability evidence/severity, topology metrics/layout/fragmentation, all stress-test kinds, deep isolation of active state, supported propagation stages and secondary-failure distinction, batch limits/progress/cancel/combination caps, deterministic tested/untested recommendations validated by isolated action evaluation, cache reuse/invalidation, Hidden Bottleneck default vs intervention, Solar Storm power reserves, scenario focus and Academy concepts |
+| `tests/intelligenceComponents.test.tsx` | New layer default-off and simulation-state isolation, Overview/Dependency/Vulnerability/Stress/Topology panel rendering, stress-test UI isolation, topology selection and inspector handoff, Hidden Bottleneck workspace banner/tabs |
 | `tests/workingScenario.test.ts` | Isolated working-scenario loading, reset behavior, baseline preservation, optimizer progress callback, best-found application |
-| `tests/phase6Components.test.tsx` | Five-mode navigation, layer popover toggles/save/reset, contextual panel tabs and satellite selection, non-color status badges, confirmation dialog, toast live region |
+| `tests/phase6Components.test.tsx` | Six-mode navigation, layer popover toggles/save/reset, contextual panel tabs and satellite selection, non-color status badges, confirmation dialog, toast live region |
 | `tests/tutorialEngine.test.ts` | Five missions / 33 steps, required concept registry and interface lookup/search, every condition type, incorrect actions, requirement mismatch, Continue gating, optional/core skip rules, pause/resume/exit/replay, branching, progress normalization |
 | `tests/tutorialPersistence.test.ts` | Save/load current step and skips, completion persistence, pause/exit, replay, reset, corrupt/version handling, isolation from simulation state and saved scenario storage |
 | `tests/tutorialWorkflow.test.ts` | Complete five-mission workflow against the real simulation: scenario loads, satellite/link selection, real satellite disable and event history, baseline/analytics metrics, and real optimizer execution |
 | `tests/tutorialComponents.test.tsx` | Onboarding three paths, overlay validation/pause/skip/mission complete, explanation dialog and help panel inspect/search, inspector explanation access + real disable action, provider click recording on SimulationControls |
 | `tests/uxRedesign.test.tsx` | Accessible disclosure behavior, compact satellite inspector with collapsed advanced controls, simplified experiment discovery and mobile selector, Analysis/Optimization workspace tab grouping |
 
-Current result: **31 files, 316 tests, all passing.**
+Current result: **36 files, 374 tests, all passing.**
 
 ## Documentation
 
@@ -560,6 +640,9 @@ Current result: **31 files, 316 tests, all passing.**
   flow, rendering and persistence design.
 - [`docs/SIMULATION_MODELS.md`](docs/SIMULATION_MODELS.md) — math, frames,
   units, assumptions, limitations, and planned models.
+- [`docs/SCENARIOS.md`](docs/SCENARIOS.md) — Phase 7/8 scenario reference (including The Hidden Bottleneck),
+  disruption-model assumptions/limitations, objectives/results, and how to add
+  registered scenarios.
 - [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md) — phases,
   completed work, next priorities.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — architectural decisions and
@@ -579,7 +662,9 @@ default Next.js preset (`npm run build`).
 
 ## Next development phase
 
-Phase 7 can focus on history/replay support for safe timeline scrubbing,
-optional persistence of custom designs and results, instanced rendering for very
-large constellations, and deployment checks. See
-[`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).
+With Phase 8 complete, the next priorities are deterministic history/replay
+support for safe timeline scrubbing, optional persistence of custom designs/
+results and intelligence reports, instanced rendering for very large
+constellations, time-dependent stress/cascade modeling beyond single-instant
+isolated snapshots, and wider browser, accessibility, and deployment checks.
+See [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).

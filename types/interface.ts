@@ -5,7 +5,8 @@ export type WorkspaceMode =
   | "infrastructure"
   | "experiments"
   | "analysis"
-  | "optimization";
+  | "optimization"
+  | "intelligence";
 
 export type AnalyticsTabId =
   | "overview"
@@ -27,7 +28,16 @@ export type VisualizationLayerId =
   | "networkConnectivity"
   | "geographicCoverage"
   | "failedInfrastructure"
-  | "analyticalHighlights";
+  | "analyticalHighlights"
+  | "environmentalEffects"
+  | "disconnectedComponents"
+  | "degradedCoverageAreas"
+  | "congestedOrbitalRegions"
+  | "criticalInfrastructure"
+  | "vulnerableInfrastructure"
+  | "dependencyConnections"
+  | "capacityBottlenecks"
+  | "coverageWeaknesses";
 
 export type LayerVisibility = Record<VisualizationLayerId, boolean>;
 
@@ -42,6 +52,15 @@ export const DEFAULT_LAYER_VISIBILITY: Readonly<LayerVisibility> = Object.freeze
   geographicCoverage: false,
   failedInfrastructure: true,
   analyticalHighlights: true,
+  environmentalEffects: true,
+  disconnectedComponents: false,
+  degradedCoverageAreas: false,
+  congestedOrbitalRegions: false,
+  criticalInfrastructure: false,
+  vulnerableInfrastructure: false,
+  dependencyConnections: false,
+  capacityBottlenecks: false,
+  coverageWeaknesses: false,
 });
 
 export const LAYER_METADATA: readonly {
@@ -108,6 +127,60 @@ export const LAYER_METADATA: readonly {
     id: "analyticalHighlights",
     label: "Analytical highlights",
     description: "Bottleneck highlights, previews, and affected-component overlays.",
+    group: "analysis",
+  },
+  {
+    id: "environmentalEffects",
+    label: "Environmental effects",
+    description: "Rings on satellites and stations affected by active space weather or interference.",
+    group: "analysis",
+  },
+  {
+    id: "disconnectedComponents",
+    label: "Disconnected components",
+    description: "Marks operational satellites with no active path to an operational ground station.",
+    group: "analysis",
+  },
+  {
+    id: "degradedCoverageAreas",
+    label: "Degraded coverage areas",
+    description: "Sampled points where a satellite is visible but none is operational (amber).",
+    group: "analysis",
+  },
+  {
+    id: "congestedOrbitalRegions",
+    label: "Congested orbital regions",
+    description: "Shells for simplified orbital regions coloured by density-congestion indicator. Not a collision-risk model.",
+    group: "analysis",
+  },
+  {
+    id: "criticalInfrastructure",
+    label: "Critical infrastructure",
+    description: "Gold outline on critical nodes identified by the intelligence analysis (single points of failure, articulations, high removal consequence).",
+    group: "analysis",
+  },
+  {
+    id: "vulnerableInfrastructure",
+    label: "Vulnerable infrastructure",
+    description: "Rose warning ring on infrastructure named by a medium-or-higher vulnerability finding.",
+    group: "analysis",
+  },
+  {
+    id: "dependencyConnections",
+    label: "Dependency connections",
+    description: "Modeled operational ground-access routes; violet for sole routes and blue for routes with alternatives.",
+    group: "analysis",
+  },
+  {
+    id: "capacityBottlenecks",
+    label: "Capacity bottlenecks",
+    description: "Amber-violet halo on active links at or near modeled capacity, or with unserved demand.",
+    group: "analysis",
+  },
+  {
+    id: "coverageWeaknesses",
+    label: "Coverage weaknesses",
+    description: "Sampled points without ground-network access (30° grid). Amber means a satellite is visible but cannot reach the ground network; grey means no operational satellite is visible.",
     group: "analysis",
   },
 ];

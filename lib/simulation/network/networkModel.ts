@@ -20,7 +20,17 @@ import {
   isGeometricallyVisible,
   type VisibilityResult,
 } from "@/lib/simulation/space/visibility";
-import { allocateLinkCapacities, estimateLatencyMs } from "./capacity";
+import {
+  allocateLinkCapacities,
+  estimateLatencyMs,
+  offeredDemandForLink,
+} from "./capacity";
+import {
+  getLinkDemandModifier,
+  getLinkInterference,
+  getSatelliteEnvironmentModifiers,
+} from "@/lib/simulation/environment/effects";
+import type { EnvironmentalEffect } from "@/types/environment";
 import {
   CommunicationGraph,
   nodeKey,
@@ -40,6 +50,8 @@ export interface ComputeNetworkInput {
   failedLinkIds?: readonly string[];
   /** Explicit node demand overrides keyed by `kind:id`. Mbps. */
   demandByNodeKey?: Readonly<Record<string, number>>;
+  /** Active environmental effects (space weather, interference, demand surges). */
+  environmentalEffects?: readonly EnvironmentalEffect[];
 }
 
 export interface ComputeNetworkResult {
@@ -47,6 +59,10 @@ export interface ComputeNetworkResult {
   /** Station copies with refreshed `visibleSatelliteIds` and `activeLinkIds`. */
   groundStations: GroundStation[];
   metrics: SimulationMetrics;
+}
+
+function uniqueStrings(values: Iterable<string>): string[] {
+  return [...new Set(values)].sort();
 }
 
 function isAvailableStatus(status: GroundStation["status"]): boolean {
@@ -121,6 +137,8 @@ function emptyMetrics(
     unservedDemandMbps: 0,
     overloadedLinkCount: 0,
     overloadedNodeCount: 0,
+    degradedLinks: 0,
+    temporarilyUnavailableLinks: 0,
   };
 }
 
@@ -163,8 +181,11 @@ function isInterSatelliteGeometryUsable(
   return visibility.distanceMeters <= maximumRangeMeters;
 }
 
-function failedLinkFields(link: CommunicationLink): CommunicationLink {
-  return {
+function failedLinkFields(
+  link: CommunicationLink,
+  options: { temporary?: boolean; effectIds?: string[] } = {},
+): CommunicationLink {
+  const failed: CommunicationLink = {
     ...link,
     status: "failed",
     utilization: 0,
@@ -172,8 +193,15 @@ function failedLinkFields(link: CommunicationLink): CommunicationLink {
     allocatedDemandMbps: 0,
     unservedDemandMbps: 0,
     remainingCapacityMbps: link.capacityMbps,
-    failureReason: "Interrupted by a communication-failure event.",
+    failureReason: options.temporary
+      ? "Temporarily unavailable due to communication interference."
+      : "Interrupted by a communication-failure event.",
+    failureKind: options.temporary ? "temporary" : "permanent",
   };
+  if (options.effectIds !== undefined && options.effectIds.length > 0) {
+    failed.effectIds = [...options.effectIds];
+  }
+  return failed;
 }
 
 /**
@@ -186,10 +214,16 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
     unixSeconds,
     interSatelliteLinksEnabled,
     demandByNodeKey = {},
+    environmentalEffects = [],
   } = input;
   const failedLinkIds = new Set(input.failedLinkIds ?? []);
   const stationCopies = new Map<string, GroundStation>();
   const nodeCapacitiesMbps = new Map<string, number>();
+  const effectiveSatelliteCapacityMbps = new Map<string, number>();
+  const satelliteModifierBySatelliteId = new Map<
+    string,
+    ReturnType<typeof getSatelliteEnvironmentModifiers>
+  >();
 
   for (const station of groundStations) {
     const copy = cloneStation(station);
@@ -197,7 +231,11 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
     nodeCapacitiesMbps.set(nodeKey({ kind: "ground-station", id: station.id }), station.communicationCapacityMbps);
   }
   for (const satellite of satellites) {
-    nodeCapacitiesMbps.set(nodeKey({ kind: "satellite", id: satellite.id }), satellite.communicationCapacityMbps);
+    const modifier = getSatelliteEnvironmentModifiers(satellite.id, environmentalEffects);
+    satelliteModifierBySatelliteId.set(satellite.id, modifier);
+    const effectiveCapacity = satellite.communicationCapacityMbps * modifier.communicationCapacityMultiplier;
+    effectiveSatelliteCapacityMbps.set(satellite.id, effectiveCapacity);
+    nodeCapacitiesMbps.set(nodeKey({ kind: "satellite", id: satellite.id }), effectiveCapacity);
   }
 
   const provisionalLinks: CommunicationLink[] = [];
@@ -230,14 +268,29 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
         continue;
       }
 
-      const capacityMbps = Math.min(
+      const sourceRef = { kind: "satellite" as const, id: satellite.id };
+      const destinationRef = { kind: "ground-station" as const, id: station.id };
+      const interference = getLinkInterference(
+        { id: linkId, source: sourceRef, destination: destinationRef },
+        environmentalEffects,
+        groundStations,
+      );
+      const nominalBaseCapacityMbps = Math.min(
         satellite.communicationCapacityMbps,
         station.communicationCapacityMbps,
       );
+      const baseCapacityMbps = Math.min(
+        effectiveSatelliteCapacityMbps.get(satellite.id) ?? satellite.communicationCapacityMbps,
+        station.communicationCapacityMbps,
+      );
+      const capacityMbps = baseCapacityMbps * interference.capacityMultiplier;
+      const weatherEffectIds = satelliteModifierBySatelliteId.get(satellite.id)?.effectIds ?? [];
+      const effectIds = uniqueStrings([...weatherEffectIds, ...interference.effectIds]);
+      const degraded = capacityMbps < nominalBaseCapacityMbps - 1e-9;
       let link: CommunicationLink = {
         id: linkId,
-        source: { kind: "satellite", id: satellite.id },
-        destination: { kind: "ground-station", id: station.id },
+        source: sourceRef,
+        destination: destinationRef,
         type: "satellite-ground",
         status: "active",
         capacityMbps,
@@ -250,8 +303,12 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
         unservedDemandMbps: 0,
         remainingCapacityMbps: capacityMbps,
       };
+      if (degraded) link = { ...link, degraded: true };
+      if (effectIds.length > 0) link = { ...link, effectIds };
       if (failed) {
         link = failedLinkFields(link);
+      } else if (interference.unavailable) {
+        link = failedLinkFields(link, { temporary: true, effectIds: interference.effectIds });
       } else {
         stationCopy.activeLinkIds.push(link.id);
       }
@@ -284,14 +341,32 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
         if (!visibility.visible && !(failed && geometryUsable && endpointsAvailable)) {
           continue;
         }
-        const capacityMbps = Math.min(
+        const sourceRef = { kind: "satellite" as const, id: first.id };
+        const destinationRef = { kind: "satellite" as const, id: second.id };
+        const interference = getLinkInterference(
+          { id: linkId, source: sourceRef, destination: destinationRef },
+          environmentalEffects,
+          groundStations,
+        );
+        const nominalBaseCapacityMbps = Math.min(
           first.communicationCapacityMbps,
           second.communicationCapacityMbps,
         );
+        const baseCapacityMbps = Math.min(
+          effectiveSatelliteCapacityMbps.get(first.id) ?? first.communicationCapacityMbps,
+          effectiveSatelliteCapacityMbps.get(second.id) ?? second.communicationCapacityMbps,
+        );
+        const capacityMbps = baseCapacityMbps * interference.capacityMultiplier;
+        const weatherEffectIds = uniqueStrings([
+          ...(satelliteModifierBySatelliteId.get(first.id)?.effectIds ?? []),
+          ...(satelliteModifierBySatelliteId.get(second.id)?.effectIds ?? []),
+        ]);
+        const effectIds = uniqueStrings([...weatherEffectIds, ...interference.effectIds]);
+        const degraded = capacityMbps < nominalBaseCapacityMbps - 1e-9;
         let link: CommunicationLink = {
           id: linkId,
-          source: { kind: "satellite", id: first.id },
-          destination: { kind: "satellite", id: second.id },
+          source: sourceRef,
+          destination: destinationRef,
           type: "inter-satellite",
           status: "active",
           capacityMbps,
@@ -304,8 +379,12 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
           unservedDemandMbps: 0,
           remainingCapacityMbps: capacityMbps,
         };
+        if (degraded) link = { ...link, degraded: true };
+        if (effectIds.length > 0) link = { ...link, effectIds };
         if (failed) {
           link = failedLinkFields(link);
+        } else if (interference.unavailable) {
+          link = failedLinkFields(link, { temporary: true, effectIds: interference.effectIds });
         }
         provisionalLinks.push(link);
       }
@@ -313,10 +392,23 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
   }
 
   const activeProvisionalLinks = provisionalLinks.filter((link) => link.status === "active");
+  const offeredDemandByLinkId = new Map<string, number>();
+  if (environmentalEffects.length > 0) {
+    for (const link of activeProvisionalLinks) {
+      const modifier = getLinkDemandModifier(link, environmentalEffects, groundStations);
+      if (modifier.effectIds.length > 0) {
+        offeredDemandByLinkId.set(
+          link.id,
+          offeredDemandForLink(link, demandByNodeKey) * modifier.multiplier + modifier.addedDemandMbps,
+        );
+      }
+    }
+  }
   const allocations = allocateLinkCapacities(
     activeProvisionalLinks,
     nodeCapacitiesMbps,
     demandByNodeKey,
+    offeredDemandByLinkId,
   );
   const links = provisionalLinks.map((link) => {
     if (link.status !== "active") {
@@ -434,6 +526,8 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
     unservedDemandMbps,
     overloadedLinkCount,
     overloadedNodeCount,
+    degradedLinks: activeLinks.filter((link) => link.degraded === true).length,
+    temporarilyUnavailableLinks: failedLinks.filter((link) => link.failureKind === "temporary").length,
   };
 
   return {

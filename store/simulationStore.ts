@@ -24,8 +24,9 @@ import { createSimulationEvent } from "@/lib/simulation/core/SimulationEvent";
 import type { SimulationEventOutcome } from "@/lib/simulation/core/SimulationEngine";
 import { createSpaceInitialState, SpaceSimulationEngine } from "@/lib/simulation/space/SpaceSimulationEngine";
 import { createScenarioById, DEFAULT_SCENARIO_ID } from "@/lib/scenarios/scenarioRegistry";
+import { createScenarioRunState } from "@/lib/simulation/environment/scenarioRun";
 import type { InfrastructureConfiguration } from "@/types/analysis";
-import type { ScenarioDefinition } from "@/types/scenarios";
+import type { ScenarioBuildOptions, ScenarioDefinition } from "@/types/scenarios";
 import type { SimulationEvent, SimulationState } from "@/types/simulation";
 import type { NetworkNodeRef } from "@/types/network";
 import type { GroundStation, GroundStationChanges, OrbitalElements, SatelliteDefinition } from "@/types/space";
@@ -62,7 +63,7 @@ export interface SimulationStore {
    */
   advance(realDeltaSeconds: number): number;
   /** Load a scenario by id, resetting the clock, engine, and event sequence. */
-  loadScenario(scenarioId: string): void;
+  loadScenario(scenarioId: string, options?: ScenarioBuildOptions): void;
   /**
    * Load a configuration into a separate editable working scenario without
    * modifying the registry baseline it came from. Resets clock and events.
@@ -161,9 +162,14 @@ function nowMs(): number {
   return typeof performance !== "undefined" ? performance.now() : Date.now();
 }
 
-function createScenarioRuntime(scenarioOrId: string | ScenarioDefinition): ScenarioRuntime {
+function createScenarioRuntime(
+  scenarioOrId: string | ScenarioDefinition,
+  options?: ScenarioBuildOptions,
+): ScenarioRuntime {
   const scenario =
-    typeof scenarioOrId === "string" ? createScenarioById(scenarioOrId) : scenarioOrId;
+    typeof scenarioOrId === "string"
+      ? createScenarioById(scenarioOrId, options)
+      : scenarioOrId;
   const config = createSimulationConfig({
     ...(scenario.simulationConfigOverrides ?? {}),
     scenarioId: scenario.id,
@@ -175,6 +181,14 @@ function createScenarioRuntime(scenarioOrId: string | ScenarioDefinition): Scena
     maxRealDeltaSeconds: config.maxRealDeltaSeconds,
     maxStepsPerAdvance: config.maxStepsPerAdvance,
   });
+  const scenarioRun =
+    scenario.advancedScenario === undefined
+      ? null
+      : createScenarioRunState({
+          scenarioId: scenario.id,
+          schedule: scenario.advancedScenario.schedule,
+          durationSimSeconds: scenario.advancedScenario.durationSimSeconds,
+        });
   const initialState = createSpaceInitialState(
     {
       id: scenario.id,
@@ -182,6 +196,8 @@ function createScenarioRuntime(scenarioOrId: string | ScenarioDefinition): Scena
       groundStations: scenario.groundStations,
       demandByNodeKey: scenario.initialDemandByNodeKey,
       failedLinkIds: scenario.initialFailedLinkIds,
+      initialSatellitePowerWhBySatelliteId: scenario.initialSatellitePowerWhBySatelliteId,
+      scenarioRun,
     },
     config,
   );
@@ -283,15 +299,19 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
       return result.stepsExecuted;
     },
 
-    loadScenario(scenarioId) {
-      if (scenarioId === runtime.scenarioId && scenarioId !== WORKING_SCENARIO_ID) {
+    loadScenario(scenarioId, options) {
+      if (
+        scenarioId === runtime.scenarioId &&
+        scenarioId !== WORKING_SCENARIO_ID &&
+        options === undefined
+      ) {
         return;
       }
       if (scenarioId === WORKING_SCENARIO_ID) {
         // Selecting the current working scenario from the scenario control is a no-op.
         return;
       }
-      runtime = createScenarioRuntime(scenarioId);
+      runtime = createScenarioRuntime(scenarioId, options);
       eventSequence = 0;
       lastUiSyncAtMs = nowMs();
       const snapshot = runtime.clock.snapshot();

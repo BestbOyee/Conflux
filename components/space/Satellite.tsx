@@ -8,7 +8,13 @@ import { eciToScene } from "@/lib/simulation/space/coordinateTransforms";
 import { propagateOrbit } from "@/lib/simulation/space/orbitalMechanics";
 import { useSimulationStore } from "@/store/simulationStore";
 import type { Satellite as SatelliteModel } from "@/types/space";
-import { AFFECTED_HIGHLIGHT_COLOR, NETWORK_CONNECTIVITY_COLOR } from "./networkVisuals";
+import {
+  AFFECTED_HIGHLIGHT_COLOR,
+  DISCONNECTED_NODE_COLOR,
+  ENVIRONMENT_SATELLITE_COLOR,
+  NETWORK_CONNECTIVITY_COLOR,
+  RECOVERY_COLOR,
+} from "./networkVisuals";
 import { DEGRADED_SATELLITE_COLOR, OFFLINE_SATELLITE_COLOR } from "./satelliteVisuals";
 
 interface SatelliteProps {
@@ -21,6 +27,16 @@ interface SatelliteProps {
   analysisHighlightColor?: string | null;
   /** True when the connectivity layer is on and this satellite reaches a station. */
   connectivityHighlighted?: boolean;
+  /** True when an active environmental effect targets this satellite. */
+  environmentalAffected?: boolean;
+  /** True when this operational satellite has no path to an operational station. */
+  disconnected?: boolean;
+  /** True when this node just recovered to normal operation. */
+  recovered?: boolean;
+  /** Phase 8 intelligence layer: highlighted as critical infrastructure. */
+  criticalInfrastructure?: boolean;
+  /** Phase 8 intelligence layer: affected by a current vulnerability finding. */
+  vulnerableInfrastructure?: boolean;
   onSelect: (satelliteId: string) => void;
 }
 
@@ -40,6 +56,11 @@ export function Satellite({
   affected,
   analysisHighlightColor = null,
   connectivityHighlighted = false,
+  environmentalAffected = false,
+  disconnected = false,
+  recovered = false,
+  criticalInfrastructure = false,
+  vulnerableInfrastructure = false,
   onSelect,
 }: SatelliteProps) {
   const groupRef = useRef<THREE.Group>(null);
@@ -106,6 +127,49 @@ export function Satellite({
         </mesh>
       ) : null}
 
+      {/* Environmental-effect ring: active space weather affecting this satellite. */}
+      {environmentalAffected ? (
+        <mesh rotation={[Math.PI / 2, 0, 0]} renderOrder={11}>
+          <torusGeometry args={[0.05, 0.003, 6, 28]} />
+          <meshBasicMaterial
+            color={ENVIRONMENT_SATELLITE_COLOR}
+            transparent
+            opacity={0.9}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      ) : null}
+
+      {/* Disconnected layer: operational satellite with no ground path. */}
+      {disconnected ? (
+        <mesh rotation={[Math.PI / 2, 0, 0.55]} renderOrder={11}>
+          <torusGeometry args={[0.056, 0.0032, 6, 28, Math.PI * 1.45]} />
+          <meshBasicMaterial
+            color={DISCONNECTED_NODE_COLOR}
+            transparent
+            opacity={0.9}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      ) : null}
+
+      {/* Recovery ring: green halo after an effect or outage ends. */}
+      {recovered ? (
+        <mesh renderOrder={12}>
+          <sphereGeometry args={[0.05, 18, 18]} />
+          <meshBasicMaterial
+            color={RECOVERY_COLOR}
+            transparent
+            opacity={0.34}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      ) : null}
+
       {/* Latest-event affected highlight; enabled from disruption controls. */}
       {affected ? (
         <mesh renderOrder={13}>
@@ -156,6 +220,8 @@ export function Satellite({
           <div className="pointer-events-none whitespace-nowrap rounded border border-accent/45 bg-abyss/95 px-1.5 py-0.5 text-[9px] font-medium leading-none text-accent-strong shadow-md shadow-black/50">
             {satellite.name}
             {offline ? " · offline" : satellite.status === "degraded" ? " · degraded" : ""}
+            {criticalInfrastructure ? " · critical" : ""}
+            {vulnerableInfrastructure ? " · vulnerable" : ""}
           </div>
         </Html>
       ) : null}
@@ -178,6 +244,22 @@ export function Satellite({
         <sphereGeometry args={[0.075, 12, 12]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
       </mesh>
+
+      {/* Phase 8 critical infrastructure layer: restrained gold outline ring. */}
+      {criticalInfrastructure ? (
+        <mesh rotation={[Math.PI / 2, 0, 0]} renderOrder={12}>
+          <torusGeometry args={[0.053, 0.0036, 6, 28]} />
+          <meshBasicMaterial color="#fbbf24" transparent opacity={0.92} depthWrite={false} toneMapped={false} />
+        </mesh>
+      ) : null}
+
+      {/* Phase 8 vulnerable infrastructure layer: restrained rose warning ring. */}
+      {vulnerableInfrastructure ? (
+        <mesh rotation={[Math.PI / 2, 0, 0]} renderOrder={12}>
+          <torusGeometry args={[0.064, 0.0028, 6, 28]} />
+          <meshBasicMaterial color="#fb7185" transparent opacity={0.86} depthWrite={false} toneMapped={false} />
+        </mesh>
+      ) : null}
     </group>
   );
 }

@@ -1,6 +1,7 @@
 import type { OrbitalElements, SatelliteDefinition, Satellite, GroundStation, GroundStationChanges } from "./space";
 import type { SatelliteChanges } from "@/lib/simulation/space/satellites";
 import type { CommunicationLink, NetworkNodeRef } from "./network";
+import type { EnvironmentalEffect } from "./environment";
 
 /** Identifies a selectable object in the simulation. */
 export interface EntitySelection {
@@ -64,13 +65,20 @@ export interface SimulationMetrics {
   overloadedLinkCount: number;
   /** Nodes whose incident offered demand (or explicit demand) exceeds their capacity. */
   overloadedNodeCount: number;
+  /** Active links whose effective capacity is reduced by an environmental effect. */
+  degradedLinks: number;
+  /** Links made temporarily unavailable by interference (not permanent failures). */
+  temporarilyUnavailableLinks: number;
 }
 
 export type DisruptionKind =
   | "satellite-disabled"
   | "ground-station-disabled"
   | "communication-failure"
-  | "power-depleted";
+  | "power-depleted"
+  | "space-weather"
+  | "communication-interference"
+  | "demand-surge";
 
 /** A disruption that is currently active in the simulation. */
 export interface ActiveDisruption {
@@ -127,6 +135,58 @@ export interface SimulationEventRecord {
   causedByEventId: string | null;
 }
 
+/** One scenario event template with a typed payload. */
+export type ScenarioEventDescriptor = {
+  [K in SimulationEventType]: {
+    type: K;
+    payload: SimulationEventPayloads[K];
+    description?: string;
+  };
+}[SimulationEventType];
+
+/** A scenario event scheduled by simulated time or by dependency. */
+export interface ScenarioScheduledEvent {
+  /** Unique id within the scenario schedule. Deterministic event id uses it. */
+  id: string;
+  /** Short player-facing label for the scenario timeline. */
+  label: string;
+  /** Absolute simulated time from t = 0. Required unless `afterEventId` is set. */
+  atSimSeconds?: number;
+  /** Fire after another scheduled event fires, plus `delaySeconds`. */
+  afterEventId?: string;
+  /** Delay after `afterEventId` fires. Defaults to 0. Seconds. */
+  delaySeconds?: number;
+  /** Every listed scheduled event must fire before this one becomes due. */
+  dependsOnEventIds?: string[];
+  kind: "environment" | "disruption" | "recovery" | "intervention" | "checkpoint";
+  explanation?: string;
+  event: ScenarioEventDescriptor;
+}
+
+/** Mutable-by-replacement runtime tracking for an advanced scenario. */
+export interface ScenarioRunState {
+  scenarioId: string;
+  schedule: ScenarioScheduledEvent[];
+  /** Simulated time at which the scenario completes. Seconds from t = 0. */
+  durationSimSeconds: number;
+  firedScheduleIds: string[];
+  skippedScheduleIds: string[];
+  completed: boolean;
+  completedAtSimSeconds: number | null;
+  lowestGroundReachableSatellites: number | null;
+  lowestOperationalSatellites: number | null;
+  lowestActiveLinks: number | null;
+  highestUnservedDemandMbps: number;
+  highestOverloadedLinkCount: number;
+  highestConnectedComponents: number;
+  /** Simulated time of the latest scenario-sourced disruption. */
+  lastScenarioDisruptionSimSeconds: number | null;
+  /** First simulated time after the latest disruption when metrics returned to baseline. */
+  recoveredToBaselineAtSimSeconds: number | null;
+  scenarioDisruptionEventIds: string[];
+  userInterventionEventIds: string[];
+}
+
 /**
  * Complete simulation state at one simulation time.
  *
@@ -153,6 +213,10 @@ export interface SimulationState {
   demandByNodeKey: Record<string, number>;
   /** Chronological deterministic event and consequence history. */
   eventHistory: SimulationEventRecord[];
+  /** Active simplified environmental effects (space weather, interference, demand surge). */
+  environmentalEffects: EnvironmentalEffect[];
+  /** Runtime schedule/observation state for advanced scenarios, or null. */
+  scenarioRun: ScenarioRunState | null;
 }
 
 /**
@@ -197,6 +261,41 @@ export interface SimulationEventPayloads {
   SATELLITE_POWER_CHANGED: { satelliteId: string; powerWh: number };
   ORBIT_MODIFIED: { satelliteId: string; orbit: OrbitalElements };
   DEMAND_CHANGED: { node: NetworkNodeRef; demandMbps: number };
+  SPACE_WEATHER_STARTED: {
+    effectId: string;
+    label: string;
+    durationSeconds: number;
+    affectedSatelliteIds: string[] | null;
+    powerGenerationMultiplier: number;
+    powerConsumptionMultiplier: number;
+    communicationCapacityMultiplier: number;
+    degradeAvailability: boolean;
+  };
+  SPACE_WEATHER_ENDED: { effectId: string; reason?: string };
+  COMMUNICATION_INTERFERENCE_STARTED: {
+    effectId: string;
+    label: string;
+    durationSeconds: number;
+    affectedLinkIds: string[];
+    affectedGroundStationIds: string[];
+    affectedRegions: string[];
+    allLinks: boolean;
+    capacityMultiplier: number;
+    unavailable: boolean;
+  };
+  COMMUNICATION_INTERFERENCE_ENDED: { effectId: string; reason?: string };
+  DEMAND_SURGE_STARTED: {
+    effectId: string;
+    label: string;
+    durationSeconds: number;
+    affectedRegions: string[];
+    affectedNodeKeys: string[];
+    allNodes: boolean;
+    demandMultiplier: number;
+    addedDemandMbps: number;
+  };
+  DEMAND_SURGE_ENDED: { effectId: string; reason?: string };
+  SCENARIO_COMPLETED: { scenarioId: string };
 }
 
 export type SimulationEventType = keyof SimulationEventPayloads;

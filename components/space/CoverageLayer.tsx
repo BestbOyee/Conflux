@@ -16,6 +16,7 @@ const GRID_STEP_DEG = 30;
 const SURFACE_RADIUS = 1.015;
 const COVERED_COLOR = "#22d3ee";
 const UNCOVERED_COLOR = "#64748b";
+const DEGRADED_AREA_COLOR = "#fbbf24";
 
 /**
  * Sampled geographic coverage layer. One point per 30° global grid cell,
@@ -24,7 +25,13 @@ const UNCOVERED_COLOR = "#64748b";
  * only rendered while the "Geographic coverage" layer is enabled.
  */
 export function CoverageLayer() {
-  const enabled = useInterfaceStore((state) => state.layerVisibility.geographicCoverage);
+  const geographicCoverageEnabled = useInterfaceStore(
+    (state) => state.layerVisibility.geographicCoverage,
+  );
+  const degradedCoverageEnabled = useInterfaceStore(
+    (state) => state.layerVisibility.degradedCoverageAreas,
+  );
+  const enabled = geographicCoverageEnabled || degradedCoverageEnabled;
   const satellites = useSimulationStore((state) => state.simulationState.satellites);
   const groundStations = useSimulationStore((state) => state.simulationState.groundStations);
   const links = useSimulationStore((state) => state.simulationState.links);
@@ -56,14 +63,26 @@ export function CoverageLayer() {
       }),
     [],
   );
+  const degradedMaterial = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: DEGRADED_AREA_COLOR,
+        transparent: true,
+        opacity: 0.88,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    [],
+  );
 
   useEffect(() => {
     return () => {
       geometry.dispose();
       coveredMaterial.dispose();
       uncoveredMaterial.dispose();
+      degradedMaterial.dispose();
     };
-  }, [geometry, coveredMaterial, uncoveredMaterial]);
+  }, [geometry, coveredMaterial, uncoveredMaterial, degradedMaterial]);
 
   const points = useMemo(() => {
     if (!enabled) return [];
@@ -90,6 +109,7 @@ export function CoverageLayer() {
         y: scene.y,
         z: scene.z,
         covered: assessment.operational,
+        degraded: assessment.geometric && !assessment.operational,
         groundAccess: assessment.groundNetworkAccess,
       };
     });
@@ -105,16 +125,25 @@ export function CoverageLayer() {
 
   return (
     <group ref={groupRef} name="geographic-coverage-layer">
-      {points.map((point) => (
-        <mesh
-          key={point.id}
-          geometry={geometry}
-          material={point.covered ? coveredMaterial : uncoveredMaterial}
-          position={[point.x, point.y, point.z]}
-          renderOrder={5}
-          scale={point.groundAccess ? 1.25 : 1}
-        />
-      ))}
+      {points.map((point) => {
+        const showDegraded = degradedCoverageEnabled && point.degraded;
+        if (!showDegraded && !geographicCoverageEnabled) return null;
+        const material = showDegraded
+          ? degradedMaterial
+          : point.covered
+            ? coveredMaterial
+            : uncoveredMaterial;
+        return (
+          <mesh
+            key={point.id}
+            geometry={geometry}
+            material={material}
+            position={[point.x, point.y, point.z]}
+            renderOrder={showDegraded ? 6 : 5}
+            scale={showDegraded ? 1.15 : point.groundAccess ? 1.25 : 1}
+          />
+        );
+      })}
     </group>
   );
 }

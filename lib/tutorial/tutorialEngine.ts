@@ -58,6 +58,15 @@ export const EMPTY_TUTORIAL_OBSERVATION: TutorialObservation = {
     geographicCoverage: false,
     failedInfrastructure: true,
     analyticalHighlights: true,
+    environmentalEffects: true,
+    disconnectedComponents: false,
+    degradedCoverageAreas: false,
+    congestedOrbitalRegions: false,
+    criticalInfrastructure: false,
+    vulnerableInfrastructure: false,
+    dependencyConnections: false,
+    capacityBottlenecks: false,
+    coverageWeaknesses: false,
   },
 };
 

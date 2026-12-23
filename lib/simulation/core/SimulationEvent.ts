@@ -37,6 +37,13 @@ const EVENT_TYPE_FLAGS: Readonly<Record<SimulationEventType, true>> = {
   SATELLITE_POWER_CHANGED: true,
   ORBIT_MODIFIED: true,
   DEMAND_CHANGED: true,
+  SPACE_WEATHER_STARTED: true,
+  SPACE_WEATHER_ENDED: true,
+  COMMUNICATION_INTERFERENCE_STARTED: true,
+  COMMUNICATION_INTERFERENCE_ENDED: true,
+  DEMAND_SURGE_STARTED: true,
+  DEMAND_SURGE_ENDED: true,
+  SCENARIO_COMPLETED: true,
 };
 
 const EVENT_SOURCES: readonly SimulationEventSource[] = ["user", "scenario", "automatic"];

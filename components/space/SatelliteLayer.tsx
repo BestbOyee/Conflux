@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
+import type { InfrastructureIntelligenceReport } from "@/types/intelligence";
+import { getWeatherAffectedSatelliteIds } from "@/lib/simulation/environment/effects";
 import { getGroundConnectivityHighlight } from "@/lib/simulation/network/connectivityHighlight";
 import { getCircularOrbitPlaneKey } from "@/lib/simulation/space/orbitalMechanics";
 import { useInterfaceStore } from "@/store/interfaceStore";
@@ -9,6 +11,7 @@ import type { OrbitalElements } from "@/types/space";
 import { OrbitalPath } from "./OrbitalPath";
 import { Satellite } from "./Satellite";
 import { ORBIT_PLANE_COLORS, SATELLITE_CATEGORY_COLORS } from "./satelliteVisuals";
+import { getRecoveryHighlights } from "./stateVisuals";
 
 interface PlaneGroup {
   key: string;
@@ -26,7 +29,7 @@ interface PlaneGroup {
  * in `Satellite` from the same orbital elements stored here; nothing is
  * animated or placed by hand. Layer toggles only affect visibility.
  */
-export function SatelliteLayer() {
+export function SatelliteLayer({ intelligenceReport = null }: { intelligenceReport?: InfrastructureIntelligenceReport | null }) {
   const satellites = useSimulationStore((state) => state.simulationState.satellites);
   const groundStations = useSimulationStore((state) => state.simulationState.groundStations);
   const links = useSimulationStore((state) => state.simulationState.links);
@@ -37,6 +40,7 @@ export function SatelliteLayer() {
   const analysisHighlight = useInterfaceStore((state) => state.analysisHighlight);
   const layers = useInterfaceStore((state) => state.layerVisibility);
   const eventHistory = useSimulationStore((state) => state.simulationState.eventHistory);
+  const environmentalEffects = useSimulationStore((state) => state.simulationState.environmentalEffects);
 
   const analysisNodeKeys = useMemo(
     () => new Set(analysisHighlight?.nodeKeys ?? []),
@@ -61,6 +65,31 @@ export function SatelliteLayer() {
     }
     return getGroundConnectivityHighlight(satellites, groundStations, links);
   }, [layers.networkConnectivity, satellites, groundStations, links]);
+
+  const environmentalSatelliteIds = useMemo(() => {
+    if (!layers.environmentalEffects) return new Set<string>();
+    return getWeatherAffectedSatelliteIds(environmentalEffects, satellites);
+  }, [layers.environmentalEffects, environmentalEffects, satellites]);
+
+  const disconnectedSatelliteIds = useMemo(() => {
+    if (!layers.disconnectedComponents) return new Set<string>();
+    const reachable = getGroundConnectivityHighlight(satellites, groundStations, links);
+    const result = new Set<string>();
+    for (const satellite of satellites) {
+      if (
+        (satellite.status === "operational" || satellite.status === "degraded") &&
+        !reachable.satelliteIds.has(satellite.id)
+      ) {
+        result.add(satellite.id);
+      }
+    }
+    return result;
+  }, [layers.disconnectedComponents, satellites, groundStations, links]);
+
+  const recoveredNodeKeys = useMemo(
+    () => (layers.environmentalEffects ? getRecoveryHighlights(eventHistory).nodeKeys : new Set<string>()),
+    [layers.environmentalEffects, eventHistory],
+  );
 
   const handleSelect = useCallback(
     (satelliteId: string): void => {
@@ -102,6 +131,29 @@ export function SatelliteLayer() {
     selectedSatelliteId !== null ? (groups.planeKeyBySatelliteId.get(selectedSatelliteId) ?? null) : null;
   const showAnalytical = layers.analyticalHighlights;
 
+  const criticalNodeKeys = useMemo(() => {
+    if (!layers.criticalInfrastructure || intelligenceReport === null) return new Set<string>();
+    return new Set(
+      intelligenceReport.criticality.nodes
+        .filter(
+          (entry) =>
+            entry.singlePointOfFailure ||
+            entry.measures.articulationPoint ||
+            entry.measures.removalScore >= 0.25,
+        )
+        .map((entry) => entry.key),
+    );
+  }, [layers.criticalInfrastructure, intelligenceReport]);
+
+  const vulnerableNodeKeys = useMemo(() => {
+    if (!layers.vulnerableInfrastructure || intelligenceReport === null) return new Set<string>();
+    return new Set(
+      intelligenceReport.vulnerabilities.vulnerabilities
+        .filter((vulnerability) => vulnerability.severity !== "low")
+        .flatMap((vulnerability) => vulnerability.affectedNodeKeys),
+    );
+  }, [layers.vulnerableInfrastructure, intelligenceReport]);
+
   return (
     <group name="satellites">
       {layers.orbitalTrajectories
@@ -139,6 +191,11 @@ export function SatelliteLayer() {
                     : null
                 }
                 connectivityHighlighted={connectivity.satelliteIds.has(satellite.id)}
+                environmentalAffected={environmentalSatelliteIds.has(satellite.id)}
+                disconnected={disconnectedSatelliteIds.has(satellite.id)}
+                recovered={recoveredNodeKeys.has(nodeKeyValue)}
+                criticalInfrastructure={criticalNodeKeys.has(nodeKeyValue)}
+                vulnerableInfrastructure={vulnerableNodeKeys.has(nodeKeyValue)}
                 onSelect={handleSelect}
               />
             );

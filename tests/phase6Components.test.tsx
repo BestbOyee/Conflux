@@ -72,12 +72,12 @@ afterEach(() => {
 });
 
 describe("primary navigation", () => {
-  it("exposes all five workspace modes and switches mode, tab, and analytics section", () => {
+  it("exposes all six workspace modes and switches mode, tab, and analytics section", () => {
     render(<Navigation />);
     const simulation = screen.getByRole("link", { name: /Simulation/i });
     expect(simulation.getAttribute("aria-current")).toBe("page");
 
-    fireEvent.click(screen.getByRole("link", { name: /Infrastructure/i }));
+    fireEvent.click(screen.getByRole("link", { name: /^Infrastructure$/i }));
     expect(useInterfaceStore.getState().workspaceMode).toBe("infrastructure");
     expect(useInterfaceStore.getState().inspectorTab).toBe("manage");
 
@@ -91,6 +91,11 @@ describe("primary navigation", () => {
     fireEvent.click(screen.getByRole("link", { name: /Analysis/i }));
     expect(useInterfaceStore.getState().workspaceMode).toBe("analysis");
     expect(useAnalyticsStore.getState().activeTab).toBe("overview");
+
+    const intelligence = screen.getByRole("link", { name: /Infrastructure Intelligence/i });
+    expect(intelligence.getAttribute("href")).toBe("/intelligence");
+    fireEvent.click(intelligence);
+    expect(useInterfaceStore.getState().workspaceMode).toBe("intelligence");
   });
 });
 

@@ -118,6 +118,14 @@ conditions; runtime network fields are always rebuilt by the engine.
 | `capacity.ts` | Simplified local demand allocation: explicit per-node demand overrides or default link demand, `offered = max(endpoint explicit demand)`, allocation in deterministic link-id order within link and endpoint capacity, utilization, remaining capacity, unserved demand. |
 | `networkModel.ts` | `computeNetwork`: evaluates all satellite-ground pairs (and optional inter-satellite pairs), respects persisted `failedLinkIds`, creates active/failed link records, refreshes station visible/link lists, allocates demand, computes network metrics including unserved/overloaded counts. Also graph creation and satellite connectivity summary. |
 
+### Environmental effects and scenario runtime (`lib/simulation/environment/`)
+
+| Module | Responsibility |
+| --- | --- |
+| `effects.ts` | Pure matching and aggregation of active `EnvironmentalEffect` records: satellite power/capacity/status modifiers (by affected satellite ids or all), link capacity multipliers and temporary unavailability (by station `region` or all), and demand multipliers/offsets (by region or all). No React/Three/Zustand imports. |
+| `orbitalCongestion.ts` | Deterministic altitude-shell grouping, spherical-shell density (satellites per billion km³), busiest shared-plane occupancy per shell, configurable thresholds/status, allowed range validation. Explicitly returns `collisionRiskModeled: false`; never estimates collision probability. |
+| `scenarioRun.ts` | Scenario run factory, validated schedule entries, due-time resolution (`atSimSeconds` or `afterEventId`/`delaySeconds`), dependency ids, deterministic schedule event id helper, observation/recovery tracking (`ObservedScenarioRun` extremes, first baseline recovery time, scenario/user event id sets). |
+
 ### Shared helpers (`lib/simulation/shared/`)
 
 | Module | Responsibility |
@@ -135,9 +143,12 @@ conditions; runtime network fields are always rebuilt by the engine.
 | `demonstrationConstellation.ts` | Builds the seeded 12-satellite, 3-plane demonstration constellation (`createDemonstrationScenario`) from pure orbital definitions. The three planes differ in altitude (700/1,200/1,800 km), inclination (98°/53°/28.5°), RAAN (15°/75°/135°), and category (earth observation/communication/weather). Clearly labeled as a demonstration, not one of the predefined experiments. |
 | `globalGroundNetwork.ts` | "The Global Ground Network": the 12-satellite constellation plus six simulated stations (Boulder, Atacama, Svalbard, Nairobi, Tokyo, Alice Springs), inter-satellite links enabled, 1 s network rebuild interval, and investigation prompts. |
 | `disruptionExperiments.ts` | Three registered experiments built on the Global Ground Network and event system: A — The Missing Satellite, B — The Ground Network Blackout, C — The Capacity Crisis (400 Mbps station capacity, 200 Mbps initial demand on initially linked satellites). Includes objective, completion criteria, concepts, and investigation prompts. |
-| `scenarioRegistry.ts` | `SCENARIO_SUMMARIES` (including experiments), `DEFAULT_SCENARIO_ID` (Global Ground Network), `DISRUPTION_EXPERIMENT_IDS`, `isDisruptionExperiment`, and `createScenarioById` returning fresh definitions. |
-| `guidedExperiments.ts` | Eight named guided tracks mapped onto the existing six registered scenarios with learning objective, instructions, indicators, completion criteria, and explanation; includes primary-track lookup for the simulation ribbon. |
-| `experimentProgress.ts` | Deterministic live progress for simulate-and-observe Experiments A–C derived only from event history and current metrics; baseline/working scenarios report no steps. |
+| `resilienceExperiment.ts` | Registered Experiment D — Design a Resilient Constellation baseline and evaluation metadata. |
+| `advancedScenarios.ts` | Four Phase 7 data-driven scenarios: The Solar Storm, The Global Communications Crisis, The Congested Orbit (configurable orbital population, validated options), The Compound Failure. Each defines identity, assumptions, initial overrides, scheduled entries/dependencies, objectives, failure condition, completion duration, hints, and congestion config where applicable. |
+| `scenarioEvaluation.ts` | Transparent objective evaluation against existing metrics/congestion indicators with plain-language criteria; completion results (initial/final, major disruptions, extremes, unserved demand, disconnected infrastructure, recovery, bottlenecks, interventions separately); incremental phase comparison with explicit non-equivalence caveat; equivalent-condition configuration comparison reusing Phase 5. |
+| `scenarioRegistry.ts` | `SCENARIO_SUMMARIES` (including experiments and Phase 7 scenarios), `DEFAULT_SCENARIO_ID` (Global Ground Network), `DISRUPTION_EXPERIMENT_IDS`, `ADVANCED_SCENARIO_IDS`, `isDisruptionExperiment`, `isAdvancedScenario`, and `createScenarioById(id, options)` returning fresh definitions (validating advanced build options). |
+| `guidedExperiments.ts` | Twelve named guided tracks mapped onto the existing registered scenarios (including four Phase 7 scenarios) with learning objective, instructions, indicators, completion criteria, and explanation; includes primary-track lookup for the simulation ribbon. |
+| `experimentProgress.ts` | Deterministic live progress for simulate-and-observe Experiments A–C derived only from event history and current metrics; advanced scenario progress derives from real objective evaluation plus completion; baseline/working scenarios report no steps. |
 
 ### Presentation support
 
@@ -153,8 +164,8 @@ conditions; runtime network fields are always rebuilt by the engine.
 
 | Store | Responsibility |
 | --- | --- |
-| `simulationStore.ts` | Owns the active scenario runtime: one `SimulationClock`, `SimulationOrchestrator`, and `SpaceSimulationEngine`. Defaults to The Global Ground Network; `loadScenario(id)` rebuilds from `createScenarioById` with scenario initial demand/failed links and resets the event sequence. `loadWorkingScenario(config, name)` builds an isolated in-memory `working-scenario` from an optimizer/design configuration; `reset()` restores that working configuration, while switching scenarios discards it and leaves registry baselines unchanged. Actions cover transport, satellite CRUD (`addSatellite`, `updateSatellite`, `removeSatellite`), orbit/station management, and disruptions with deterministic `evt-0001` ids. No physics, visibility, failure, or graph logic. |
-| `interfaceStore.ts` | Workspace mode, inspector tab, selection (`selectedEntity` for satellite/ground station/communication link), latest-event `highlightAffected`, ten-layer `layerVisibility` with save/load/reset preferences (`conflux:layer-preferences:v1`), onboarding open/dismissed state (`conflux:onboarding-dismissed:v1`), selected guided track, and mobile drawer state. No simulation state. |
+| `simulationStore.ts` | Owns the active scenario runtime: one `SimulationClock`, `SimulationOrchestrator`, and `SpaceSimulationEngine`. Defaults to The Global Ground Network; `loadScenario(id, options?)` rebuilds from `createScenarioById` with scenario initial demand/failed links/initial battery overrides and advanced `scenarioRun` metadata, resetting the event sequence without mutating registry baselines. `loadWorkingScenario(config, name)` builds an isolated in-memory `working-scenario` from an optimizer/design configuration; `reset()` restores that working configuration, while switching scenarios discards it. Actions cover transport, satellite CRUD (`addSatellite`, `updateSatellite`, `removeSatellite`), orbit/station management, and disruptions with deterministic `evt-0001` ids. No physics, visibility, failure, or graph logic. |
+| `interfaceStore.ts` | Workspace mode, inspector tab, selection (`selectedEntity` for satellite/ground station/communication link), latest-event `highlightAffected`, fourteen-layer `layerVisibility` with save/load/reset preferences (`conflux:layer-preferences:v1`), onboarding open/dismissed state (`conflux:onboarding-dismissed:v1`), selected guided track, congestion threshold overrides (`congestionThresholds`), and mobile drawer state. No simulation state. |
 | `feedbackStore.ts` | Bounded queue of concise success/info/warning/error toasts with deterministic incrementing ids and dismiss/clear actions. |
 | `scenarioStore.ts` | `activeScenarioId`, `savedScenarios`, and persistence actions delegated to `scenarioStorage`. |
 
@@ -177,9 +188,16 @@ conditions; runtime network fields are always rebuilt by the engine.
   `SimulationControls` (start/pause, step, reset, speed presets),
   `SimulationTimeline` (auto-rescaling T+ ruler with playhead),
   `SimulationStatus` (state, simulated UTC, elapsed time, step count).
+- **scenarios/** — `ScenarioPanel` (advanced scenario briefing, live objectives,
+  active effects, intervention shortcuts, timeline, congestion controls, results
+  summary, assumptions), `ScenarioTimeline` (scenario start, scheduled/active/
+  recovery/user/completion event history with source badges; no scrubber),
+  `CongestionOverview` (density/plane indicators, threshold status, validated
+  user threshold and population controls).
 - **space/** — `EarthScene` (R3F `Canvas`, camera, OrbitControls, lighting,
   stars, click-empty-space selection clearing with drag guard; composes Earth,
-  ground stations, links, and satellites), `Earth` (rotating Earth-fixed group,
+  ground stations, links, satellites, optional environmental effects and
+  congested orbital layers), `Earth` (rotating Earth-fixed group,
   day/night/cloud/atmosphere rendering), `SpaceEnvironment` (illustrative sun
   light and seeded star field), `SatelliteLayer` (satellites coloured by
   category plus deduplicated orbital tracks coloured by plane), `Satellite`
@@ -190,7 +208,10 @@ conditions; runtime network fields are always rebuilt by the engine.
   `CommunicationLink` (active and failed engine links drawn as clickable
   endpoint-tracking tubes, failed red, selected-node incidence highlight,
   latest-event affected highlight, selection dimming), `satelliteVisuals.ts` and
-  `networkVisuals.ts` (presentation-only colours and labels), `sceneConstants.ts`
+  `networkVisuals.ts` (presentation-only colours and labels), `stateVisuals.ts`
+  (shared state/recovery visual derivation from engine status and history),
+  `EnvironmentalEffectsLayer.tsx` and `CongestedOrbitalLayer.tsx` (optional
+  active-effect and congested-shell visuals), `sceneConstants.ts`
   (textures, camera, sun direction, radii).
 - **infrastructure/** — `InfrastructurePanel` (scenario selector, capability
   badges, experiment guide, live counts, selected inspector including link
@@ -447,7 +468,7 @@ over the existing stores, engine events, and analytics modules.
 
 ### Visualization layers
 
-- `types/interface.ts` declares the ten `VisualizationLayerId` values, metadata
+- `types/interface.ts` declares the nineteen `VisualizationLayerId` values, metadata
   labels/descriptions/groups, and `DEFAULT_LAYER_VISIBILITY` (analysis overlays
   off by default to reduce clutter).
 - `interfaceStore` owns `layerVisibility`, `toggleLayer`, `setLayerVisible`,
@@ -505,10 +526,11 @@ over the existing stores, engine events, and analytics modules.
 
 ### Experiments, feedback, and optimization
 
-- `lib/scenarios/guidedExperiments.ts` defines eight guided tracks that reuse
-  the six existing registry scenarios. Challenge tracks share a scenario with a
-  different investigative goal. `ExperimentCatalog` computes initial metrics
-  with the real engine and shows live progress for the active A–C scenario;
+- `lib/scenarios/guidedExperiments.ts` defines thirteen guided tracks that reuse
+  the eleven registered scenarios (including five advanced scenarios). Challenge
+  tracks share a scenario with a different investigative goal.
+  `ExperimentCatalog` computes initial metrics with the real engine and shows
+  live progress for the active A–C or advanced objective-derived scenario;
   `ExperimentRibbon` repeats compact progress above the viewport.
 - `experimentProgress.ts` evaluates steps only from event history, current
   metrics, and baseline metrics. Reset clears all progress.
@@ -613,6 +635,147 @@ TutorialOverlay / AcademyCatalog / ExplanationDialog ◄──────┘
   pause/skip/complete, explanation dialog and help panel, inspector explanation
   access, real disable UI action, and provider click-recording wiring.
 
+## 6.3 Phase 7 — Advanced scenarios and complex disruptions
+
+### Boundary and data flow
+
+- `types/environment.ts` defines environmental effects and congestion config/
+  assessment. `types/simulation.ts` adds effect events, `environmentalEffects`,
+  `scenarioRun`, and link degradation/availability metric fields.
+- Scenario definitions remain data in `lib/scenarios/advancedScenarios.ts` and
+  are built fresh through the registry; `loadScenario(id, options)` hands the
+  initial battery overrides, initial demand, and `scenarioRun` to
+  `createSpaceInitialState`. No React component contains scenario-specific
+  simulation logic.
+- `SpaceSimulationEngine.step()` applies power modifiers from active effects,
+  advances power, then processes due scheduled events, due environmental effect
+  expiries, and scenario completion on simulated time in a deterministic order.
+  Accepted events flow through the existing `processEventSequence` central
+  processor and cascade path. `computeNetwork` applies effective satellite
+  capacities, link capacity multipliers, temporary interference unavailability,
+  and demand surge modifiers inside the existing allocation and metric code.
+- `scenarioRun` tracks fired/skipped schedule ids, scenario disruption vs user
+  intervention event ids, observed extremes, and first baseline recovery time.
+  Observation uses actual engine metrics; no re-simulation or wall-clock reads.
+- `scenarioEvaluation.ts` evaluates objectives and builds results/phase
+  comparison from state and the scenario definition. `compareScenarioWithConfiguration`
+  delegates to the Phase 5 shared-condition comparison.
+- `ScenarioPanel` is rendered inside `InfrastructurePanel` only when
+  `activeScenario.advancedScenario` exists; it closes over store actions
+  (`enableSatellite`, `enableGroundStation`, `updateGroundStation`, etc.) so
+  interventions are genuine application events with `source: "user"`.
+- `ExperimentCatalog` exposes advanced tracks through the existing guided-track
+  pattern; `CongestionOverview` writes only interface-store threshold overrides
+  and restarts the scenario with validated population options. Tracks and
+  progress are derived from real objective state.
+
+### Visualization
+
+- Four optional layers (`environmentalEffects`, `disconnectedComponents`,
+  `degradedCoverageAreas`, `congestedOrbitalRegions`) are presentation-only and
+  read engine state/metrics. `EarthScene` composes the new layers; existing
+  layers remain default/optional as before. Active-effect rings, degraded/
+  temporary/permanent/recovery/overloaded link styling, degraded coverage
+  patches, disconnected-component markers, and congested shells are derived from
+  model state, not scripted effects.
+- Timeline shows scenario start, scheduled entries, active disruptions,
+  recoveries, user interventions, and completion from `scenarioRun` and
+  `eventHistory`, with an explicit note that scrubbing is not supported.
+
+### Tests
+
+- `tests/environmentEffects.test.ts` — effect helpers, weather/power/recovery,
+  interference/degradation/temporary outage, demand surge, congestion
+  calculations/validation/thresholds, scenario-run factory.
+- `tests/advancedScenarios.test.ts` — registry/init, configurable populations,
+  schedule ordering/dependencies/skip, determinism, four scenarios through
+  completion, objectives/results/interventions/recovery, comparison,
+  isolation, existing scenarios.
+- `tests/phase7Components.test.tsx` — ScenarioPanel/Timeline/CongestionOverview
+  rendering and interactions, recovery visual helpers, independent new layers.
+
+## 6.4 Phase 8 — Infrastructure Intelligence layer
+
+### Boundary and data flow
+
+- **Contracts:** `types/intelligence.ts` defines dependency kinds/edges/profiles,
+  criticality measures and formulas, vulnerability categories/severity,
+  hypothetical evaluation, stress specs/results/progress/batches, failure
+  propagation stages, topology nodes/links/layout, recommendation actions/
+  results, and the combined cached report.
+- **Pure analytical modules:** `lib/simulation/intelligence/` contains
+  `dependencyAnalysis.ts`, `criticality.ts`, `vulnerabilityAssessment.ts`,
+  `failurePropagation.ts`, `stressTesting.ts`, `topologyAnalysis.ts`,
+  `recommendations.ts`, `hypothetical.ts`, and `intelligenceEngine.ts`. These
+  modules import only simulation/analysis libraries, shared types, and each
+  other — never React, Three.js, Zustand, or Next.js.
+- **Shared graph algorithms:** `communicationGraph.ts` now also exposes
+  `getBridges()` (Tarjan low-link) and `getBetweennessCentrality()` (Brandes,
+  unweighted undirected) rather than duplicating graph traversal elsewhere.
+- **Reuse, not a second engine:** `hypothetical.ts` clones drafts, propagates
+  satellite positions at the current absolute simulated time, calls the
+  existing `computeNetwork` and `calculateResilienceAssessmentAt` (default 30°
+  coverage for speed), and returns fresh arrays. The active simulation state is
+  never mutated. `intelligenceEngine.ts` computes and caches the combined
+  report (max 4 entries) keyed by a rounded state fingerprint.
+- **React boundary:** `hooks/useIntelligenceReport.ts` subscribes to the
+  simulation store, trailing-throttles updates by 750 ms, and injects the active
+  scenario id and inter-satellite-link setting. It takes `null` options to
+  disable work. `components/intelligence/IntelligenceWorkspace.tsx` hosts tabs
+  Overview, Dependencies, Vulnerabilities, Stress Testing, and optional
+  Topology; `OverviewPanel`, `DependencyExplorerPanel`,
+  `VulnerabilityAssessmentPanel`, `StressTestingPanel`, `TopologyPanel`, and
+  `RecommendationList` are presentation/UI-state only. The stress panel runs
+  synchronous batches in small chunks with browser yields, progress, and
+  cooperative cancel.
+- **Routing and navigation:** `app/intelligence/page.tsx` renders the workspace;
+  `Navigation` adds the sixth workspace mode/link `/intelligence`
+  ("Infrastructure Intelligence") and `Header` adds its route title. No new
+  simulation store state is added.
+- **Scenario integration:** `lib/scenarios/intelligenceFocus.ts` maps each
+  advanced scenario to investigation prompts and a suggested tab/test. The
+  workspace renders these as guidance only; it does not script findings. The
+  Hidden Bottleneck scenario, guided track, progress step, and Academy entries
+  use the existing scenario/experiment/explanation systems.
+
+### 3D integration
+
+- New presentation-only layers in `types/interface.ts` (all default off):
+  `criticalInfrastructure`, `vulnerableInfrastructure`,
+  `dependencyConnections`, `capacityBottlenecks`, and `coverageWeaknesses`
+  (19 total layers). `LayerControls` renders them from `LAYER_METADATA` without
+  extra code; toggles only alter presentation-store flags.
+- `EarthScene` uses `useIntelligenceReport` with overlay options
+  (`includeRecommendations: false`, 30° coverage/dependency steps) only when at
+  least one intelligence layer is enabled. `SatelliteLayer` and
+  `GroundStationLayer` derive critical/vulnerable rings from the report and
+  pass flags to existing markers. `IntelligenceOverlayLayer` draws operation-
+  route dependency lines (sole/alternative), bottleneck link halos, and
+  coverage-weakness points; every highlighted target is selectable and opens
+  the existing inspector/selection. `TopologyPanel` provides a separate
+  deterministic SVG graph (satellites/stations, active/degraded/failed links,
+  critical/vulnerable rings, components) and selects nodes through the same
+  interface store. Toggling layers never changes simulation state.
+
+### Tests (Phase 8)
+
+- `tests/intelligence.test.ts` — dependency graph construction and typed edges
+  on known small network S–A–B, no invented dependencies, centrality/
+  articulation/bridges, criticality measures/formula/determinism, vulnerability
+  evidence/severity, topology metrics/layout/fragmentation, all stress-test
+  kinds, mutation isolation, propagation stage distinction (including synthetic
+  secondary failure), batch limits/progress/cancel/combination caps, tested vs
+  untested recommendations validated against direct isolated evaluation, cache
+  invalidation, Hidden Bottleneck default vs intervention, scenario focus/
+  guided track, Academy concepts, Solar Storm power reserve finding.
+- `tests/intelligenceComponents.test.tsx` — layer default-off and simulation
+  isolation, overview/dependency/vulnerability/stress/topology panel rendering,
+  stress test UI not mutating state, topology selection/inspector handoff, and
+  Hidden Bottleneck workspace banner/tabs.
+- `tests/advancedScenarios.test.ts` and `tests/phase6Components.test.tsx`
+  updated for five advanced scenarios, six workspace modes, and the new
+  `/intelligence` navigation link.
+
 ## 7. Performance strategy
 
 - High-frequency clock reads happen inside the R3F render loop without React
@@ -648,7 +811,7 @@ TutorialOverlay / AcademyCatalog / ExplanationDialog ◄──────┘
   `resolve.tsconfigPaths` (no extra path plugin). Config: `vitest.config.mts`.
 - React Testing Library covers navigation, layer controls, contextual panel,
   status badges, dialogs, and toast components in addition to pure-module tests.
-- Suites (31 files, 316 tests):
+- Suites (36 files, 374 tests):
   - `tests/simulationClock.test.ts` — construction, validation, accumulation,
     clamping, backlog, stepping, reset, deterministic slicing, snapshots.
   - `tests/coordinateTransforms.test.ts` — units, geodetic/ECEF/ECI round trips,
@@ -705,11 +868,25 @@ TutorialOverlay / AcademyCatalog / ExplanationDialog ◄──────┘
     cleanup, validation, store actions.
   - `tests/layersAndInterface.test.ts` — layer metadata, preferences, isolation,
     workspace/selection state, onboarding, toast queue.
-  - `tests/guidedExperiments.test.ts` — eight guided tracks, scenario reuse,
+  - `tests/guidedExperiments.test.ts` — guided tracks, scenario reuse,
     initial metrics, live progress/reset.
+  - `tests/environmentEffects.test.ts` — environmental effect helpers,
+    weather/power/recovery, interference/temporary outage, demand surge,
+    congestion indicators/validation, scenario-run factory.
+  - `tests/advancedScenarios.test.ts` — advanced registry/initialization,
+    configurable populations, schedule order/dependencies/skip, determinism,
+    five scenarios through completion, objectives/results/interventions,
+    comparisons, saved-config isolation, existing scenarios.
+  - `tests/phase7Components.test.tsx` — scenario panel/timeline/congestion UI,
+    interventions, results, independent new layers.
+  - `tests/intelligence.test.ts` — Phase 8 pure dependency/criticality/
+    vulnerability/topology/stress/propagation/recommendation, isolation, cache,
+    Hidden Bottleneck, Solar Storm, and Academy/scenario integration checks.
+  - `tests/intelligenceComponents.test.tsx` — intelligence panels, layer
+    presentation isolation, topology selection, and workspace banner checks.
   - `tests/workingScenario.test.ts` — working-scenario isolation and reset,
     optimizer progress callback, baseline preservation.
-    - `tests/phase6Components.test.tsx` — navigation modes, layer popover,
+  - `tests/phase6Components.test.tsx` — navigation modes, layer popover,
     contextual panel tabs/selection, badges, dialog, toast live region.
   - `tests/tutorialEngine.test.ts` — missions, explanation registry, all typed
     conditions, validation, skipping, progression, branching, normalization.
@@ -732,6 +909,7 @@ TutorialOverlay / AcademyCatalog / ExplanationDialog ◄──────┘
 | `/simulation` | Active | Primary 3D workspace with Earth, satellites, ground stations, active/failed links, controls, timeline, inspectors, disruption controls/history/analysis, network metrics, station management, scenario selector |
 | `/experiments` | Active | Compact experiment catalog: title, one-sentence description, learning objective, difficulty, start action, live progress; configuration, steps, and results behind disclosures; mobile track selector |
 | `/analytics` | Active | Analysis/Optimization workspace switch. Analysis shows Overview, Bottlenecks, Compare, and Time series; Optimization shows Optimize and My design. Detailed settings and charts use disclosures; 3D highlight/preview links return to `/simulation` |
+| `/intelligence` | Active | Infrastructure Intelligence workspace: Overview, Dependency Explorer, Vulnerability Assessment, Stress Testing, and optional Network Topology with evidence, propagation chains, tested/untested recommendations, and optional 3D layer handoff |
 | `/academy` | Active | CONFLUX Academy catalog: five guided missions, saved progress, resume/replay, linked registered scenarios, concept chips, reset progress |
 
 The shell is responsive: desktop shows a fixed 224 px sidebar, dominant

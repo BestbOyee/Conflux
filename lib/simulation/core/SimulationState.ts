@@ -23,5 +23,7 @@ export function createEmptySimulationState(config: SimulationConfig): Simulation
     failedLinkIds: [],
     demandByNodeKey: {},
     eventHistory: [],
+    environmentalEffects: [],
+    scenarioRun: null,
   };
 }

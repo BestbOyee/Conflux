@@ -14,6 +14,10 @@ import {
   Target,
 } from "lucide-react";
 import type { ScenarioDefinition } from "@/types/scenarios";
+import {
+  CONGESTED_ORBIT_DEFAULT_OPTIONS,
+  CONGESTED_ORBIT_SCENARIO_ID,
+} from "@/lib/scenarios/advancedScenarios";
 import { GUIDED_EXPERIMENT_TRACKS, type GuidedExperimentTrack } from "@/lib/scenarios/guidedExperiments";
 import { evaluateExperimentProgress } from "@/lib/scenarios/experimentProgress";
 import { createScenarioById } from "@/lib/scenarios/scenarioRegistry";
@@ -67,6 +71,9 @@ function computeInitialMetrics(scenario: ScenarioDefinition): InitialMetrics {
 }
 
 function difficultyFor(track: GuidedExperimentTrack): { label: string; minutes: number } {
+  if (track.difficulty !== undefined) {
+    return { label: track.difficulty, minutes: track.estimatedMinutes ?? 6 };
+  }
   if (track.tag === "Baseline") return { label: "Starter", minutes: 3 };
   if (track.recommended) return { label: "Starter", minutes: 5 };
   if (track.tag === "Challenge") return { label: "Intermediate", minutes: 8 };
@@ -103,6 +110,11 @@ export function ExperimentCatalog() {
   const notify = useFeedbackStore((state) => state.notify);
 
   const [fallbackTrackId, setFallbackTrackId] = useState("missing-satellite");
+  const [orbitPopulation, setOrbitPopulation] = useState({
+    planeCount: String(CONGESTED_ORBIT_DEFAULT_OPTIONS.planeCount),
+    satellitesPerPlane: String(CONGESTED_ORBIT_DEFAULT_OPTIONS.satellitesPerPlane),
+    clusterSatellites: String(CONGESTED_ORBIT_DEFAULT_OPTIONS.clusterSatellites),
+  });
   const selectedTrack = useMemo(
     () =>
       GUIDED_EXPERIMENT_TRACKS.find((track) => track.id === selectedTrackId) ??
@@ -111,7 +123,21 @@ export function ExperimentCatalog() {
     [selectedTrackId, fallbackTrackId],
   );
 
-  const scenario = useMemo(() => createScenarioById(selectedTrack.scenarioId), [selectedTrack.scenarioId]);
+  const scenario = useMemo(() => {
+    if (selectedTrack.scenarioId === CONGESTED_ORBIT_SCENARIO_ID) {
+      const options = {
+        planeCount: Number(orbitPopulation.planeCount),
+        satellitesPerPlane: Number(orbitPopulation.satellitesPerPlane),
+        clusterSatellites: Number(orbitPopulation.clusterSatellites),
+      };
+      try {
+        return createScenarioById(selectedTrack.scenarioId, { congestedOrbit: options });
+      } catch {
+        return createScenarioById(selectedTrack.scenarioId);
+      }
+    }
+    return createScenarioById(selectedTrack.scenarioId);
+  }, [selectedTrack.scenarioId, orbitPopulation]);
   const initialMetrics = useMemo(() => computeInitialMetrics(scenario), [scenario]);
   const isActiveScenario = activeScenarioId === selectedTrack.scenarioId;
   const progress = useMemo(
@@ -129,7 +155,26 @@ export function ExperimentCatalog() {
   };
 
   const openTrack = (track: GuidedExperimentTrack): void => {
-    loadScenario(track.scenarioId);
+    if (track.scenarioId === CONGESTED_ORBIT_SCENARIO_ID) {
+      try {
+        loadScenario(track.scenarioId, {
+          congestedOrbit: {
+            planeCount: Number(orbitPopulation.planeCount),
+            satellitesPerPlane: Number(orbitPopulation.satellitesPerPlane),
+            clusterSatellites: Number(orbitPopulation.clusterSatellites),
+          },
+        });
+      } catch (caught) {
+        notify({
+          kind: "error",
+          message: "Could not load orbital population.",
+          detail: caught instanceof Error ? caught.message : String(caught),
+        });
+        return;
+      }
+    } else {
+      loadScenario(track.scenarioId);
+    }
     selectEntity(null);
     clearAnalysisVisuals();
     setInspectorTab("inspect");
@@ -315,6 +360,61 @@ export function ExperimentCatalog() {
                   </p>
                 ) : null}
               </section>
+            ) : null}
+
+            {selectedTrack.scenarioId === CONGESTED_ORBIT_SCENARIO_ID ? (
+              <Collapsible
+                title="Orbital population configuration"
+                description={`Default ${CONGESTED_ORBIT_DEFAULT_OPTIONS.satellitesPerPlane} sats × ${CONGESTED_ORBIT_DEFAULT_OPTIONS.planeCount} planes + ${CONGESTED_ORBIT_DEFAULT_OPTIONS.clusterSatellites} cluster satellites`}
+                className="mt-4 rounded-md border border-line/70 bg-void/25 px-3 py-2"
+              >
+                <div className="grid grid-cols-3 gap-2">
+                  <label className="flex flex-col gap-1 text-[9px] text-ink-faint">
+                    Planes (1–6)
+                    <input
+                      type="number"
+                      min={1}
+                      max={6}
+                      value={orbitPopulation.planeCount}
+                      onChange={(event) =>
+                        setOrbitPopulation((previous) => ({ ...previous, planeCount: event.target.value }))
+                      }
+                      className="h-7 rounded border border-line bg-void/60 px-2 font-mono text-[10px] text-ink focus:border-accent/60 focus:outline-none"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[9px] text-ink-faint">
+                    Sats / plane (1–12)
+                    <input
+                      type="number"
+                      min={1}
+                      max={12}
+                      value={orbitPopulation.satellitesPerPlane}
+                      onChange={(event) =>
+                        setOrbitPopulation((previous) => ({ ...previous, satellitesPerPlane: event.target.value }))
+                      }
+                      className="h-7 rounded border border-line bg-void/60 px-2 font-mono text-[10px] text-ink focus:border-accent/60 focus:outline-none"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[9px] text-ink-faint">
+                    Cluster sats (0–60)
+                    <input
+                      type="number"
+                      min={0}
+                      max={60}
+                      value={orbitPopulation.clusterSatellites}
+                      onChange={(event) =>
+                        setOrbitPopulation((previous) => ({ ...previous, clusterSatellites: event.target.value }))
+                      }
+                      className="h-7 rounded border border-line bg-void/60 px-2 font-mono text-[10px] text-ink focus:border-accent/60 focus:outline-none"
+                    />
+                  </label>
+                </div>
+                <p className="mt-2 text-[9px] leading-relaxed text-ink-faint">
+                  Invalid values fall back to defaults for the preview. Starting or restarting the
+                  scenario loads the chosen population and validates bounds. Changing this resets
+                  the clock and events.
+                </p>
+              </Collapsible>
             ) : null}
 
             <div className="mt-4 space-y-2 border-t border-line/70 pt-3">

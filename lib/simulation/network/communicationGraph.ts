@@ -394,6 +394,159 @@ export class CommunicationGraph {
   }
 
   /**
+   * Bridges (cut edges) of the undirected active graph using Tarjan's
+   * low-link algorithm. Removing a bridge increases the number of connected
+   * components. Deterministic result order: source key, destination key, link id.
+   */
+  getBridges(): CommunicationLink[] {
+    const adjacency = new Map<string, { neighbor: string; linkId: string }[]>();
+    for (const key of this.nodesByKey.keys()) {
+      adjacency.set(key, []);
+    }
+    const sortedEdges = [...this.edgesById.values()].sort((left, right) => left.id.localeCompare(right.id));
+    for (const edge of sortedEdges) {
+      const sourceKey = nodeKey(edge.source);
+      const destinationKey = nodeKey(edge.destination);
+      if (sourceKey === destinationKey) {
+        continue;
+      }
+      adjacency.get(sourceKey)?.push({ neighbor: destinationKey, linkId: edge.id });
+      adjacency.get(destinationKey)?.push({ neighbor: sourceKey, linkId: edge.id });
+    }
+    for (const [key, neighbors] of adjacency) {
+      adjacency.set(
+        key,
+        [...neighbors].sort((left, right) => left.neighbor.localeCompare(right.neighbor) || left.linkId.localeCompare(right.linkId)),
+      );
+    }
+
+    const discovery = new Map<string, number>();
+    const low = new Map<string, number>();
+    const bridgeIds = new Set<string>();
+    let time = 0;
+
+    const visit = (node: string, parentLinkId: string | null): void => {
+      time += 1;
+      discovery.set(node, time);
+      low.set(node, time);
+      for (const { neighbor, linkId } of adjacency.get(node) ?? []) {
+        if (linkId === parentLinkId) {
+          continue;
+        }
+        if (!discovery.has(neighbor)) {
+          visit(neighbor, linkId);
+          low.set(node, Math.min(low.get(node) ?? time, low.get(neighbor) ?? time));
+          if ((low.get(neighbor) ?? time) > (discovery.get(node) ?? time)) {
+            bridgeIds.add(linkId);
+          }
+        } else {
+          low.set(node, Math.min(low.get(node) ?? time, discovery.get(neighbor) ?? time));
+        }
+      }
+    };
+
+    for (const key of [...this.nodesByKey.keys()].sort()) {
+      if (!discovery.has(key)) {
+        visit(key, null);
+      }
+    }
+    return [...bridgeIds]
+      .sort()
+      .map((linkId) => this.edgesById.get(linkId))
+      .filter((link): link is CommunicationLink => link !== undefined);
+  }
+
+  /**
+   * Unweighted betweenness centrality using Brandes' algorithm.
+   * For an undirected graph each unordered pair contributes once (sum is
+   * divided by two). Disconnected pairs do not contribute. Raw values are
+   * returned; callers normalize explicitly.
+   */
+  getBetweennessCentrality(): Record<string, number> {
+    const adjacency = new Map<string, string[]>();
+    for (const key of this.nodesByKey.keys()) {
+      adjacency.set(key, []);
+    }
+    for (const edge of this.edgesById.values()) {
+      const sourceKey = nodeKey(edge.source);
+      const destinationKey = nodeKey(edge.destination);
+      if (sourceKey === destinationKey) {
+        continue;
+      }
+      adjacency.get(sourceKey)?.push(destinationKey);
+      adjacency.get(destinationKey)?.push(sourceKey);
+    }
+    for (const [key, neighbors] of adjacency) {
+      adjacency.set(key, [...new Set(neighbors)].sort());
+    }
+
+    const keys = [...this.nodesByKey.keys()].sort();
+    const centrality = new Map<string, number>();
+    for (const key of keys) {
+      centrality.set(key, 0);
+    }
+
+    for (const source of keys) {
+      const stack: string[] = [];
+      const predecessors = new Map<string, string[]>();
+      for (const key of keys) {
+        predecessors.set(key, []);
+      }
+      const sigma = new Map<string, number>();
+      const distance = new Map<string, number>();
+      for (const key of keys) {
+        sigma.set(key, 0);
+        distance.set(key, -1);
+      }
+      sigma.set(source, 1);
+      distance.set(source, 0);
+      const queue: string[] = [source];
+      let head = 0;
+      while (head < queue.length) {
+        const vertex = queue[head];
+        head += 1;
+        if (vertex === undefined) continue;
+        stack.push(vertex);
+        for (const neighbor of adjacency.get(vertex) ?? []) {
+          if ((distance.get(neighbor) ?? -1) < 0) {
+            queue.push(neighbor);
+            distance.set(neighbor, (distance.get(vertex) ?? 0) + 1);
+          }
+          if ((distance.get(neighbor) ?? -1) === (distance.get(vertex) ?? 0) + 1) {
+            sigma.set(neighbor, (sigma.get(neighbor) ?? 0) + (sigma.get(vertex) ?? 1));
+            predecessors.get(neighbor)?.push(vertex);
+          }
+        }
+      }
+      const dependency = new Map<string, number>();
+      for (const key of keys) {
+        dependency.set(key, 0);
+      }
+      while (stack.length > 0) {
+        const vertex = stack.pop();
+        if (vertex === undefined) continue;
+        const sigmaVertex = sigma.get(vertex) ?? 0;
+        if (sigmaVertex > 0) {
+          for (const predecessor of predecessors.get(vertex) ?? []) {
+            const contribution =
+              ((sigma.get(predecessor) ?? 1) / sigmaVertex) * (1 + (dependency.get(vertex) ?? 0));
+            dependency.set(predecessor, (dependency.get(predecessor) ?? 0) + contribution);
+          }
+        }
+        if (vertex !== source) {
+          centrality.set(vertex, (centrality.get(vertex) ?? 0) + (dependency.get(vertex) ?? 0));
+        }
+      }
+    }
+
+    const result: Record<string, number> = {};
+    for (const key of keys) {
+      result[key] = (centrality.get(key) ?? 0) / 2;
+    }
+    return result;
+  }
+
+  /**
    * Dijkstra shortest path weighted by link latency (milliseconds). A link with
    * null latency uses weight 1. Returns null when no path exists.
    */

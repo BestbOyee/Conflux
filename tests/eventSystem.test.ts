@@ -191,6 +191,8 @@ describe("before-and-after comparison helpers", () => {
       unservedDemandMbps: 0,
       overloadedLinkCount: 0,
       overloadedNodeCount: 0,
+      degradedLinks: 0,
+      temporarilyUnavailableLinks: 0,
       ...overrides,
     };
   }

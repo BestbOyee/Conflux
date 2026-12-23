@@ -868,3 +868,167 @@ demand. Tutorial selectors were updated for the Analysis/Optimization workspace
 switch and collapse state while keeping 33 steps. New UX tests cover disclosure
 accessibility, compact inspectors, experiment discovery, and workspace tab
 grouping.
+
+---
+
+## ADR-036 — Time-scheduled scenario effects inside the single engine
+
+**Date:** 2026-12-22 · **Status:** Accepted
+
+**Context:** Phase 7 requires multi-stage scenarios whose disruptions interact
+with real infrastructure, power, and network calculations. A separate scripted
+scenario runner or UI-driven timeline would duplicate engine behavior and risk
+displaying states the model did not compute.
+
+**Decision:** Extend the existing simulation state with `environmentalEffects`
+and `scenarioRun`, and apply all new disruptions through typed events and the
+existing `processEventSequence`/network/power paths. `SpaceSimulationEngine.step`
+processes scheduled events, due effect expiries, and scenario completion on
+simulated time. Scheduled entries have unique ids, absolute or relative triggers
+(relative to parent event time), optional dependency ids, and deterministic event
+ids. Dependencies that fail cause deterministic skips; when a dependency finishes
+later than a nominal time, the event is recorded at the later time. Effects are
+pure multiplier/availability records interpreted by `environment/effects.ts`;
+space weather uses configurable power/capacity multipliers and temporary
+`degraded` status, interference uses capacity reduction or temporary link
+outage, and demand surges modify offered demand. Scenario definitions stay
+data-driven in `lib/scenarios/advancedScenarios.ts`; the registry builds fresh
+definitions and validates options before replacing a runtime. Initial battery
+overrides are validated at state creation. User interventions reuse existing
+store/engine actions and remain distinct via event `source` and
+`scenarioRun.userInterventionEventIds`.
+
+**Consequences:** Scenario behavior is deterministic, testable without React,
+and produces consequences only from the actual modeled system. New scenarios
+add data plus registry/track entries and optional pure helpers rather than a
+parallel engine. Effects are simplified engineering approximations (no physical
+space-weather/RF propagation). Power already spent is not refunded on recovery,
+and restoration is immediate at current geometry/status after effect expiry or
+user action. Existing scenarios remain unchanged (`scenarioRun: null`).
+
+---
+
+## ADR-037 — Transparent objective evaluation, results, and congestion indicators
+
+**Date:** 2026-12-22 · **Status:** Accepted
+
+**Context:** Advanced scenarios need clear success criteria and a results summary
+without arbitrary scores, and orbital congestion must not be mistaken for
+collision prediction. Scenario comparisons must not silently compare different
+simulated conditions.
+
+**Decision:** Evaluate objectives directly against existing engine metrics and
+congestion indicators with explicit operators, thresholds, units, and
+plain-language criteria. `buildScenarioResults` summarizes initial/final
+conditions, major disruptions, observed extremes, unserved demand, disconnected
+infrastructure, recovery, bottlenecks, objective status, and user interventions;
+no aggregate success score is invented. Congestion is computed as satellite
+count per simplified spherical altitude shell and shared-plane occupancy with
+validated user thresholds; every assessment carries `collisionRiskModeled: false`
+and an explicit limitation. Scenario objectives use scenario-defined thresholds,
+while interface-store overrides affect indicators/3D presentation only. Observed
+phase comparisons explicitly return `comparingEquivalentConditions: false` with
+an explanation; equivalent-condition configuration comparisons reuse the Phase 5
+shared-condition comparison under shared epoch/evaluation times.
+
+**Consequences:** Users can see why an objective passed or failed and which
+consequences came from the scenario versus their own interventions. Results are
+repeatable and tied to simulation history. Density indicators are educational
+planning aids, not conjunction assessment. New metrics or objectives should
+prefer existing model outputs and must state any new assumption in
+`docs/SIMULATION_MODELS.md` and `docs/SCENARIOS.md`.
+
+---
+
+## ADR-038 — Pure intelligence engine over isolated hypothetical snapshots, shared graph algorithms, cached reports
+
+**Date:** 2026-12-22 · **Status:** Accepted
+
+**Context:** Phase 8 needs dependency analysis, critical infrastructure
+identification, vulnerability assessment, stress testing, failure propagation,
+topology analysis, and recommendations. The analysis must be grounded in the
+single existing simulation model, deterministic, explainable, and responsive
+while the 3D simulation runs.
+
+**Decision:** Put all Phase 8 calculations in pure modules under
+`lib/simulation/intelligence/` with contracts in `types/intelligence.ts`; no
+React, Three.js, or store imports. Reuse existing graph/network/resilience/
+coverage/budget functions rather than duplicating simulation: clone a draft of
+the current state, propagate satellite positions at the current absolute
+simulated time, call `computeNetwork` and
+`calculateResilienceAssessmentAt` (30° coverage default for speed), and compare
+with an isolated baseline. Extend the shared `CommunicationGraph` with Tarjan
+bridges and Brandes undirected betweenness instead of separate implementations.
+Cache combined reports (max 4 entries) by a rounded state fingerprint and
+throttle the React hook by 750 ms; compute the lighter 3D overlay report only
+when an intelligence layer is enabled. Stress batches enforce visible case
+limits, report tested/not-applicable/skipped counts, and use cooperative
+progress/cancel with small UI chunks between yields.
+
+**Consequences:** All findings are repeatable for a given state/options and
+never mutate the active simulation or saved configurations. Stress and
+recommendation tests are snapshot-specific: they do not model future orbital
+motion, time-dependent cascades, repair, queues, load-aware routing, or
+stochastic risk. Caching affects performance only. New analytical modules must
+keep this pure boundary and reuse existing simulation functions.
+
+---
+
+## ADR-039 — Documented composite criticality, rule-based vulnerability severity, and tested-versus-untested recommendations
+
+**Date:** 2026-12-22 · **Status:** Accepted
+
+**Context:** The interface must explain why components are important and which
+weaknesses matter without arbitrary warnings or a generative chatbot. Users must
+also distinguish measured recommendations from suggestions.
+
+**Decision:** Expose individual criticality measures (degree, Brandes
+betweenness, articulation, dependents, alternative routes, service importance,
+capacity/utilization, removal consequences) and explicitly documented composite
+node/link formulas with weights, normalization, and limitations in the report
+and UI. Emit vulnerability findings only when documented rules are crossed, each
+with severity rationale, affected keys, measured metrics, simulation evidence,
+cause, consequences, and mitigations; severity thresholds are model rules, not
+failure probabilities. Generate deterministic recommendation candidates from
+current findings. Where a concrete action exists (add station/satellite,
+increase capacity, reduce demand), evaluate it in an isolated copy with the
+existing network/resilience/budget models and label the result
+`tested-improvement` or `tested-no-improvement`; otherwise label it `untested`,
+set `action`/`testResult` to null, and claim no improvement. No generative AI is
+used; costs use Phase 5 relative budget units.
+
+**Consequences:** Users can inspect evidence and reproduce every recommendation
+test. Findings remain snapshot-specific and model-dependent; composite weights,
+severity thresholds, and cost units are transparent but not empirically
+calibrated, and the tested action set is intentionally small. UI copy must keep
+simulated findings clearly distinct from real-world engineering predictions.
+
+---
+
+## ADR-040 — Dedicated Infrastructure Intelligence workspace and presentation-only analytical layers
+
+**Date:** 2026-12-22 · **Status:** Accepted
+
+**Context:** Users need a place to investigate dependencies, vulnerabilities,
+stress tests, topology, and recommendations, plus optional visual highlighting on
+the existing 3D Earth without turning the default view into a dense dashboard.
+
+**Decision:** Add `/intelligence` as the sixth workspace mode with tabbed
+Overview, Dependency Explorer, Vulnerability Assessment, Stress Testing, and
+optional Network Topology; concise defaults with expandable evidence. Add five
+default-off presentation-only layers (`criticalInfrastructure`,
+`vulnerableInfrastructure`, `dependencyConnections`, `capacityBottlenecks`,
+`coverageWeaknesses`) to the existing layer system and generic LayerControls.
+`SatelliteLayer`/`GroundStationLayer` pass critical/vulnerable flags to existing
+markers; `IntelligenceOverlayLayer` renders selectable dependency lines,
+bottleneck halos, and coverage-weakness points; topology SVG nodes select
+through the existing interface store and can open the existing inspector.
+Add **The Hidden Bottleneck** as a fifth advanced scenario with a guided track,
+pre-disruption progress step, investigation prompts, and Academy concepts.
+
+**Consequences:** Layer toggles and analytical views never alter simulation
+state. Users can move between evidence panels and 3D inspection while the
+simulation continues. Topology coordinates are diagrammatic rather than
+geographic; the hidden gateway emerges from active visibility links, not a
+scripted reveal, and objective evaluation remains based on actual engine
+metrics.

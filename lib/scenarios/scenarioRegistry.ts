@@ -30,7 +30,21 @@ import {
   RESILIENT_CONSTELLATION_EXPERIMENT_NAME,
   createResilientConstellationExperiment,
 } from "./resilienceExperiment";
-import type { ScenarioDefinition } from "@/types/scenarios";
+import {
+  ADVANCED_SCENARIO_IDS,
+  COMMS_CRISIS_SCENARIO_ID,
+  COMMS_CRISIS_SCENARIO_NAME,
+  COMPOUND_FAILURE_SCENARIO_ID,
+  COMPOUND_FAILURE_SCENARIO_NAME,
+  CONGESTED_ORBIT_SCENARIO_ID,
+  HIDDEN_BOTTLENECK_SCENARIO_ID,
+  HIDDEN_BOTTLENECK_SCENARIO_NAME,
+  CONGESTED_ORBIT_SCENARIO_NAME,
+  SOLAR_STORM_SCENARIO_ID,
+  SOLAR_STORM_SCENARIO_NAME,
+  createAdvancedScenarioById,
+} from "./advancedScenarios";
+import type { ScenarioDefinition, ScenarioBuildOptions } from "@/types/scenarios";
 
 export interface ScenarioSummary {
   id: string;
@@ -54,10 +68,24 @@ export const SCENARIO_SUMMARIES: readonly ScenarioSummary[] = [
   { id: GROUND_BLACKOUT_EXPERIMENT_ID, name: "Experiment B — The Ground Network Blackout" },
   { id: CAPACITY_CRISIS_EXPERIMENT_ID, name: "Experiment C — The Capacity Crisis" },
   { id: RESILIENT_CONSTELLATION_EXPERIMENT_ID, name: RESILIENT_CONSTELLATION_EXPERIMENT_NAME },
+  { id: SOLAR_STORM_SCENARIO_ID, name: SOLAR_STORM_SCENARIO_NAME },
+  { id: COMMS_CRISIS_SCENARIO_ID, name: COMMS_CRISIS_SCENARIO_NAME },
+  { id: CONGESTED_ORBIT_SCENARIO_ID, name: CONGESTED_ORBIT_SCENARIO_NAME },
+  { id: COMPOUND_FAILURE_SCENARIO_ID, name: COMPOUND_FAILURE_SCENARIO_NAME },
+  { id: HIDDEN_BOTTLENECK_SCENARIO_ID, name: HIDDEN_BOTTLENECK_SCENARIO_NAME },
 ];
 
+export { ADVANCED_SCENARIO_IDS };
+
 /** Build a fresh scenario definition by id. Throws RangeError for unknown ids. */
-export function createScenarioById(scenarioId: string): ScenarioDefinition {
+export function createScenarioById(
+  scenarioId: string,
+  options?: ScenarioBuildOptions,
+): ScenarioDefinition {
+  const advanced = createAdvancedScenarioById(scenarioId, options);
+  if (advanced !== null) {
+    return advanced;
+  }
   switch (scenarioId) {
     case GLOBAL_GROUND_NETWORK_SCENARIO_ID:
       return createGlobalGroundNetworkScenario();
@@ -79,4 +107,9 @@ export function createScenarioById(scenarioId: string): ScenarioDefinition {
 /** True when the scenario is one of the predefined disruption experiments. */
 export function isDisruptionExperiment(scenarioId: string): boolean {
   return DISRUPTION_EXPERIMENT_IDS.includes(scenarioId);
+}
+
+/** True when the scenario is one of the Phase 7 multi-stage advanced scenarios. */
+export function isAdvancedScenario(scenarioId: string): boolean {
+  return ADVANCED_SCENARIO_IDS.includes(scenarioId);
 }

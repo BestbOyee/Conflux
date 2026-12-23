@@ -74,21 +74,38 @@ export class SimulationOrchestrator {
    * produces on the engine, and return a throttled snapshot when due.
    */
   advance(realDeltaSeconds: number): OrchestratorAdvanceResult {
+    if (this.engine.getState().scenarioRun?.completed === true) {
+      if (!this.clock.running) return { stepsExecuted: 0, snapshot: null };
+      this.clock.pause();
+      this.lastSnapshotAtMs = this.now();
+      return { stepsExecuted: 0, snapshot: this.getState() };
+    }
+
     const stepsExecuted = this.clock.advance(realDeltaSeconds);
     if (stepsExecuted === 0) {
       return { stepsExecuted: 0, snapshot: null };
     }
 
+    let executed = 0;
+    let stoppedByCompletion = false;
     for (let step = 0; step < stepsExecuted; step += 1) {
       this.engine.step(this.clock.fixedStepSeconds);
+      executed += 1;
+      if (this.engine.getState().scenarioRun?.completed === true) {
+        const remaining = stepsExecuted - executed;
+        if (remaining > 0) this.clock.rewindSteps(remaining);
+        this.clock.pause();
+        stoppedByCompletion = true;
+        break;
+      }
     }
 
     const nowMs = this.now();
-    if (nowMs - this.lastSnapshotAtMs >= this.snapshotIntervalMs) {
+    if (stoppedByCompletion || nowMs - this.lastSnapshotAtMs >= this.snapshotIntervalMs) {
       this.lastSnapshotAtMs = nowMs;
-      return { stepsExecuted, snapshot: this.getState() };
+      return { stepsExecuted: executed, snapshot: this.getState() };
     }
-    return { stepsExecuted, snapshot: null };
+    return { stepsExecuted: executed, snapshot: null };
   }
 
   /**
@@ -96,9 +113,15 @@ export class SimulationOrchestrator {
    * running or paused) and return the new state snapshot.
    */
   stepOnce(): SimulationState {
+    this.lastSnapshotAtMs = this.now();
+    if (this.engine.getState().scenarioRun?.completed === true) {
+      return this.getState();
+    }
     this.clock.stepOnce();
     this.engine.step(this.clock.fixedStepSeconds);
-    this.lastSnapshotAtMs = this.now();
+    if (this.engine.getState().scenarioRun?.completed === true) {
+      this.clock.pause();
+    }
     return this.getState();
   }
 

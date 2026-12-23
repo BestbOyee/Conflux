@@ -79,6 +79,8 @@ export function allocateLinkCapacities(
   links: readonly CommunicationLink[],
   nodeCapacitiesMbps: ReadonlyMap<string, number>,
   demandByNodeKey: Readonly<Record<string, number>> = {},
+  /** Optional per-link offered demand after environmental demand modifiers. */
+  offeredDemandByLinkId?: ReadonlyMap<string, number>,
 ): Map<string, CapacityAllocation> {
   const remainingByNode = new Map<string, number>(nodeCapacitiesMbps);
   const allocations = new Map<string, CapacityAllocation>();
@@ -91,7 +93,9 @@ export function allocateLinkCapacities(
     const destinationKey = nodeKey(link.destination);
     const sourceRemaining = remainingByNode.get(sourceKey) ?? 0;
     const destinationRemaining = remainingByNode.get(destinationKey) ?? 0;
-    const offeredDemandMbps = offeredDemandForLink(link, demandByNodeKey);
+    const offeredDemandMbps = offeredDemandByLinkId?.has(link.id)
+      ? (offeredDemandByLinkId.get(link.id) ?? 0)
+      : offeredDemandForLink(link, demandByNodeKey);
     const allocatedDemandMbps = Math.max(
       0,
       Math.min(offeredDemandMbps, link.capacityMbps, sourceRemaining, destinationRemaining),

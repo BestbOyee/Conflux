@@ -14,6 +14,10 @@ export interface GuidedExperimentTrack {
   destination: "simulation" | "analytics";
   analyticsTab?: "overview" | "optimize" | "design" | "compare";
   recommended?: boolean;
+  /** Optional difficulty label for advanced scenarios; falls back to tag-based defaults. */
+  difficulty?: "Starter" | "Intermediate" | "Advanced";
+  /** Optional estimated duration in minutes. */
+  estimatedMinutes?: number;
   shortDescription: string;
   learningObjective: string;
   instructions: string[];
@@ -278,6 +282,173 @@ export const GUIDED_EXPERIMENT_TRACKS: readonly GuidedExperimentTrack[] = [
     explanation:
       "This challenge uses Experiment D's scenario and candidate set with coverage as the primary emphasis. Coverage is sampled, not a continuous service guarantee.",
   },
+  {
+    id: "advanced-solar-storm",
+    title: "The Solar Storm",
+    subtitle: "Advanced scenario · environmental degradation",
+    tag: "Advanced scenario",
+    scenarioId: "advanced-solar-storm",
+    destination: "simulation",
+    difficulty: "Starter",
+    estimatedMinutes: 5,
+    shortDescription:
+      "A simplified space-weather event degrades nine satellites at once, reducing power generation and communication capacity for a limited time.",
+    learningObjective:
+      "Observe environmental vulnerability, power reserve behaviour, redundancy, and how quickly a distributed network recovers.",
+    instructions: [
+      "Play the simulation from T+00:00:00 and watch the scenario timeline.",
+      "When the solar storm starts at T+00:00:30, selects degraded satellites and inspect battery and link capacity.",
+      "Watch unserved demand and ground-connected satellites during the event.",
+      "After the event ends, check the objectives and how long recovery takes.",
+    ],
+    indicators: [
+      "Degraded and operational satellites",
+      "Battery reserve in Wh",
+      "Ground-connected satellites",
+      "Degraded links and unserved demand",
+    ],
+    completionCriteria: [
+      "No degraded satellites remain after the event ends.",
+      "All satellites stay operational with usable power reserve.",
+      "Ground connectivity and demand serving recover after the event.",
+    ],
+    explanation:
+      "The space-weather model applies configurable multipliers over a time window and marks selected satellites degraded. This is a simplified engineering approximation, not a physical space-weather propagation model. Recovery is automatic when the effect ends unless a separate permanent failure exists.",
+  },
+  {
+    id: "advanced-comms-crisis",
+    title: "The Global Communications Crisis",
+    subtitle: "Advanced scenario · demand, interference, outage",
+    tag: "Advanced scenario",
+    scenarioId: "advanced-comms-crisis",
+    destination: "simulation",
+    difficulty: "Intermediate",
+    estimatedMinutes: 8,
+    shortDescription:
+      "A regional demand surge, link interference, and a major ground station failure interact on the same live network.",
+    learningObjective:
+      "Investigate capacity, bottlenecks, infrastructure dependencies, and the effect of restoring infrastructure.",
+    instructions: [
+      "Play the simulation and follow demand surge, interference, and the Tokyo station outage in the timeline.",
+      "Inspect overloaded links and unserved demand during the crisis.",
+      "Restore the disabled Tokyo station from the timeline intervention or station inspector.",
+      "Compare baseline, worst observed, and final performance in the scenario panel.",
+    ],
+    indicators: [
+      "Unserved demand and overloaded links",
+      "Operational ground stations",
+      "Ground-reachable satellites",
+      "Degraded and temporarily unavailable links",
+    ],
+    completionCriteria: [
+      "Restore all six ground stations before completion.",
+      "Keep at least two ground-connected satellites at completion.",
+      "Return overloaded links and unserved demand to zero at completion.",
+    ],
+    explanation:
+      "Demand surges multiply existing offered demand on matching regional links. Interference reduces matching link capacity temporarily. The station failure is a real engine event, and your restoration is recorded as a separate user intervention.",
+  },
+  {
+    id: "advanced-congested-orbit",
+    title: "The Congested Orbit",
+    subtitle: "Advanced scenario · orbital distribution",
+    tag: "Advanced scenario",
+    scenarioId: "advanced-congested-orbit",
+    destination: "simulation",
+    difficulty: "Intermediate",
+    estimatedMinutes: 8,
+    shortDescription:
+      "A dense shared-plane cluster is deployed into a multi-plane constellation. Study density indicators and orbital design tradeoffs.",
+    learningObjective:
+      "Connect orbital geometry and constellation design to density-based congestion indicators, while keeping the network useful.",
+    instructions: [
+      "Enable the Congested orbital regions layer in Layers.",
+      "Play until the cluster deployment completes and inspect shell density and plane occupancy.",
+      "Adjust congestion thresholds in the scenario panel and see how flags change.",
+      "Edit satellite orbits or remove satellites to reduce density while keeping at least 24 satellites.",
+    ],
+    indicators: [
+      "Region density per billion km³",
+      "Plane occupancy in the busiest plane",
+      "Flagged congested regions",
+      "Satellite count and ground connectivity",
+    ],
+    completionCriteria: [
+      "Keep at least 24 satellites in the constellation.",
+      "Highest region density at or below 0.09 per billion km³.",
+      "At most one flagged congested region.",
+      "Maintain at least 30% ground-connected satellites.",
+    ],
+    explanation:
+      "These indicators count satellites in simplified altitude shells and shared orbital planes. They are not collision probability, conjunction predictions, or debris-risk estimates.",
+  },
+  {
+    id: "advanced-compound-failure",
+    title: "The Compound Failure",
+    subtitle: "Advanced scenario · combined disruptions",
+    tag: "Advanced scenario",
+    scenarioId: "advanced-compound-failure",
+    destination: "simulation",
+    difficulty: "Advanced",
+    estimatedMinutes: 12,
+    shortDescription:
+      "A thinly redundant 12-satellite network loses a strategic satellite, a major ground station, and absorbs a demand surge in sequence.",
+    learningObjective:
+      "Investigate compound disruptions, network dependencies, failure propagation, and recovery through intervention.",
+    instructions: [
+      "Play the simulation and observe each disruption in the scenario timeline.",
+      "Inspect disconnected components, overloaded links, and unserved demand.",
+      "Restore the disabled satellite and ground station, or adjust capacity and demand.",
+      "Review the results summary and compare final performance with the baseline.",
+    ],
+    indicators: [
+      "Operational satellites and stations",
+      "Connected components and largest component share",
+      "Unserved demand and overloaded links",
+      "Scenario objectives and results summary",
+    ],
+    completionCriteria: [
+      "All twelve satellites and all six ground stations operational at completion.",
+      "At least six active links at completion.",
+      "Unserved demand returns to zero at completion.",
+    ],
+    explanation:
+      "Each disruption is a real engine event. Effects combine through the actual visibility, network, capacity, and demand models; no dramatic collapse is scripted.",
+  },
+  {
+    id: "advanced-hidden-bottleneck",
+    title: "The Hidden Bottleneck",
+    subtitle: "Advanced scenario · intelligence and pre-disruption design",
+    tag: "Advanced scenario",
+    scenarioId: "advanced-hidden-bottleneck",
+    destination: "simulation",
+    difficulty: "Advanced",
+    estimatedMinutes: 12,
+    shortDescription:
+      "An operational six-station network hides a single active gateway. Stress test it, add redundancy before the predefined outage, and compare results.",
+    learningObjective:
+      "Use dependency analysis, criticality, and stress testing to find a hidden single point of failure and test whether a design intervention improves the stressed outcome.",
+    instructions: [
+      "Open Infrastructure Intelligence from the navigation and inspect the Dependency Explorer and Critical Infrastructure panels.",
+      "Run station-removal stress tests (or the combination sweep) to see which single failure removes the most ground access.",
+      "Before T+00:01:30, add a ground station under a dependent satellite's footprint, add infrastructure, or change station capacity/orbits.",
+      "Play through the predefined Tokyo outage at T+00:01:30 and review the scenario results summary and comparison with the baseline.",
+    ],
+    indicators: [
+      "Critical ground stations and dependent satellites",
+      "Stress-test resilience and ground-reachable deltas",
+      "Scenario objectives at completion",
+      "Baseline versus final scenario metrics",
+    ],
+    completionCriteria: [
+      "At least six ground stations operational at completion.",
+      "At least three ground-reachable satellites at completion.",
+      "At least seven active links and zero unserved demand at completion.",
+      "Make a user intervention before the predefined outage (tracked as an extra progress step).",
+    ],
+    explanation:
+      "The hidden bottleneck is not scripted: it comes from line-of-sight visibility and the active-link graph. Stress tests and recommendation tests run on isolated copies, so investigating never changes the scenario. Real interventions are engine events recorded in the scenario timeline.",
+  },
 ];
 
 const TRACKS_BY_ID = new Map(GUIDED_EXPERIMENT_TRACKS.map((track) => [track.id, track]));
@@ -299,6 +470,16 @@ export function getPrimaryTrackForScenario(scenarioId: string): GuidedExperiment
       return TRACKS_BY_ID.get("design-resilient-constellation") ?? null;
     case "global-ground-network":
       return TRACKS_BY_ID.get("global-ground-network") ?? null;
+    case "advanced-solar-storm":
+      return TRACKS_BY_ID.get("advanced-solar-storm") ?? null;
+    case "advanced-comms-crisis":
+      return TRACKS_BY_ID.get("advanced-comms-crisis") ?? null;
+    case "advanced-congested-orbit":
+      return TRACKS_BY_ID.get("advanced-congested-orbit") ?? null;
+    case "advanced-compound-failure":
+      return TRACKS_BY_ID.get("advanced-compound-failure") ?? null;
+    case "advanced-hidden-bottleneck":
+      return TRACKS_BY_ID.get("advanced-hidden-bottleneck") ?? null;
     default:
       return null;
   }

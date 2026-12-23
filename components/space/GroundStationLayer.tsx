@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
+import type { InfrastructureIntelligenceReport } from "@/types/intelligence";
+import { getEnvironmentAffectedStationIds } from "@/lib/simulation/environment/effects";
 import { getGroundConnectivityHighlight } from "@/lib/simulation/network/connectivityHighlight";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import { useSimulationStore } from "@/store/simulationStore";
 import { GroundStationMarker } from "./GroundStationMarker";
+import { getRecoveryHighlights } from "./stateVisuals";
 
 /**
  * Renders ground-station markers from the engine's simulation state. Marker
  * positions come from geodetic coordinates converted through the shared
  * geodetic → ECI → scene transform chain. Layer toggles only affect visibility.
  */
-export function GroundStationLayer() {
+export function GroundStationLayer({ intelligenceReport = null }: { intelligenceReport?: InfrastructureIntelligenceReport | null }) {
   const groundStations = useSimulationStore((state) => state.simulationState.groundStations);
   const satellites = useSimulationStore((state) => state.simulationState.satellites);
   const links = useSimulationStore((state) => state.simulationState.links);
@@ -22,6 +25,7 @@ export function GroundStationLayer() {
   const analysisHighlight = useInterfaceStore((state) => state.analysisHighlight);
   const layers = useInterfaceStore((state) => state.layerVisibility);
   const eventHistory = useSimulationStore((state) => state.simulationState.eventHistory);
+  const environmentalEffects = useSimulationStore((state) => state.simulationState.environmentalEffects);
 
   const analysisNodeKeys = useMemo(
     () => new Set(analysisHighlight?.nodeKeys ?? []),
@@ -47,6 +51,16 @@ export function GroundStationLayer() {
     return getGroundConnectivityHighlight(satellites, groundStations, links);
   }, [layers.networkConnectivity, satellites, groundStations, links]);
 
+  const environmentalStationIds = useMemo(() => {
+    if (!layers.environmentalEffects) return new Set<string>();
+    return getEnvironmentAffectedStationIds(environmentalEffects, groundStations);
+  }, [layers.environmentalEffects, environmentalEffects, groundStations]);
+
+  const recoveredNodeKeys = useMemo(
+    () => (layers.environmentalEffects ? getRecoveryHighlights(eventHistory).nodeKeys : new Set<string>()),
+    [layers.environmentalEffects, eventHistory],
+  );
+
   const handleSelect = useCallback(
     (stationId: string): void => {
       selectEntity({ kind: "ground-station", id: stationId });
@@ -58,11 +72,34 @@ export function GroundStationLayer() {
   const selectedStationId =
     selectedEntity?.kind === "ground-station" ? selectedEntity.id : null;
 
+  const showAnalytical = layers.analyticalHighlights;
+
+  const criticalNodeKeys = useMemo(() => {
+    if (!layers.criticalInfrastructure || intelligenceReport === null) return new Set<string>();
+    return new Set(
+      intelligenceReport.criticality.nodes
+        .filter(
+          (entry) =>
+            entry.singlePointOfFailure ||
+            entry.measures.articulationPoint ||
+            entry.measures.removalScore >= 0.25,
+        )
+        .map((entry) => entry.key),
+    );
+  }, [layers.criticalInfrastructure, intelligenceReport]);
+
+  const vulnerableNodeKeys = useMemo(() => {
+    if (!layers.vulnerableInfrastructure || intelligenceReport === null) return new Set<string>();
+    return new Set(
+      intelligenceReport.vulnerabilities.vulnerabilities
+        .filter((vulnerability) => vulnerability.severity !== "low")
+        .flatMap((vulnerability) => vulnerability.affectedNodeKeys),
+    );
+  }, [layers.vulnerableInfrastructure, intelligenceReport]);
+
   if (!layers.groundStationMarkers) {
     return null;
   }
-
-  const showAnalytical = layers.analyticalHighlights;
 
   return (
     <group name="ground-stations">
@@ -82,6 +119,10 @@ export function GroundStationLayer() {
                 : null
             }
             connectivityHighlighted={connectivity.groundStationIds.has(station.id)}
+            environmentalAffected={environmentalStationIds.has(station.id)}
+            recovered={recoveredNodeKeys.has(`ground-station:${station.id}`)}
+            criticalInfrastructure={criticalNodeKeys.has(`ground-station:${station.id}`)}
+            vulnerableInfrastructure={vulnerableNodeKeys.has(`ground-station:${station.id}`)}
             onSelect={handleSelect}
           />
         );

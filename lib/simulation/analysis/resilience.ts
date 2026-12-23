@@ -653,6 +653,12 @@ function assessAtUnixSeconds(
         unservedDemandMbps: capacity.unservedDemandMbps,
         overloadedLinkCount: capacity.overloadedLinks,
         overloadedNodeCount: capacity.overloadedNodes,
+        degradedLinks: state.links.filter(
+          (link) => link.status === "active" && link.degraded === true,
+        ).length,
+        temporarilyUnavailableLinks: state.links.filter(
+          (link) => link.status === "failed" && link.failureKind === "temporary",
+        ).length,
       },
   };
 }

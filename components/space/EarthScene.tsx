@@ -4,11 +4,15 @@ import { Suspense, useRef } from "react";
 import { OrbitControls, Preload } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import * as THREE from "three";
+import { useIntelligenceReport } from "@/hooks/useIntelligenceReport";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import { CommunicationLinkLayer } from "./CommunicationLinkLayer";
+import { CongestedOrbitalLayer } from "./CongestedOrbitalLayer";
 import { CoverageLayer } from "./CoverageLayer";
 import { Earth } from "./Earth";
+import { EnvironmentalEffectsLayer } from "./EnvironmentalEffectsLayer";
 import { GroundStationLayer } from "./GroundStationLayer";
+import { IntelligenceOverlayLayer } from "./IntelligenceOverlayLayer";
 import { PreviewInfrastructureLayer } from "./PreviewInfrastructureLayer";
 import { SatelliteLayer } from "./SatelliteLayer";
 import { SpaceEnvironment } from "./SpaceEnvironment";
@@ -26,9 +30,26 @@ import { SCENE_CAMERA_POSITION } from "./sceneConstants";
  * in the scene. Layer toggles read the presentation store and never alter the
  * simulation engine.
  */
+const INTELLIGENCE_OVERLAY_OPTIONS = {
+  includeRecommendations: false,
+  coverageStepDeg: 30,
+  dependencySampleStepDeg: 30,
+} as const;
+
 export default function EarthScene() {
   const selectEntity = useInterfaceStore((state) => state.selectEntity);
   const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
+  const intelligenceOverlayEnabled = useInterfaceStore(
+    (state) =>
+      state.layerVisibility.criticalInfrastructure ||
+      state.layerVisibility.vulnerableInfrastructure ||
+      state.layerVisibility.dependencyConnections ||
+      state.layerVisibility.capacityBottlenecks ||
+      state.layerVisibility.coverageWeaknesses,
+  );
+  const intelligenceReport = useIntelligenceReport(
+    intelligenceOverlayEnabled ? INTELLIGENCE_OVERLAY_OPTIONS : null,
+  );
 
   return (
     <Canvas
@@ -62,9 +83,12 @@ export default function EarthScene() {
         <CoverageLayer />
       </Suspense>
 
-      <GroundStationLayer />
+      <EnvironmentalEffectsLayer />
+      <CongestedOrbitalLayer />
+      <GroundStationLayer intelligenceReport={intelligenceReport} />
       <CommunicationLinkLayer />
-      <SatelliteLayer />
+      <SatelliteLayer intelligenceReport={intelligenceReport} />
+      <IntelligenceOverlayLayer report={intelligenceReport} />
       <PreviewInfrastructureLayer />
 
       <OrbitControls

@@ -7,6 +7,8 @@
  * coverage challenge) report progress in the Analysis workspace instead.
  */
 
+import { createScenarioById } from "@/lib/scenarios/scenarioRegistry";
+import { evaluateScenarioObjectives } from "@/lib/scenarios/scenarioEvaluation";
 import type { SimulationState } from "@/types/simulation";
 
 export interface ExperimentProgressStep {
@@ -22,6 +24,15 @@ export interface ExperimentProgress {
   completedCount: number;
   totalCount: number;
   complete: boolean;
+}
+
+function safeAdvancedScenario(scenarioId: string) {
+  try {
+    const scenario = createScenarioById(scenarioId);
+    return scenario.advancedScenario;
+  } catch {
+    return undefined;
+  }
 }
 
 function emptyProgress(scenarioId: string): ExperimentProgress {
@@ -49,8 +60,62 @@ function buildProgress(
  */
 export function evaluateExperimentProgress(
   scenarioId: string,
-  state: Pick<SimulationState, "eventHistory" | "metrics" | "baselineMetrics">,
+  state: Pick<SimulationState, "eventHistory" | "metrics" | "baselineMetrics"> &
+    Partial<Pick<SimulationState, "satellites" | "groundStations" | "scenarioRun">>,
 ): ExperimentProgress {
+  const advancedScenario = safeAdvancedScenario(scenarioId);
+  if (advancedScenario !== undefined) {
+    const evaluation = evaluateScenarioObjectives(
+      {
+        satellites: state.satellites ?? [],
+        groundStations: state.groundStations ?? [],
+        metrics: state.metrics,
+        baselineMetrics: state.baselineMetrics,
+        scenarioRun: state.scenarioRun ?? null,
+      },
+      advancedScenario,
+    );
+    const steps: ExperimentProgressStep[] = evaluation.objectives.map((entry) => ({
+      id: entry.objective.id,
+      label: entry.objective.label,
+      complete: entry.met === true,
+      detail:
+        entry.currentValue === null
+          ? "No metric value yet."
+          : `Current: ${entry.currentValue.toFixed(2)} · target ${entry.objective.operator} ${entry.objective.threshold}.`,
+    }));
+    if (scenarioId === "advanced-hidden-bottleneck") {
+      const disruptionAt = state.scenarioRun?.lastScenarioDisruptionSimSeconds ?? null;
+      const preDisruptionInterventions = state.eventHistory.filter(
+        (record) =>
+          record.source === "user" &&
+          disruptionAt !== null &&
+          record.occurredAtSimSeconds < disruptionAt,
+      );
+      steps.push({
+        id: "pre-disruption-intervention",
+        label: "Intervene before the predefined outage",
+        complete: preDisruptionInterventions.length > 0,
+        detail:
+          disruptionAt === null
+            ? "No predefined outage has occurred yet. Add or modify infrastructure before T+00:01:30."
+            : preDisruptionInterventions.length > 0
+              ? `${preDisruptionInterventions.length} user intervention(s) were recorded before the outage at T+${disruptionAt.toFixed(0)}s.`
+              : "No user intervention was recorded before the outage. Design changes can still be tested, but pre-disruption redundancy was not added.",
+      });
+    }
+    if (state.scenarioRun?.completed === true) {
+      steps.push({
+        id: "scenario-complete",
+        label: "Scenario completed",
+        complete: true,
+        detail: evaluation.objectivesAchieved === true
+          ? "All objectives were achieved at completion."
+          : "Scenario completed; review unmet objectives in the scenario panel.",
+      });
+    }
+    return buildProgress(scenarioId, steps);
+  }
   const userEvents = state.eventHistory.filter((record) => record.source === "user");
 
   switch (scenarioId) {

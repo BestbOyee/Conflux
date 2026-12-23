@@ -1,0 +1,3 @@
+/** Shared explanation text for the Phase 9 design optimizer. */
+export const DESIGN_OPTIMIZATION_RESULT_NOTE =
+  "Search strategy: deterministic greedy hill-climbing with local-search candidate evaluation. Candidate actions add satellites (including phase-shifted copies), add ground stations at deterministic candidate sites, adjust existing satellite orbits, increase node capacity, and remove infrastructure. Every candidate is evaluated with the real orbital, visibility, network, capacity, resilience, and selected disruption models under budget and constraint checks. This is the best feasible configuration found, not a proof of global optimality. The user's design is never overwritten without explicit action.";

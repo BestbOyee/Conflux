@@ -1401,6 +1401,155 @@ overlay computes a recommendation-free report only when an intelligence layer
 is enabled. Cache/throttling affect responsiveness only, not the deterministic
 result for a given input/options.
 
+### 4.7 Phase 9 — Engineering Design Laboratory, evaluation, optimization, and challenges (implemented, with limitations)
+
+#### 4.7.1 Design configuration architecture
+
+A design (`EngineeringDesign` in `types/design.ts`) is a serializable working
+draft built from the existing `SatelliteDefinition` and `GroundStation` types —
+the lab does not create a separate satellite/station model. It stores identity,
+source scenario, optional challenge id, epoch, infrastructure, inter-satellite
+link flag, network update interval, demand overrides, failed link ids, budget,
+constraints, objectives/weights/target regions/coverage definition, selected
+disruptions, and evaluation settings (`evaluationTimesSeconds` default `[0,
+1800]`, 30° coverage sampling step, 10° minimum elevation, shared resilience
+weights). Validation uses the same satellite/ground-station constructors and
+validators as the simulation, plus circular-orbit checks: eccentricity must be
+0 (elliptical propagation is not implemented), altitude must be 160–100,000 km,
+and inclination 0–180°. Design edits reject invalid values with `RangeError`
+and never silently clamp or adjust the user's configuration. `designFingerprint`
+is a deterministic content hash excluding runtime timestamps, used for dirty
+tracking, report validity, and optimizer staleness checks. Baseline scenarios
+and blank designs are built fresh; no shared arrays are mutated.
+
+#### 4.7.2 Cost assumptions
+
+Costs use the existing shared budget model in simplified **illustrative relative
+units**, not real deployment prices: `totalCost = satelliteCount ×
+satelliteCost + groundStationCount × groundStationCost + capacityAboveReference
+× upgradeCostPer100Mbps`. Defaults: satellite cost 100, ground station cost 60,
+capacity upgrade 10 per 100 Mbps above each node type's reference capacity
+(1,000 Mbps satellite, 800 Mbps station), budget 3,000, max 24 satellites and 12
+stations (designs may edit these). The cost model note is shown in the UI and
+stored in reports. Budget and count violations are reported; the app never
+modifies infrastructure automatically to satisfy them.
+
+#### 4.7.3 Objective functions
+
+All objective values are computed from measured performance:
+
+- **Coverage:** mean over evaluation times and target regions of the selected
+  coverage-definition fraction (0–1; default operational coverage over the
+  sampled 30° grid at 10° minimum elevation).
+- **Connectivity:** `0.5 × groundConnectedSatelliteFraction + 0.5 ×
+  largestComponentFraction`, averaged over evaluation times.
+- **Resilience:** mean post-disruption composite resilience score / 100 over
+  selected disruptions and evaluation samples; baseline average resilience /
+  100 when no disruption is selected.
+- **Capacity:** mean `servedDemandFraction = allocated demand / offered demand`.
+- **Cost efficiency:** `max(0, 1 − total simulated cost / total budget)`.
+- **Balanced:** `Σ normalizedWeight_i × objectiveValue_i` over coverage,
+  connectivity, resilience, capacity, and cost efficiency, where user
+  importance values are non-negative and normalized to sum to 1. All five raw
+  objective values, normalized weights, formula text, and measured tradeoff
+  notes are reported separately so conflicts are not hidden in one score; no
+  configuration is claimed universally optimal.
+
+#### 4.7.4 Isolated evaluation process
+
+`evaluateDesign` validates structure/budget/counts/objective weights first. An
+invalid design returns a report marked invalid with constraint violations and
+no simulation results. For valid designs it: (1) builds inventory and cost;
+(2) converts the design to an immutable configuration and runs
+`evaluateConfigurationAtTimes` at the selected times with the design's coverage
+settings and resilience weights; (3) computes sampled coverage/capacity/
+connectivity/resilience summaries, including target-region operational and
+ground-network coverage; (4) runs every selected disruption in fresh isolated
+copies through the existing disruption models (single/multiple satellite
+failure, ground-station outage, interference, demand surge, simplified space
+weather, compound failure) and records before/after/restored metrics, deltas,
+recovery note, and supported propagation where available; (5) reuses
+`computeIntelligenceReport` for vulnerabilities, dependency/critical findings,
+and suggested improvements; (6) checks performance constraints (coverage,
+connectivity, resilience, post-disruption resilience, capacity); (7) assembles a
+structured report with conditions, inventory, cost, constraint checks,
+objective assessment, reasons, tradeoffs, suggestions, and limitations.
+Evaluation is deterministic for equivalent inputs, does not mutate the input
+design or the active simulation, and reports progress stages. Workers run it
+off the UI thread with cancel; the main-thread fallback uses the same pure
+function.
+
+#### 4.7.5 Optimization method and limits
+
+The design optimizer is deterministic **constraint-aware greedy hill-climbing
+with local search** over a finite candidate action set rebuilt each iteration
+from the current configuration. Actions reuse the Phase 5 candidate generator
+and action applicator and include adding satellites (including deterministic
+phase-shifted copies), adding ground stations at candidate sites, orbit
+rotations/inclination changes, capacity upgrades, and infrastructure removals.
+Each candidate is evaluated with the real isolated evaluation and disruption
+models; candidates violating structural/budget/count/performance constraints
+are rejected (an infeasible baseline may still accept an objective improvement
+with the same violation count; cost-efficiency on a feasible baseline searches
+removals). Objective ordering changes which candidates count as improvements.
+Defaults are 80 evaluations and 4 iterations, with hard caps 500/20. The result
+reports actions, measured improvements, tradeoffs, limit reason, and the
+explicit **best-found-not-global-proof** note. It never overwrites the draft;
+Accept applies the best design only if the draft fingerprint still matches the
+optimizer baseline (otherwise the proposal is stale and rejected).
+
+#### 4.7.6 Persistence and comparison
+
+Saved designs and saved reports share the versioned browser envelope
+`conflux.designs.v1 = { version: 1, designs, reports }` via the existing
+`StorageAdapter` (`designStorage`), separate from scenario storage and the
+active simulation. Corrupt/foreign/partial data is treated as empty; write
+failures return false without throwing; deleting a design cascades its reports.
+Evaluation never auto-saves. Reports are tied to a design fingerprint and
+stale reports are flagged after design edits. Comparison builds metric rows
+(cost, counts, coverage, connectivity, capacity, resilience, redundancy,
+disruption performance), reports deltas, advantages, tradeoffs, and disruption
+before/after rows; it warns when evaluation conditions differ.
+
+#### 4.7.7 Engineering challenges
+
+Four challenges reuse the Global Ground Network baseline with fixed initial
+budgets/constraints/objectives/disruptions; criteria are checked against fixed
+challenge definitions (not editable design fields):
+
+- **A — Global Communication Network:** budget 2,200, max 14 satellites/8
+  stations; average coverage ≥ 48%, connectivity ≥ 20%, capacity ≥ 12,000 Mbps.
+- **B — Resilient Constellation:** budget 2,000, max 14/8; coverage ≥ 42%,
+  connectivity ≥ 20%, baseline resilience ≥ 65, post-disruption average ≥ 62,
+  worst disruption ≥ 50, capacity ≥ 8,000 Mbps.
+- **C — Connect Remote Communities:** budget 2,200, max 14/8; target regions
+  Africa/South America/Oceania with floors 50%/55%/70%, average 62%,
+  ground-network coverage ≥ 25%, connectivity ≥ 20%, resilience ≥ 60, capacity
+  ≥ 8,000 Mbps. Coverage uses the operational/grid definition, 30° sampling,
+  unweighted grid points, and the existing region boxes; it is not a
+  population, terrain, or regulatory model.
+- **D — Maximum Performance, Minimum Cost:** budget 1,700, max 12/6; cost ≤
+  1,320, coverage ≥ 40%, connectivity ≥ 15%, resilience ≥ 55, post-disruption
+  ≥ 50, capacity ≥ 6,000 Mbps.
+
+Each definition includes objective, initial conditions, constraints, criteria,
+hints, completion conditions, and post-challenge explanation. Baselines are
+calibrated to be incomplete; each is solvable by the heuristic optimizer.
+Design challenges are simplified engineering exercises, not validated mission
+specifications.
+
+#### 4.7.8 Known design-lab limitations
+
+Circular orbits only (eccentricity 0; argument of periapsis inert); two-body
+propagation without perturbations; coarse unweighted coverage grid; simplified
+capacity/demand allocation without queues or routing; illustrative relative
+costs; deterministic disruption targeting rather than probabilistic risk;
+spatial/single-snapshot approximations inherited from the existing models;
+optimizer is finite heuristic search and not globally optimal; saved designs/
+reports use browser storage only and optimizer proposals/workspace drafts are
+not persisted; the 3D design preview uses its own preview time and does not
+advance the active simulation.
+
 ## 5. Constants reference
 
 | Constant | Value | Use |

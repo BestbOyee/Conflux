@@ -444,6 +444,146 @@ export const EXPLANATIONS: readonly TutorialExplanation[] = [
       "If several satellites depend on one 120 Mbps station link under a demand surge, unserved demand appears on that link and the shared-bottleneck group lists all affected nodes.",
     relatedIds: ["communication-capacity", "vulnerability-assessment", "network-centrality"],
   },
+  {
+    id: "constellation-design",
+    term: "Constellation design",
+    category: "design",
+    definition:
+      "Constellation design is choosing how many satellites to deploy, their orbits and categories, and how ground stations connect them to users under budget and performance constraints.",
+    whyItMatters:
+      "More satellites or stations can raise coverage and resilience, but each addition costs budget and may not improve the metric you actually care about.",
+    inConflux:
+      "The Engineering Design Laboratory builds on the existing satellite and ground-station definitions. A design is evaluated in an isolated engine with real orbital propagation, visibility, network, capacity, resilience, and disruption models; the active simulation is never modified.",
+    example:
+      "Adding two communication satellites at different orbital phases can raise global coverage from 43.5% to about 50.8% at a cost of 200 relative units.",
+    relatedIds: ["orbital-plane-selection", "satellite-distribution", "ground-station-placement", "engineering-tradeoffs"],
+  },
+  {
+    id: "orbital-plane-selection",
+    term: "Orbital plane selection",
+    category: "design",
+    definition:
+      "An orbital plane is a circle of a given altitude, inclination, and right ascension of the ascending node (RAAN); choosing planes decides which latitudes and regions satellites pass over.",
+    whyItMatters:
+      "Inclination sets the latitude band, while RAAN rotates the plane around Earth's axis. Spreading planes avoids putting every satellite over the same region at the same time.",
+    inConflux:
+      "The design lab groups satellites by semi-major axis, inclination, and RAAN and draws one orbital track per plane. Presets such as LEO 550 km 53°, SSO 700 km 98°, and GEO 35,786 km 0° are starting points; all fields remain editable.",
+    example:
+      "A near-polar 98° orbit passes over high latitudes, while a 53° orbit reaches only about 53° north and south.",
+    relatedIds: ["orbital-inclination", "orbital-altitude", "satellite-distribution"],
+  },
+  {
+    id: "satellite-distribution",
+    term: "Satellite distribution",
+    category: "design",
+    definition:
+      "Satellite distribution is how satellites are spread across planes and spaced within each plane by their initial orbital anomaly.",
+    whyItMatters:
+      "Even spacing and distributed planes usually produce steadier coverage and redundancy than stacking satellites at the same orbital position.",
+    inConflux:
+      "Initial orbital anomaly (mean anomaly at epoch) places satellites along the orbit. Phase-shifted copies in the design optimizer and the plane summary show how distribution changes topology and post-disruption resilience. The propagator is deterministic.",
+    example:
+      "Eight satellites in two planes separated by 180° RAAN give different coverage and resilience than eight satellites in one plane with equal phase spacing.",
+    relatedIds: ["orbital-plane-selection", "constellation-design", "resilience-requirements"],
+  },
+  {
+    id: "ground-station-placement",
+    term: "Ground station placement",
+    category: "design",
+    definition:
+      "Ground station placement is selecting geodetic latitude and longitude (plus elevation and capacity) for facilities that connect satellites to the ground network.",
+    whyItMatters:
+      "Coverage overhead is not enough: a covered region needs a path to an operational station. Placement also affects which regions are connected and which stations become critical dependencies.",
+    inConflux:
+      "You can place stations by clicking the 3D globe or with the interactive map picker. Coordinates convert through the same spherical geodetic → ECEF → ECI transforms used by the simulation. Ground-network coverage is reported separately from operational coverage.",
+    example:
+      "A satellite can be overhead-covered over South America while ground-network coverage there is 0% if no visible station path exists.",
+    relatedIds: ["ground-stations", "coverage", "infrastructure-dependencies", "constellation-design"],
+  },
+  {
+    id: "communication-capacity-planning",
+    term: "Communication capacity planning",
+    category: "design",
+    definition:
+      "Capacity planning compares offered demand with satellite and ground-station link capacity to estimate served and unserved demand.",
+    whyItMatters:
+      "Coverage without enough capacity leaves users unserved, while capacity added where demand is low may waste budget.",
+    inConflux:
+      "Each satellite and station has a configured capacity in Mbps; link capacity is the minimum endpoint capacity under the network model. The report shows served demand fraction, served and unserved Mbps, and capacity bottlenecks. Capacity above the reference capacity costs the illustrative upgrade rate.",
+    example:
+      "Upgrading one 1,000 Mbps satellite by +200 Mbps costs 20 relative units in the lab cost model and may raise served demand under a capacity surge.",
+    relatedIds: ["communication-capacity", "bottlenecks", "resource-allocation"],
+  },
+  {
+    id: "resource-allocation",
+    term: "Resource allocation",
+    category: "design",
+    definition:
+      "Resource allocation is deciding how a limited budget is split across satellites, ground stations, and capacity upgrades to satisfy constraints and objectives.",
+    whyItMatters:
+      "Every unit spent on one component is unavailable for another. Allocation decisions create tradeoffs between coverage, capacity, resilience, and cost.",
+    inConflux:
+      "The lab cost model adds satellite count × satellite cost, ground station count × ground station cost, and capacity above reference × upgrade rate per 100 Mbps. Costs are simplified illustrative relative units, not real deployment prices. Budget and count violations are reported, never auto-corrected.",
+    example:
+      "Removing a satellite saves 100 relative units but may lower coverage or redundancy; removing a ground station saves 60 but can weaken ground-network access and resilience.",
+    relatedIds: ["communication-capacity-planning", "engineering-tradeoffs", "constellation-design"],
+  },
+  {
+    id: "multi-objective-optimization",
+    term: "Multi-objective optimization",
+    category: "method",
+    definition:
+      "Multi-objective optimization searches for designs that perform well on several competing measures at once, such as coverage, connectivity, resilience, capacity, and cost efficiency.",
+    whyItMatters:
+      "No single design is best on every measure. Hiding several measures behind one unexplained score makes tradeoffs invisible.",
+    inConflux:
+      "The lab reports every objective value separately. Balanced design uses explicit user importance values normalized to sum to 1, and shows the formula, contributions, and measured tradeoff notes. The objective definitions and weights are stored with the design and report.",
+    example:
+      "A design with 70% coverage and 40% resilience versus another with 50% coverage and 75% resilience is a tradeoff, not a single pass/fail.",
+    relatedIds: ["optimization", "engineering-tradeoffs", "communication-capacity-planning"],
+  },
+  {
+    id: "engineering-tradeoffs",
+    term: "Engineering tradeoffs",
+    category: "design",
+    definition:
+      "An engineering tradeoff is a measured loss in one measure that comes with a gain in another, such as lower cost but lower resilience under disruption.",
+    whyItMatters:
+      "Recognizing tradeoffs replaces vague claims of a universally best design with specific comparisons and explicit priorities.",
+    inConflux:
+      "Design reports list measured reasons and tradeoffs; comparison tables show both designs with deltas and advantages. The optimizer explains what improved, what worsened, and that its result is best-found rather than a proof of global optimality.",
+    example:
+      "The cost-efficiency optimizer may remove one satellite and three stations: cost falls from 1,560 to 1,280 units while coverage drops from 43.5% to 40.3% and resilience remains above the required target.",
+    relatedIds: ["multi-objective-optimization", "resource-allocation", "design-validation"],
+  },
+  {
+    id: "design-validation",
+    term: "Design validation",
+    category: "design",
+    definition:
+      "Design validation checks that a configuration is structurally valid and meets budget, count, capacity, coverage, connectivity, resilience, and disruption requirements before results are trusted.",
+    whyItMatters:
+      "Invalid configurations should produce clear reasons rather than misleading performance scores, and good design tools should never silently alter user choices to make them pass.",
+    inConflux:
+      "Pre-evaluation checks validate satellite/ground-station parameters, circular-orbit ranges, budget and counts, and capacity. The isolated evaluation adds measured performance gates and reports every unmet check as a constraint violation. An invalid design returns an invalid report without running the simulation.",
+    example:
+      "A design that exceeds its budget still shows its cost and violation; the interface does not delete a satellite automatically.",
+    relatedIds: ["resource-allocation", "resilience-requirements", "engineering-tradeoffs"],
+  },
+  {
+    id: "resilience-requirements",
+    term: "Resilience requirements",
+    category: "design",
+    definition:
+      "A resilience requirement sets a minimum acceptable performance before and after selected infrastructure failures or environmental disruptions.",
+    whyItMatters:
+      "Nominal coverage alone does not tell you whether a design keeps serving users when a satellite or station fails.",
+    inConflux:
+      "Designs select disruption tests using existing failure models: single/multiple satellite failure, ground-station outage, interference, capacity surge, space weather, and compound failure. The report measures before/after resilience, coverage degradation, connectivity, unserved demand, availability, and restoration snapshots in isolated engines.",
+    example:
+      "Adding two satellites raised average post-disruption resilience from 58.6 to 67.3 and worst-case resilience from 46.9 to 57.5 across four failure scenarios in the calibration run.",
+    relatedIds: ["resilience", "stress-testing", "single-points-of-failure", "satellite-distribution"],
+  },
 ];
 
 export const INTERFACE_EXPLANATIONS: readonly InterfaceExplanation[] = [
@@ -962,6 +1102,106 @@ export const INTERFACE_EXPLANATIONS: readonly InterfaceExplanation[] = [
     terminology: ["node", "edge", "connected component", "bridge"],
     conceptIds: ["network-fragmentation", "articulation-points", "network-centrality"],
   },
+  {
+    id: "design-workspace",
+    label: "Engineering Design Laboratory",
+    whatItIs: "A five-stage workspace for designing custom space infrastructure with the existing simulation engines.",
+    whatItDoes: "Lets you define objectives and constraints, build satellites and ground stations, configure orbits and network settings, evaluate and optimize in isolation, test disruptions, and compare saved reports.",
+    whyItMatters: "It turns CONFLUX from inspecting fixed scenarios into an engineering environment where you construct a system from an objective and budget and measure its real modeled performance.",
+    simulationEffect: "Edits change only the working design draft. Evaluation and optimization run in isolated engines and never mutate the active simulation. Nothing is saved until you click Save design.",
+    terminology: ["design draft", "isolated evaluation", "design fingerprint", "optimizer proposal"],
+    conceptIds: ["constellation-design", "design-validation", "engineering-tradeoffs", "multi-objective-optimization"],
+  },
+  {
+    id: "design-scene",
+    label: "3D design preview",
+    whatItIs: "A 3D Earth view dedicated to the current design draft, with its own preview time slider.",
+    whatItDoes: "Draws satellite positions, orbit tracks, ground stations, active links, and optional coverage computed by the orbital and network models at the selected preview time. It distinguishes existing, added, modified, and proposed infrastructure.",
+    whyItMatters: "Design edits are easier to understand when geometry, distribution, and network links are visible, especially orbital planes and ground-station placement.",
+    simulationEffect: "Presentation only, driven by the draft design and preview time; it never reads or writes the active simulation state. Layer controls change visibility only.",
+    terminology: ["preview time", "plane", "existing/added/modified", "proposed overlay"],
+    conceptIds: ["constellation-design", "orbital-plane-selection", "ground-station-placement"],
+  },
+  {
+    id: "design-objectives",
+    label: "Objectives and constraints editor",
+    whatItIs: "Controls for the design name, primary objective, target regions, coverage definition, objective importance, budget, cost model, and constraints.",
+    whatItDoes: "Sets what the design should accomplish and what acceptance gates apply. Shows cost, remaining budget, capacity, inventory, and live violations.",
+    whyItMatters: "Performance numbers are only meaningful against explicit objectives and constraints; tradeoffs stay visible instead of being hidden in one score.",
+    simulationEffect: "Edits update the draft design and its fingerprint. Constraints are never adjusted silently to make an evaluation pass.",
+    terminology: ["coverage objective", "balanced design", "constraint", "relative budget"],
+    conceptIds: ["multi-objective-optimization", "resource-allocation", "design-validation"],
+  },
+  {
+    id: "design-infrastructure-editor",
+    label: "Satellite and ground-station editors",
+    whatItIs: "Inventory lists and detail forms for satellites and ground stations in the draft.",
+    whatItDoes: "Adds, removes, duplicates, renames, and configures satellite categories, capacity, range, and power; configures ground station coordinates, elevation, capacity, range, and status; supports 3D globe and map placement.",
+    whyItMatters: "These are the concrete engineering choices that determine coverage, connectivity, capacity, resilience, and cost.",
+    simulationEffect: "Validated edits change only the draft design. Invalid values are rejected with a message and the draft is unchanged.",
+    terminology: ["satellite category", "ground station placement", "capacity", "unsaved draft"],
+    conceptIds: ["constellation-design", "ground-station-placement", "communication-capacity-planning"],
+  },
+  {
+    id: "design-orbit-editor",
+    label: "Orbital configuration editor",
+    whatItIs: "A form for the selected satellite's circular orbital parameters and presets.",
+    whatItDoes: "Edits altitude or semi-major axis, inclination, RAAN, and initial orbital anomaly, and displays calculated period and speed. Eccentricity and argument of periapsis are disabled with an explanation.",
+    whyItMatters: "Orbital geometry determines where a satellite can see and how often, and plane choices decide regional coverage and resilience.",
+    simulationEffect: "Orbit edits update the draft and are propagated by the real two-body circular-orbit model. The engine does not support elliptical orbits; eccentricity must be 0.",
+    terminology: ["semi-major axis", "inclination", "RAAN", "mean anomaly", "circular orbit limit"],
+    conceptIds: ["orbital-plane-selection", "satellite-distribution", "orbital-inclination", "orbital-altitude"],
+  },
+  {
+    id: "design-validation",
+    label: "Design validation panel",
+    whatItIs: "A checklist of structural, budget, count, and capacity gates, plus a summary of measured performance gates.",
+    whatItDoes: "Explains blocking configuration issues before evaluation and lists every constraint check with actual and target values in the report.",
+    whyItMatters: "It keeps invalid designs from producing misleading scores and makes every failed requirement explicit.",
+    simulationEffect: "Read-only checks against the current draft. Unmet gates are reported as violations and never auto-corrected.",
+    terminology: ["constraint violation", "acceptance gate", "invalid report"],
+    conceptIds: ["design-validation", "resilience-requirements", "resource-allocation"],
+  },
+  {
+    id: "design-optimizer",
+    label: "Design optimizer panel",
+    whatItIs: "A constraint-aware heuristic search over candidate changes to the draft design.",
+    whatItDoes: "Evaluates deterministic candidate actions with the real simulation and disruption models, shows progress and evaluation limits, and reports a best-found proposal with measured improvements and tradeoffs.",
+    whyItMatters: "It demonstrates systematic design improvement and constraint handling while keeping the engineer in control of the final choice.",
+    simulationEffect: "Runs in an isolated worker; never overwrites the draft without explicit Accept. Accept applies only if the draft still matches the optimizer baseline. The result is best-found, not a proof of global optimality.",
+    terminology: ["greedy search", "local search", "evaluation limit", "best-found proposal"],
+    conceptIds: ["multi-objective-optimization", "optimization", "engineering-tradeoffs", "design-validation"],
+  },
+  {
+    id: "design-report",
+    label: "Design evaluation report",
+    whatItIs: "A structured, measured report for one evaluated design fingerprint.",
+    whatItDoes: "Shows inventory, orbital configuration, costs, objectives, coverage, network capacity, resilience, disruption side-by-side results, constraint checks, vulnerabilities, suggestions, conditions, and limitations.",
+    whyItMatters: "It explains why a design performed as it did using actual calculated values and supports later comparison.",
+    simulationEffect: "Generated from an isolated evaluation. Saving a report persists it separately; editing the design marks the report stale until re-evaluated.",
+    terminology: ["design fingerprint", "evaluation conditions", "stale report", "measured result"],
+    conceptIds: ["design-validation", "resilience-requirements", "engineering-tradeoffs"],
+  },
+  {
+    id: "design-comparison",
+    label: "Design comparison panel",
+    whatItIs: "A side-by-side chart, table, and disruption comparison of two saved reports.",
+    whatItDoes: "Compares cost, coverage, connectivity, capacity, resilience, redundancy, disruption performance, and vulnerabilities, and lists measured advantages and tradeoffs.",
+    whyItMatters: "Alternatives should be compared under equivalent conditions without hiding tradeoffs behind one score.",
+    simulationEffect: "Reads stored reports only and flags differences in evaluation conditions. No designs or simulations are changed.",
+    terminology: ["equivalent conditions", "delta", "advantage", "tradeoff"],
+    conceptIds: ["multi-objective-optimization", "engineering-tradeoffs", "resource-allocation"],
+  },
+  {
+    id: "design-challenges",
+    label: "Design challenges panel",
+    whatItIs: "Four structured engineering challenges with fixed starting conditions and measurable criteria.",
+    whatItDoes: "Provides objectives, initial states, constraints, evaluation criteria, hints, completion conditions, and post-challenge explanations, and evaluates criteria from the real report.",
+    whyItMatters: "Open-ended exploration becomes concrete engineering practice when objectives and completion conditions are explicit.",
+    simulationEffect: "Starting a challenge replaces the current draft with a new unsaved baseline for that challenge. Completion is measured from evaluation reports against fixed challenge rules.",
+    terminology: ["challenge criteria", "initial conditions", "completion", "debrief"],
+    conceptIds: ["constellation-design", "resilience-requirements", "engineering-tradeoffs", "design-validation"],
+  },
 ];
 
 const CONCEPT_BY_ID = new Map(EXPLANATIONS.map((entry) => [entry.id, entry]));
@@ -1035,4 +1275,14 @@ export const REQUIRED_EXPLANATION_IDS: readonly string[] = [
   "infrastructure-availability",
   "resilience",
   "optimization",
+  "constellation-design",
+  "orbital-plane-selection",
+  "satellite-distribution",
+  "ground-station-placement",
+  "communication-capacity-planning",
+  "resource-allocation",
+  "multi-objective-optimization",
+  "engineering-tradeoffs",
+  "design-validation",
+  "resilience-requirements",
 ];

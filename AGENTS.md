@@ -77,16 +77,18 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 | `app/simulation/page.tsx` | Primary workspace route |
 | `app/experiments/page.tsx`, `app/analytics/page.tsx` | Scenario Lab catalog (Experiments A–D) and Phase 5 resilience workspace |
 | `app/intelligence/page.tsx` | Infrastructure Intelligence workspace route (Phase 8) |
+| `app/design/page.tsx` | Engineering Design Laboratory route (Phase 9) |
 | `app/academy/page.tsx` | CONFLUX Academy catalog route (five guided missions, progress, replay/reset, concept links) |
 | `components/analytics/` | Overview, Bottlenecks, Optimize, My Design, Compare, Time Series panels, Recharts charts, 3D visual helpers, formatting (Optimization/Design/Comparison/Time Series lazy-loaded in `ResilienceWorkspace`) |
 | `components/intelligence/` | `IntelligenceWorkspace` (Overview, Dependencies, Vulnerabilities, Stress Testing, optional Topology tabs; scenario investigation banner; 3D layer handoff), `OverviewPanel`, `DependencyExplorerPanel`, `VulnerabilityAssessmentPanel`, `StressTestingPanel` (chunked batches, progress/cancel, custom simultaneous failures), `TopologyPanel` (deterministic SVG graph + inspector handoff), `RecommendationList` |
+| `components/design/` | Phase 9 `DesignLaboratory` (five stages, library, toolbar, scene panel, preview time, placement mode), `DesignScene` (separate R3F preview reading only the draft), `ObjectivesStage`, `InfrastructureStage`, `OrbitalNetworkStage`, `SimulateStage`, `EvaluateCompareStage`, `OrbitEditor`, `GeographicPicker`, `DesignChallengePanel`, `DesignOptimizerPanel`, `DesignReportView`, `DesignComparisonPanel`, `ui`, `useDesignEditing` |
 | `components/experiments/` | `ExperimentCatalog` (compact discovery and start flow for thirteen guided tracks: title, one-sentence description, learning objective, difficulty, live progress, reset; mobile selector; config, steps, and results behind disclosures; orbital population config for the congested orbit) and `ExperimentRibbon` (compact active-track strip above the viewport) |
 | `components/scenarios/` | `ScenarioPanel` (advanced scenario briefing, live objectives/active effects, intervention shortcuts, timeline, congestion controls, results summary, model assumptions), `ScenarioTimeline` (event history with source badges, no fake scrubber), `CongestionOverview` (density/plane indicators, validated user thresholds and population restart) |
 | `components/education/` | `ExplanationButton` + `openExplanationForUser`, shared `ExplanationDialog`, persistent non-blocking `WhatAmILookingAt` inspect/search help panel |
 | `components/tutorial/` | `TutorialProvider` (observation bridge and annotated-control click listener), `TutorialOverlay` (spotlight card, pause/exit, progress, mission-complete actions), `AcademyCatalog`, `useAcademyLauncher` (real scenario loading + entry routing) |
 | `components/onboarding/` | Non-blocking, dismissible/reopenable first-time `OnboardingDialog` with three paths: start CONFLUX Academy, open The Missing Satellite sample experiment, or explore independently |
 | `components/ui/` | Shared `StatusBadge`/`LinkStatusBadge`, `ConfirmDialog`, `ToastRegion`, and accessible `Collapsible` disclosure |
-| `components/layout/` | App shell, compact sidebar, header, and six-workspace navigation plus Academy (including Infrastructure Intelligence) |
+| `components/layout/` | App shell, compact sidebar, header, and seven-workspace navigation plus Academy (including Infrastructure Intelligence and Design Lab) |
 | `components/simulation/` | Viewport-first workspace composition, viewport with docked Layers and Legend/view info, compact controls, timeline, and status metrics |
 | `components/space/` | `EarthScene` (client-only), `Earth`, `SpaceEnvironment`, `SatelliteLayer`, `Satellite`, `OrbitalPath`, `GroundStationLayer`, `GroundStationMarker`, `CommunicationLinkLayer`, `CommunicationLink`, `CoverageLayer`, `PreviewInfrastructureLayer`, `IntelligenceOverlayLayer` (dependency lines, bottleneck halos, coverage weakness points), `satelliteVisuals` (category/plane colours), `networkVisuals` (station/link colours), scene constants |
 | `components/infrastructure/` | `InfrastructurePanel` (scenario selector, Inspect/Manage/Network tabs, selected-object inspector, collapsed Disruptions and analysis; fixed bottom sheet below `lg`), `SatelliteManager` + `SatelliteForm`, `SatelliteInspector` (visible Altitude/Period/Inclination/Active links/link state; orbit/position/editor and power/connections disclosures), `OrbitEditor`, `NetworkInspector` (connectivity status, key stats, visible Connections list; detailed components/nodes disclosure), `GroundStationManager`, `GroundStationInspector`, `GroundStationForm`, `DisruptionPanel`, `EventHistory`, `DisruptionAnalysis`, `LinkInspector` |
@@ -101,9 +103,14 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 | `lib/simulation/space/satellites.ts` | Validated satellite builder, deterministic unused-id helper, partial change application used by satellite CRUD events/forms |
 | `lib/simulation/network/communicationGraph.ts` | Pure graph structure and algorithms: nodes/edges, neighbors, components, reachability, latency-weighted Dijkstra, Tarjan articulation points/bridges, Brandes undirected betweenness |
 | `lib/simulation/intelligence/` | Phase 8 pure analysis engine: `hypothetical` (isolated draft evaluation reusing `computeNetwork`/resilience), `dependencyAnalysis`, `criticality`, `vulnerabilityAssessment`, `failurePropagation`, `stressTesting`, `topologyAnalysis`, `recommendations`, `intelligenceEngine` (combined cached report). No React/Three/store imports |
+| `lib/simulation/design/` | Phase 9 pure design engine: `designConfig` (defaults, costs, validation, presets, CRUD, classification, fingerprint), `designObjectives`, `designEvaluation` (isolated deterministic report), `designDisruptions` (reuses disruption testing), `designOptimizer` + `designOptimizerText` (constraint-aware greedy local search), `designComparison`, `designChallenges` (four calibrated challenges). No React/Three/store imports |
+| `lib/storage/designStorage.ts` | Versioned browser envelope `conflux.designs.v1` for saved designs and reports with corrupt/foreign-data rejection and cascading report deletion |
+| `store/designStore.ts` | Design laboratory state: saved designs/reports, working draft, saved fingerprint, evaluation report, challenge evaluations, optimizer proposal; explicit Accept/Reject with stale-fingerprint guard |
+| `workers/designEvaluation.worker.ts`, `workers/designOptimizer.worker.ts` | Off-main-thread isolated design evaluation and optimization with progress/cancel; hooks fall back to main-thread scheduling when Workers are unavailable |
 | `lib/simulation/analysis/` | Pure resilience/coverage/bottleneck/evaluation/disruption/comparison modules; no React/Zustand/Three imports |
 | `lib/simulation/optimization/` | Pure candidate generation, deterministic greedy optimizer, worker protocol |
-| `workers/optimization.worker.ts` | Off-main-thread optimizer execution |
+| `workers/optimization.worker.ts` | Off-main-thread optimizer execution (Phase 5 scenario optimizer) |
+| `hooks/useDesignEvaluation.ts`, `hooks/useDesignOptimization.ts` | Worker lifecycle, progress, cancel, main-thread fallback for the design lab |
 | `lib/simulation/network/capacity.ts` | Demand overrides, local offered-demand allocation, endpoint capacity constraints, unserved demand |
 | `lib/simulation/network/networkModel.ts` | Pair evaluation, failed-link marks, link construction, station lists, demand/overload metrics, graph analysis |
 | `lib/simulation/network/connectivityHighlight.ts` | Pure network-connectivity layer highlighting helpers |
@@ -133,7 +140,7 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 | `lib/tutorial/tutorialStorage.ts` | Versioned tutorial progress envelope on shared `StorageAdapter`, key `conflux:tutorial-progress:v1` |
 | `store/` | `simulationStore` (clock + orchestrator + scenario/working-scenario loading with build options + satellite/station/event actions), `interfaceStore` (workspace mode including `intelligence`, inspector tab, selection, 19 layers/preferences, onboarding, explanation/help state, mobile panel state, congestion threshold overrides), `feedbackStore` (bounded toasts), `scenarioStore`, `analyticsStore` (workspace UI state preserved across navigation), `tutorialStore` (Academy progress + persisted session recorder) |
 | `types/` | Domain models: space, network, simulation, scenarios, analysis, `intelligence` (dependency/criticality/vulnerability/stress/propagation/topology/recommendation contracts), interface (layers/modes/toasts), tutorial (missions, steps, conditions, observation, explanations, progress) |
-| `tests/` | Vitest suites for clock, coordinates, orbital mechanics, ground stations, visibility, graph, network integration, engine, orchestrator, scenarios, config, storage, Phase 5 analytics/optimization/Experiment D, Phase 6 satellite CRUD/layers/guided experiments/working scenario/component tests, Academy engine/persistence/workflow/component tests, Phase 7 environmental effects/advanced scenarios/scenario UI tests, and Phase 8 intelligence engine/component tests |
+| `tests/` | Vitest suites for clock, coordinates, orbital mechanics, ground stations, visibility, graph, network integration, engine, orchestrator, scenarios, config, storage, Phase 5 analytics/optimization/Experiment D, Phase 6 satellite CRUD/layers/guided experiments/working scenario/component tests, Academy engine/persistence/workflow/component tests, Phase 7 environmental effects/advanced scenarios/scenario UI tests, Phase 8 intelligence engine/component tests, and Phase 9 design engine/store/challenge/workspace tests |
 | `docs/` | Architecture, models, roadmap, decisions, scenario reference (`SCENARIOS.md`), UX audit |
 | `public/assets/earth/` | Local Earth textures + attribution |
 
@@ -219,6 +226,7 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   3D markers, Manage/Network lists, and disruption targets all read/write that
   store key. Inspectors subscribe to the active simulation snapshot and render
   only relevant fields; avoid local duplicate selection state.
+- **Phase 9 design boundary:** Design logic lives in `lib/simulation/design/**` and must stay independent of React/Three/Zustand. Reuse the existing satellite/ground-station builders and validators, circular orbital mechanics, `evaluateConfigurationAtTimes`, `computeNetwork`, resilience/coverage, disruption testing, Infrastructure Intelligence, and the Phase 5 candidate generator/action applicator; never build a parallel simulation or duplicate physics. `evaluateDesign` is deterministic for identical design + evaluation settings, must not mutate the input design or active simulation, and returns an invalid report without simulating when pre-evaluation validation fails. Costs are illustrative relative units; never silently adjust user configurations or claim global optimality. The optimizer returns a best-found proposal and must not overwrite the draft without explicit Accept; Accept must verify the baseline fingerprint. Design persistence uses `lib/storage/designStorage.ts` (`conflux.designs.v1`) separately from scenario storage and the active simulation. The 3D design preview owns its own clock/preview time and the draft only; layer toggles are presentation-only. Challenge criteria come from fixed definitions, not editable design fields.
 - **Phase 8 intelligence boundary:** Pure analysis lives in
   `lib/simulation/intelligence/` and `types/intelligence.ts`; never import React,
   Three.js, Zustand, or Next.js there. Reuse existing graph/network/resilience/
@@ -386,8 +394,8 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   step cap with backlog retention.
 - **Illustrative, not simulated:** sun direction for scene lighting, star field,
   Earth textures and atmosphere shader.
-- **Phase 6 interface (implemented):** six workspace modes (including Phase 8
-  Infrastructure Intelligence), nineteen presentation-only visualization layers
+- **Phase 6 interface (implemented):** seven workspace modes (including Phase 8
+  Infrastructure Intelligence and Phase 9 Design Lab), nineteen presentation-only visualization layers
   with saved preferences (five Phase 8 analytical layers, all default off),
   selection/inspector store path,
   engine-backed satellite CRUD events, in-memory working scenario for optimizer
@@ -421,6 +429,7 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   optional presentation layers. Completion pauses/freezes at the boundary so
   results stay stable; interventions still apply at that time. Details and
   assumptions: `docs/SCENARIOS.md`.
+- **Phase 9 engineering design laboratory (implemented):** five-stage `/design` workspace with custom satellite/ground-station builder, circular orbit editor and presets, interactive globe/map placement, objectives/target regions/balanced weights, illustrative relative budgets/costs, constraints, selected disruption testing, isolated deterministic evaluation with workers/progress/cancel, Infrastructure Intelligence reuse, structured reports, saved-report comparison with condition-equivalence warnings, heuristic best-found optimizer proposals with explicit Accept/Reject, four calibrated engineering challenges with criteria and debriefs, browser persistence of designs and reports, a separate 3D design preview with existing/added/modified/proposed classification and actual links/coverage, and Academy design concepts.
 - **Phase 8 infrastructure intelligence (implemented):** pure dependency analysis
   (typed direct/operational/alternative/shared-bottleneck/geographic edges),
   critical infrastructure (degree, Brandes betweenness, articulation/bridges,
@@ -620,7 +629,7 @@ npm run test:watch   # Vitest watch mode
 
 Run this check set before finishing any change:
 `npm run typecheck && npm run lint && npm test && npm run build`. Current test
-suite: **36 files, 374 tests**.
+suite: **38 files, 390 tests**.
 The app requires no backend, authentication, or external API keys. Node.js 24.15
 or later is recommended (Vitest 5 / jsdom 31 requirement).
 
@@ -628,11 +637,11 @@ or later is recommended (Vitest 5 / jsdom 31 requirement).
 
 1. Inspect existing code and docs first. Do not overwrite working work.
 2. Follow the phase order in `docs/DEVELOPMENT_ROADMAP.md`. Do not jump ahead to
-   visual features while the underlying engine is missing. Phases 1–8 are
+   visual features while the underlying engine is missing. Phases 1–9 are
    complete; the next implementation priorities are deterministic history/replay
-   reconstruction, optional persistence for custom designs/results, instanced
-   rendering for very large constellations, and wider deployment/accessibility
-   checks.
+   reconstruction, time-dependent stress/cascade modeling, elliptical orbit and
+   routing refinements, instanced rendering for very large constellations, and
+   wider deployment/accessibility checks.
 3. For every new model, add: pure functions in `lib/simulation/**`, unit tests in
    `tests/`, documentation in `docs/SIMULATION_MODELS.md`, and an entry in
    `docs/DECISIONS.md` when a significant choice is made.

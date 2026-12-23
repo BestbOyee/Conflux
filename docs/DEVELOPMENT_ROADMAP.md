@@ -18,6 +18,7 @@ only when its behavior is implemented, tested, documented, and runnable.
 | 6+ | CONFLUX Academy and UX simplification | **Complete** |
 | 7 | Advanced scenarios and complex disruptions | **Complete** |
 | 8 | Advanced systems intelligence, dependency analysis, predictive vulnerability assessment | **Complete** |
+| 9 | Engineering Design Laboratory, custom constellation builder, infrastructure design optimization | **Complete** |
 
 ## Phase 1 — Architecture and foundation (complete)
 
@@ -700,6 +701,72 @@ Remaining limitations:
   severity thresholds are transparent model rules, not empirically calibrated;
   recommendation action set is small and costs use relative budget units;
   topology layout is diagrammatic, not geographic.
+
+## Phase 9 — Engineering Design Laboratory, custom constellation builder, and infrastructure design optimization (complete)
+
+Completed:
+
+- [x] **Pure design engine (`lib/simulation/design/`):** serializable
+  `EngineeringDesign` built on the existing satellite/ground-station/network/
+  orbital/resilience/disruption/intelligence models; satellite and ground
+  station CRUD with shared validation and immutability; circular orbit fields,
+  presets, and calculated period/speed; illustrative relative cost model;
+  structural/pre-evaluation validation; deterministic content fingerprint;
+  baseline classification (existing/added/modified); duplicate helpers.
+- [x] **Objectives and constraints:** coverage, connectivity, resilience,
+  capacity, cost-efficiency, and balanced objectives with explicit formulas,
+  normalized weights, separate raw values, and measured tradeoff notes;
+  target-region selection; coverage definition; budgets/count limits and
+  performance constraints; no silent configuration changes.
+- [x] **Isolated evaluation and disruptions:** deterministic `evaluateDesign`
+  with progress stages, invalid-report path, coverage/connectivity/capacity/
+  resilience/disruption results, Infrastructure Intelligence reuse, structured
+  reasons/suggestions/limitations; all seven existing disruption models can be
+  selected; evaluation never mutates the draft or active simulation.
+- [x] **Constraint-aware optimization:** deterministic greedy hill-climbing
+  with local-search candidate actions reusing Phase 5 candidate generation/
+  application; actual simulation outcomes; budget/constraint checks; explicit
+  evaluation/iteration limits (80/4 defaults, 500/20 caps); best-found-not-
+  global-proof note; proposed-only overlay; explicit Accept/Reject with stale-
+  fingerprint guard.
+- [x] **Workers, hooks, store, persistence:** off-main-thread evaluation and
+  optimization workers with progress/cancel and main-thread fallback;
+  `designStore`; versioned `conflux.designs.v1` browser envelope for designs
+  and saved reports with corrupt-data rejection and report cascade deletion.
+- [x] **Five-stage workspace (`/design`):** progressive Objectives → Build
+  Infrastructure → Orbital & Network → Simulate & Test → Evaluate & Compare
+  navigation without forcing a rigid workflow; design library, dirty/saved/
+  stale indicators, Save/Duplicate/Reset/Evaluate actions, responsive desktop/
+  mobile layout, and contextual explanations.
+- [x] **Custom infrastructure editor and 3D preview:** add/remove/duplicate/
+  rename/configure satellites (categories, orbit, capacity, power, operational
+  settings) and ground stations (geodetic placement, elevation, capacity,
+  range, status); interactive map and 3D globe placement; separate R3F design
+  preview with actual propagated positions, orbit tracks/planes, stations,
+  links, coverage, existing/added/modified colors, violet proposed overlay,
+  preview-time slider, and shared presentation-only layer controls.
+- [x] **Comparison, challenges, and reports:** saved-report charts/tables with
+  equivalent-condition checks, advantages, tradeoffs, and disruption rows;
+  structured measured report with inventory/orbits/network/cost/coverage/
+  connectivity/capacity/resilience/disruptions/vulnerabilities/constraints/
+  suggestions/limitations; four calibrated challenges (Global Communication
+  Network, Resilient Constellation, Remote Communities, Maximum Performance/
+  Minimum Cost) with criteria, hints, completion conditions, and debriefs.
+- [x] **Academy and navigation:** ten design concepts and workspace/panel
+  interface explanations; `/design` added to workspace navigation, header, and
+  route metadata.
+- [x] **Documentation and validation:** updated README.md, AGENTS.md,
+  ARCHITECTURE.md, SIMULATION_MODELS.md, and this roadmap; added
+  `tests/design.test.ts` and `tests/designWorkspace.test.tsx`; full suite **38
+  files, 390 tests**; typecheck, lint, production build, and manual desktop/
+  mobile browser verification of the design workspace, challenges, saving/
+  loading, optimization, and comparison; active-simulation isolation is checked
+  in automated engine and workspace tests.
+- Known Phase 9 limits: circular two-body orbits only; simplified relative costs
+  and coarse unweighted coverage grid; deterministic disruption targets and
+  simplified capacity allocation; heuristic optimizer not globally optimal;
+  browser-local persistence for designs/reports only (proposals and workspace
+  state are not persisted); educational model, not mission-certified analysis.
 
 ## Working agreements
 

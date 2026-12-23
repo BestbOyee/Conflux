@@ -12,29 +12,32 @@ failures, coverage, and resilience.
 The platform is built as a real simulation application, not an animated mockup.
 Every value shown to a user must come from a documented computational model.
 
-## Current status — Phase 8 (Advanced systems intelligence, dependency analysis, and vulnerability assessment)
+## Current status — Phase 9 (Engineering Design Laboratory, custom constellation builder, and infrastructure design optimization)
 
-Phases 1–7 are complete: architecture/clock/Earth view, orbital mechanics,
+Phases 1–8 are complete: architecture/clock/Earth view, orbital mechanics,
 ground stations/visibility/dynamic network, typed disruptions/cascades with
 Experiments A–C, resilience/bottleneck/optimization/experiment D analytics, a
 cohesive responsive workspace with guided experiments/onboarding/progressive
-disclosure, CONFLUX Academy, and four multi-stage advanced scenarios.
+disclosure, CONFLUX Academy, four multi-stage advanced scenarios, and the
+Infrastructure Intelligence analytical layer.
 
-Phase 8 adds a pure **Infrastructure Intelligence** analytical layer built on
-the existing simulation engine and network models. It computes typed
-dependencies, critical-infrastructure measures and documented composite
-formulas, rule-based vulnerability findings with evidence, isolated stress
-tests, calculation-supported failure propagation, topology analysis with an
-optional deterministic graph, and explainable deterministic recommendations
-(tested in isolated copies or clearly marked untested). The dedicated
-**Infrastructure Intelligence** workspace at `/intelligence` presents Overview,
-Dependency Explorer, Vulnerability Assessment, Stress Testing, and optional
-Network Topology. Five optional presentation-only 3D analytical layers,
-Academy explanations, scenario investigation prompts, and the fifth advanced
-scenario **The Hidden Bottleneck** integrate the capability into the existing
-product. All findings are simulated model results, not real-world engineering
-predictions. See `docs/SIMULATION_MODELS.md` §4.6, `docs/ARCHITECTURE.md` §6.4,
-and `docs/SCENARIOS.md`.
+Phase 9 adds the **Engineering Design Laboratory** at `/design`: a five-stage
+workspace (Define Objectives, Build Infrastructure, Orbital & Network,
+Simulate & Test, Evaluate & Compare) for designing custom satellite
+constellations and ground-station networks on the existing satellite model and
+simulation engines. Users edit satellites and ground stations (including 3D
+globe and interactive map placement), set objectives, target regions,
+constraints, illustrative relative budgets, and disruption tests, then run
+deterministic isolated evaluations with progress/cancel and a constraint-aware
+greedy heuristic optimizer in Web Workers. Evaluation can never mutate the
+active simulation. Optimizer proposals are best-found (not global proofs) and
+are never applied without explicit Accept. Structured reports can be saved and
+compared under equivalent-condition warnings, four guided engineering
+challenges evaluate real completion criteria with debriefs, a dedicated 3D
+design preview distinguishes existing/added/modified/proposed infrastructure,
+and Academy explanations cover design concepts. See
+`docs/SIMULATION_MODELS.md` §4.7, `docs/ARCHITECTURE.md` §6.5, and
+`docs/DEVELOPMENT_ROADMAP.md`.
 
 ### Working now
 
@@ -43,12 +46,27 @@ and `docs/SCENARIOS.md`.
   tokens in `app/globals.css`; shared `.cf-panel`, `.cf-input`, `.cf-btn*`,
   `.cf-badge*`, and section-label primitives; status badges use labels, symbols,
   and color together.
-- **Six workspace modes**: Simulation, Infrastructure, Experiments, Analysis,
-  Optimization, and Infrastructure Intelligence use one application shell and shared state instead of
-  duplicate pages. On desktop a compact sidebar, simplified header, dominant
-  viewport, compact control dock, and 336 px contextual panel share one screen.
-  Analysis and Optimization share `/analytics` with a workspace switch and show
-  only the active group's tabs.
+- **Seven workspace modes**: Simulation, Infrastructure, Experiments, Analysis,
+  Optimization, Infrastructure Intelligence, and Design Lab use one application
+  shell and shared state instead of duplicate pages. On desktop a compact
+  sidebar, simplified header, dominant viewport, compact control dock, and
+  336 px contextual panel share one screen. Analysis and Optimization share
+  `/analytics` with a workspace switch and show only the active group's tabs.
+- **Engineering Design Laboratory (`/design`)**: custom satellite and ground
+  station builder with validated circular orbital editing, presets, category,
+  capacity, power, and operational settings; interactive 3D globe and map
+  placement; visible constraints/budgets and illustrative relative cost model;
+  six engineering objectives including balanced weights; isolated deterministic
+  evaluation with progress/cancel, selected disruption tests, Infrastructure
+  Intelligence findings, structured reports, saved-report comparison with
+  equivalent-condition checks, and a constraint-aware heuristic optimizer with
+  explicit Accept/Reject proposals. Includes four engineering challenges
+  (Global Communication Network, Resilient Constellation, Remote Communities,
+  Maximum Performance/Minimum Cost) with fixed criteria and debriefs, a 3D
+  design preview with actual propagation/network links and change
+  classification, browser persistence (`conflux.designs.v1`), and Academy
+  design explanations. All results are simplified model outputs; costs are
+  relative illustrative units.
 - **Infrastructure Intelligence workspace (`/intelligence`)**: Overview
   (health, critical components, main vulnerabilities, capacity bottlenecks,
   network summary, tested recommendations), Dependency Explorer (typed direct,
@@ -295,8 +313,10 @@ and `docs/SCENARIOS.md`.
 - Capacity-aware routing/flow across multiple paths, queuing/congestion dynamics,
   and overload-triggered secondary failures.
 - Detailed power subsystem (eclipse, solar panel sizing, thermal) and RF budgets.
-- Persisting custom designs/optimizer results through `scenarioStorage` across a
-  full page reload (workspace state survives client navigation only).
+- Persisting optimizer proposals or full scenario workspace state through
+  `scenarioStorage` across a full page reload (saved custom designs and saved
+  design reports persist separately through `designStorage`; the active
+  simulation scenario remains in-memory).
 - Continuous coverage/time-series guarantees beyond configured sampling grids
   and intervals; greedy optimization is not a global optimality proof.
 - Instanced rendering for very large satellite constellations; markers remain
@@ -347,6 +367,7 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 | --- | --- |
 | `/` | Redirects to `/simulation` |
 | `/simulation` | Primary workspace: 3D Earth, nineteen visualization layers, satellites, ground stations, active/failed links, simulation controls, timeline, Inspect/Manage/Network context panel, satellite and station management, disruption workflow, event history, scenario selector, and the advanced Scenario panel |
+| `/design` | Engineering Design Laboratory: five stages for objectives/constraints, satellites and ground stations (including globe/map placement), orbits/network settings, isolated evaluation/disruptions/optimization, and reports/comparison/challenges, with a 3D design preview |
 | `/intelligence` | Infrastructure Intelligence workspace: Overview, Dependency Explorer, Vulnerability Assessment, Stress Testing, optional Network Topology, scenario investigation prompts, and 3D intelligence layer handoff |
 | `/experiments` | Compact experiment catalog: thirteen guided tracks built on the existing scenario registry with title, description, learning objective, difficulty, start action, live progress, and expandable configuration/instructions/results |
 | `/analytics` | Analysis and optimization workspace with a workspace switch: Analysis shows Overview, Bottlenecks, Compare, Time Series; Optimization shows Optimize and My Design |
@@ -431,7 +452,7 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 ## Project structure
 
 ```text
-app/                          Next.js routes (/, /simulation, /experiments, /analytics, /intelligence, /academy)
+app/                          Next.js routes (/, /simulation, /experiments, /analytics, /intelligence, /design, /academy)
 components/
   layout/                     AppShell, Sidebar, Navigation, Header, ModuleNotice
   education/                  ExplanationButton, ExplanationDialog, WhatAmILookingAt
@@ -454,6 +475,11 @@ components/
   intelligence/               IntelligenceWorkspace, OverviewPanel,
                               DependencyExplorerPanel, VulnerabilityAssessmentPanel,
                               StressTestingPanel, TopologyPanel, RecommendationList
+  design/                     DesignLaboratory, DesignScene, ObjectivesStage,
+                              InfrastructureStage, OrbitalNetworkStage, SimulateStage,
+                              EvaluateCompareStage, OrbitEditor, GeographicPicker,
+                              DesignOptimizerPanel, DesignReportView,
+                              DesignComparisonPanel, DesignChallengePanel, ui
   experiments/                ExperimentCatalog, ExperimentRibbon
   scenarios/                  ScenarioPanel, ScenarioTimeline, CongestionOverview
   onboarding/                 OnboardingDialog (non-modal, three starting paths)
@@ -475,6 +501,9 @@ lib/
                               stressTesting, topologyAnalysis, recommendations,
                               intelligenceEngine
     optimization/             candidates, optimizer, workerProtocol
+    design/                   designConfig, designObjectives, designEvaluation,
+                              designDisruptions, designOptimizer, designComparison,
+                              designChallenges
     shared/                   constants, random, units, validation, type re-exports
   scenarios/                  demonstrationConstellation, globalGroundNetwork,
                               disruptionExperiments, resilienceExperiment,
@@ -484,16 +513,18 @@ lib/
   tutorial/                   tutorialEngine, tutorialMissions, observation,
                               explanationRegistry, tutorialStorage
   format/                     time.ts, geo.ts (display-only formatting)
-  storage/                    StorageAdapter implementations and scenarioStorage
+  storage/                    StorageAdapter implementations, scenarioStorage, designStorage
   utils/cn.ts                 Conditional class-name helper
-workers/                      optimization.worker.ts
+workers/                      optimization.worker.ts, designEvaluation.worker.ts,
+                              designOptimizer.worker.ts
 store/                        simulationStore (clock + orchestrator + scenario),
                               interfaceStore, scenarioStore, analyticsStore,
-                              feedbackStore, tutorialStore
+                              feedbackStore, tutorialStore, designStore
 hooks/                        useSimulationClock, useSimulation, useSelectedEntity,
-                              useIntelligenceReport, useClientReady
+                              useIntelligenceReport, useDesignEvaluation,
+                              useDesignOptimization, useClientReady
 types/                        space, network, simulation, scenarios, analysis,
-                              intelligence, interface
+                              intelligence, design, interface
 tests/                        Vitest suites
 docs/                         Architecture, models, roadmap, decisions, UX audit
 public/assets/earth/          Local Earth textures + ATTRIBUTION.md
@@ -629,8 +660,10 @@ npm test
 | `tests/tutorialWorkflow.test.ts` | Complete five-mission workflow against the real simulation: scenario loads, satellite/link selection, real satellite disable and event history, baseline/analytics metrics, and real optimizer execution |
 | `tests/tutorialComponents.test.tsx` | Onboarding three paths, overlay validation/pause/skip/mission complete, explanation dialog and help panel inspect/search, inspector explanation access + real disable action, provider click recording on SimulationControls |
 | `tests/uxRedesign.test.tsx` | Accessible disclosure behavior, compact satellite inspector with collapsed advanced controls, simplified experiment discovery and mobile selector, Analysis/Optimization workspace tab grouping |
+| `tests/design.test.ts` | Satellite/station CRUD and immutability, orbit and geographic validation, versioned design/report persistence and corrupt-data handling, relative costs/budgets/capacity, constraint validation, deterministic isolated evaluation, coverage/network metrics, all seven disruption scenarios, objective formulas/weights/tradeoffs, saved-report comparison and condition warnings, heuristic optimizer limits/determinism/caps, design store save/open/duplicate/delete/report flow and explicit proposal staleness, active-simulation isolation, and all four engineering challenges solved from initial state through evaluation |
+| `tests/designWorkspace.test.tsx` | Five-stage Design Laboratory rendering, baseline startup, infrastructure editing, dirty/save state, challenge startup, fallback isolated evaluation to report view, and active-simulation isolation |
 
-Current result: **36 files, 374 tests, all passing.**
+Current result: **38 files, 390 tests, all passing.**
 
 ## Documentation
 
@@ -662,9 +695,9 @@ default Next.js preset (`npm run build`).
 
 ## Next development phase
 
-With Phase 8 complete, the next priorities are deterministic history/replay
-support for safe timeline scrubbing, optional persistence of custom designs/
-results and intelligence reports, instanced rendering for very large
-constellations, time-dependent stress/cascade modeling beyond single-instant
-isolated snapshots, and wider browser, accessibility, and deployment checks.
-See [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).
+With Phase 9 complete, the next priorities are deterministic history/replay
+support for safe timeline scrubbing, time-dependent stress/cascade modeling
+beyond single-instant isolated snapshots, elliptical/polar perturbations and
+constraint-aware capacity routing, instanced rendering for very large
+constellations, and wider browser, accessibility, and deployment checks. See
+[`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).

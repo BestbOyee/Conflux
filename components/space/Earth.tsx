@@ -80,9 +80,20 @@ const atmosphereFragmentShader = /* glsl */ `
   }
 `;
 
-export function Earth() {
+export interface EarthClockOverride {
+  epochUnixSeconds: number;
+  timeSeconds: number;
+}
+
+/**
+ * `clockOverride` lets presentation surfaces such as the Phase 9 design
+ * preview reuse the same Earth orientation model at a design epoch without
+ * touching the active simulation store. Omitted, it uses the active clock.
+ */
+export function Earth({ clockOverride = null }: { clockOverride?: EarthClockOverride | null } = {}) {
   const earthGroupRef = useRef<THREE.Group>(null);
-  const clock = useSimulationStore((state) => state.clock);
+  const storeClock = useSimulationStore((state) => state.clock);
+  const clock = clockOverride ?? storeClock;
   const showSurface = useInterfaceStore((state) => state.layerVisibility.earthSurface);
   const showAtmosphere = useInterfaceStore((state) => state.layerVisibility.atmosphere);
   const gl = useThree((state) => state.gl);

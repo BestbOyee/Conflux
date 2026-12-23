@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ChartNoAxesCombined,
+  DraftingCompass,
   FlaskConical,
   GraduationCap,
   Orbit,
@@ -31,6 +32,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { mode: "analysis", href: "/analytics", label: "Analysis", icon: ChartNoAxesCombined },
   { mode: "optimization", href: "/analytics", label: "Optimization", icon: SlidersHorizontal },
   { mode: "intelligence", href: "/intelligence", label: "Infrastructure Intelligence", icon: Radar },
+  { mode: "design", href: "/design", label: "Design Lab", icon: DraftingCompass },
 ];
 
 interface NavigationProps {
@@ -50,6 +52,9 @@ export function Navigation({ onNavigate }: NavigationProps) {
     }
     if (item.mode === "intelligence") {
       return pathname === "/intelligence" || pathname.startsWith("/intelligence/");
+    }
+    if (item.mode === "design") {
+      return pathname === "/design" || pathname.startsWith("/design/");
     }
     if (item.mode === "simulation" || item.mode === "infrastructure") {
       if (pathname !== "/simulation") return false;

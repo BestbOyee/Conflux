@@ -776,6 +776,115 @@ TutorialOverlay / AcademyCatalog / ExplanationDialog ◄──────┘
   updated for five advanced scenarios, six workspace modes, and the new
   `/intelligence` navigation link.
 
+## 6.5 Phase 9 — Engineering Design Laboratory
+
+### Boundary and data flow
+
+- **Contracts:** `types/design.ts` defines the serializable `EngineeringDesign`
+  (infrastructure using the existing `SatelliteDefinition`/`GroundStation` types,
+  budget, constraints, objectives, disruptions, and evaluation settings), saved
+  reports, evaluation report/check/sample/objective types, comparison rows,
+  optimization settings/result/actions, challenge definitions/evaluations, 3D
+  preview classification, and typed Web Worker request/response protocols.
+- **Pure design engine (`lib/simulation/design/`):**
+  - `designConfig.ts` — defaults, factories from scenarios/blank/challenge,
+    satellite and ground-station CRUD and validation, circular orbit field/preset
+    helpers, orbit display values, relative cost/capacity helpers, structure and
+    pre-evaluation validation, change classification against a baseline,
+    duplicate, and deterministic content fingerprint (timestamps excluded).
+  - `designObjectives.ts` — six objective definitions (coverage, connectivity,
+    resilience, capacity, cost-efficiency, balanced), explicit formulas,
+    normalized importance weights, objective values, scoring, and measured
+    tradeoff notes.
+  - `designDisruptions.ts` — selected disruption tests wrapping the existing
+    disruption/stress-testing models (single/multiple satellite failure, station
+    outage, interference, demand surge, simplified space weather, compound).
+  - `designEvaluation.ts` — isolated deterministic evaluation. It validates
+    first and returns an invalid report without simulating when validation
+    fails. Otherwise it converts the design to an immutable configuration, calls
+    `evaluateConfigurationAtTimes` and `runDisruptionTest`/selected disruption
+    helpers on fresh copies, reuses `computeIntelligenceReport`, checks budget/
+    count/structure and measured performance constraints, and assembles a
+    structured report (coverage, connectivity, capacity, resilience, disruption
+    before/after/restored metrics, vulnerabilities, suggestions, conditions,
+    reasons, tradeoffs, limitations). Progress callbacks report coarse stages.
+  - `designOptimizer.ts` + `designOptimizerText.ts` — deterministic greedy
+    hill-climbing with constraint-aware local search. Each iteration rebuilds a
+    finite action set from the current configuration using the Phase 5
+    candidate generator/action applicator plus phase-shifted copies, station
+    additions, orbit adjustments, capacity upgrades, and removals; evaluates
+    every candidate through the real isolated evaluation/disruption path; and
+    accepts the best improving feasible action under explicit evaluation and
+    iteration limits (defaults 80/4, hard caps 500/20). It returns the
+    best-feasible configuration found plus actions, improvements, tradeoffs,
+    limit reason, and the best-found-not-global-proof note; the input is never
+    mutated.
+  - `designComparison.ts` — row builder, equivalent-condition checks, advantages,
+    tradeoffs, and disruption comparisons from two stored reports.
+  - `designChallenges.ts` — four calibrated challenge definitions (fixed
+    thresholds/budgets/counts) whose `createInitialDesign` and `evaluate` derive
+    completion strictly from real reports.
+- **Workers and hooks:** `workers/designEvaluation.worker.ts` and
+  `workers/designOptimizer.worker.ts` run the pure functions off the main thread
+  and emit progress/result/error messages. `hooks/useDesignEvaluation.ts` and
+  `hooks/useDesignOptimization.ts` manage worker lifecycle, progress, and
+  cancellation; when `Worker` is unavailable they fall back to a main-thread
+  `setTimeout` task (`cancel` invalidates the run id). They never touch the
+  active simulation store.
+- **State and persistence:** `store/designStore.ts` owns the saved design/report
+  lists, the working draft, saved fingerprint for dirty tracking, latest
+  evaluation report, challenge evaluations, and the pending optimizer proposal.
+  `lib/storage/designStorage.ts` persists `{ version: 1, designs, reports }` at
+  `conflux.designs.v1` through the existing `StorageAdapter`, validates
+  envelopes on read, treats corrupt/foreign data as empty, reports write
+  failures as booleans, and removes a design's reports with it. Evaluation does
+  not save automatically; reports persist only through an explicit Save report
+  action. Editing the draft clears any pending optimizer proposal; applying a
+  proposal requires an explicit `acceptOptimizationProposal()` call and checks
+  the current draft fingerprint against the optimizer baseline.
+- **React workspace:** `/design` renders `components/design/DesignLaboratory.tsx`,
+  which hosts the five stages, design library/toolbar, warnings, progress/
+  cancel states, and scene panel. Stages are `ObjectivesStage` (identity, primary
+  objective, formulas, target regions/coverage definition, weights, budget/cost
+  model/constraints, live summary, challenge panel), `InfrastructureStage`
+  (satellite/station inventory, validation-safe editors, duplicate/remove/select,
+  placement), `OrbitalNetworkStage` (selected satellite orbit editor with
+  presets and calculated period/speed, plane grouping, inter-satellite links,
+  update interval), `SimulateStage` (pre-evaluation checks, evaluation settings,
+  disruption checkboxes, run/cancel, optimizer panel), and
+  `EvaluateCompareStage` (report, compare, and saved-report tabs). New shared
+  primitives live in `components/design/ui.tsx`; geographical placement uses
+  `GeographicPicker.tsx` (map click plus validated lat/lon fields).
+- **3D design preview:** `DesignScene.tsx` is a separate React Three Fiber
+  canvas driven by the draft, optional baseline and optimizer proposal, and a
+  preview-time slider; it does not use the active simulation state.
+  `Earth.tsx` gained an optional `clockOverride` prop (default behavior
+  unchanged). Positions/links/coverage come from the real circular propagator,
+  GMST/coordinate transforms, visibility/network model, and coverage sampling.
+  Satellites/stations are classified as existing, added, or modified against the
+  baseline; optimizer output is drawn as a violet proposed overlay. Globe
+  placement raycasts the Earth sphere and converts through the shared
+  geodetic/ECI transforms. Layer buttons use the shared presentation-only
+  `interfaceStore.layerVisibility` flags.
+- **Navigation and Academy:** `WorkspaceMode` includes `"design"`; `Navigation`
+  adds `/design` ("Design Lab") and `Header` adds its title. The explanation
+  registry adds ten Phase 9 concepts and workspace/panel interface explanations,
+  with contextual `ExplanationButton` chips in the lab.
+
+### Tests (Phase 9)
+
+- `tests/design.test.ts` — satellite/station CRUD and immutability, orbit and
+  geographic validation, storage envelope/corruption/failure, relative costs/
+  budgets/capacity, constraint validation, objective formulas/weights/tradeoffs,
+  deterministic isolated evaluation and active-simulation isolation, invalid
+  reports, seven disruption scenarios, comparison and equivalent-condition
+  checks, optimizer limits/determinism/caps and non-mutation, store save/open/
+  duplicate/delete/report flow and proposal staleness guard, challenge metadata,
+  and all four challenges solved from initial state through evaluation.
+- `tests/designWorkspace.test.tsx` — five-stage rendering, baseline startup,
+  infrastructure edit/save/dirty flow, challenge startup, fallback evaluation to
+  the structured report, and active-simulation isolation.
+
 ## 7. Performance strategy
 
 - High-frequency clock reads happen inside the R3F render loop without React
@@ -900,6 +1009,10 @@ TutorialOverlay / AcademyCatalog / ExplanationDialog ◄──────┘
     satellite inspector summary plus hidden advanced controls, experiment
     discovery/collapsed details/mobile selector, Analysis/Optimization workspace
     tab grouping.
+  - `tests/design.test.ts` — Phase 9 design engine, storage, optimizer,
+    comparison, challenge, and isolation coverage.
+  - `tests/designWorkspace.test.tsx` — Phase 9 workspace rendering, editing/
+    saving, challenge startup, and isolated evaluation flow.
 
 ## 9. Application shell and routes
 
@@ -910,6 +1023,7 @@ TutorialOverlay / AcademyCatalog / ExplanationDialog ◄──────┘
 | `/experiments` | Active | Compact experiment catalog: title, one-sentence description, learning objective, difficulty, start action, live progress; configuration, steps, and results behind disclosures; mobile track selector |
 | `/analytics` | Active | Analysis/Optimization workspace switch. Analysis shows Overview, Bottlenecks, Compare, and Time series; Optimization shows Optimize and My design. Detailed settings and charts use disclosures; 3D highlight/preview links return to `/simulation` |
 | `/intelligence` | Active | Infrastructure Intelligence workspace: Overview, Dependency Explorer, Vulnerability Assessment, Stress Testing, and optional Network Topology with evidence, propagation chains, tested/untested recommendations, and optional 3D layer handoff |
+| `/design` | Active | Engineering Design Laboratory: five stages for objectives/constraints, satellites and ground stations (with map/globe placement), orbits and network settings, isolated evaluation/disruptions/optimization, and reports/comparison/challenges, with a 3D design preview and browser-persisted designs/reports |
 | `/academy` | Active | CONFLUX Academy catalog: five guided missions, saved progress, resume/replay, linked registered scenarios, concept chips, reset progress |
 
 The shell is responsive: desktop shows a fixed 224 px sidebar, dominant

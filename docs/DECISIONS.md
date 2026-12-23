@@ -1032,3 +1032,37 @@ simulation continues. Topology coordinates are diagrammatic rather than
 geographic; the hidden gateway emerges from active visibility links, not a
 scripted reveal, and objective evaluation remains based on actual engine
 metrics.
+
+---
+
+## ADR-041 — Engineering Design Laboratory on the existing simulation engine
+
+**Date:** 2026-12-22 · **Status:** Accepted
+
+**Context:** Phase 9 must let users design custom space infrastructure,
+evaluate tradeoffs, test disruptions, optimize, compare alternatives, and
+complete engineering challenges without duplicating physics or mutating the
+active simulation.
+
+**Decision:** Model a design as a serializable engineering draft using the
+existing `SatelliteDefinition`/`GroundStation` types and converters to the
+existing `InfrastructureConfiguration`. Put pure design logic in
+`lib/simulation/design/` and reuse orbital mechanics, visibility, network,
+resilience/coverage, disruption testing, Infrastructure Intelligence, and the
+Phase 5 candidate generator/action applicator. Evaluate in isolated fresh
+copies with a deterministic fingerprint; run evaluation and greedy local-search
+optimization in Web Workers with progress/cancel and a main-thread fallback.
+Use the shared budget model in illustrative relative units, explicit objective
+formulas and normalized balanced weights, and fixed challenge criteria checked
+from real reports. Persist designs and saved reports separately in a versioned
+`conflux.designs.v1` browser envelope. The optimizer returns a best-found
+proposal only; Accept is explicit and guarded by the baseline fingerprint. The
+3D design preview owns a separate preview time via an optional `Earth` clock
+override and uses the draft only.
+
+**Consequences:** The lab produces technically grounded, reproducible results
+without changing active simulation or existing scenarios. Circular two-body
+orbits, coarse coverage sampling, unweighted grids, simplified relative costs
+and capacity allocation, deterministic disruption targets, and heuristic
+(non-global) optimization remain explicit limitations; saved data is
+browser-local and proposals are not persisted.

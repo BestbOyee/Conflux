@@ -44,6 +44,14 @@ const EVENT_TYPE_FLAGS: Readonly<Record<SimulationEventType, true>> = {
   DEMAND_SURGE_STARTED: true,
   DEMAND_SURGE_ENDED: true,
   SCENARIO_COMPLETED: true,
+  OPERATIONS_STARTED: true,
+  OPERATIONS_EVENT_SCHEDULED: true,
+  OPERATIONS_EVENT_CANCELLED: true,
+  OPERATIONS_POLICY_CHANGED: true,
+  OPERATIONS_DEMAND_CHANGED: true,
+  OPERATIONS_MISSION_SET: true,
+  OPERATIONS_MISSION_REMOVED: true,
+  OPERATIONS_DURATION_SET: true,
 };
 
 const EVENT_SOURCES: readonly SimulationEventSource[] = ["user", "scenario", "automatic"];

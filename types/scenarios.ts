@@ -1,8 +1,9 @@
-import type { GroundStation, SatelliteDefinition } from "./space";
+import type { GroundStation, OperationalStatus, SatelliteDefinition } from "./space";
 import type { NetworkConfiguration } from "./network";
 import type { ScenarioScheduledEvent, SimulationConfig } from "./simulation";
 import type { OrbitalCongestionConfig } from "./environment";
 import type { ResilienceExperimentDefinition } from "./analysis";
+import type { OperationsChallengeId, OperationsSetup } from "./operations";
 
 export type ScenarioObjectiveMetric =
   | "satelliteCount"
@@ -108,6 +109,12 @@ export interface ScenarioDefinition {
   resilienceExperiment?: ResilienceExperimentDefinition;
   /** Optional Phase 7 multi-stage advanced scenario metadata. */
   advancedScenario?: AdvancedScenarioDefinition;
+  /** Optional initial satellite statuses keyed by satellite id. */
+  initialSatelliteStatusBySatelliteId?: Record<string, OperationalStatus>;
+  /** Optional Phase 11 operations layer setup (duration, schedule, demand, missions). */
+  operationsSetup?: OperationsSetup;
+  /** Optional Phase 11 operational challenge id evaluated from simulation results. */
+  operationsChallengeId?: OperationsChallengeId;
 }
 
 /**

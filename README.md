@@ -12,43 +12,67 @@ failures, coverage, and resilience.
 The platform is built as a real simulation application, not an animated mockup.
 Every value shown to a user must come from a documented computational model.
 
-## Current status — Phase 9 (Engineering Design Laboratory, custom constellation builder, and infrastructure design optimization)
+## Current status — Phase 12 (Real-World Space Data Integration, Satellite Tracking, and Digital Twin Simulation)
 
-Phases 1–8 are complete: architecture/clock/Earth view, orbital mechanics,
+Phases 1–9 are complete: architecture/clock/Earth view, orbital mechanics,
 ground stations/visibility/dynamic network, typed disruptions/cascades with
 Experiments A–C, resilience/bottleneck/optimization/experiment D analytics, a
 cohesive responsive workspace with guided experiments/onboarding/progressive
-disclosure, CONFLUX Academy, four multi-stage advanced scenarios, and the
-Infrastructure Intelligence analytical layer.
+disclosure, CONFLUX Academy, four multi-stage advanced scenarios, the
+Infrastructure Intelligence analytical layer, and the Engineering Design
+Laboratory at `/design`.
 
-Phase 9 adds the **Engineering Design Laboratory** at `/design`: a five-stage
-workspace (Define Objectives, Build Infrastructure, Orbital & Network,
-Simulate & Test, Evaluate & Compare) for designing custom satellite
-constellations and ground-station networks on the existing satellite model and
-simulation engines. Users edit satellites and ground stations (including 3D
-globe and interactive map placement), set objectives, target regions,
-constraints, illustrative relative budgets, and disruption tests, then run
-deterministic isolated evaluations with progress/cancel and a constraint-aware
-greedy heuristic optimizer in Web Workers. Evaluation can never mutate the
-active simulation. Optimizer proposals are best-found (not global proofs) and
-are never applied without explicit Accept. Structured reports can be saved and
-compared under equivalent-condition warnings, four guided engineering
-challenges evaluate real completion criteria with debriefs, a dedicated 3D
-design preview distinguishes existing/added/modified/proposed infrastructure,
-and Academy explanations cover design concepts. See
-`docs/SIMULATION_MODELS.md` §4.7, `docs/ARCHITECTURE.md` §6.5, and
+Phase 11 added **Operations Control** at `/operations`: a simulated-time
+operations workspace that reuses the existing engine, clock, orchestrator,
+network graph, failure validation, scenarios, 3D viewport and storage, with a
+deterministic operations event scheduler, priority traffic allocation, five
+mission templates, rule-based warnings and isolated intervention tests,
+maintenance planning, analytics, four guided challenges, a six-step tutorial,
+and "Operate saved design" from the Design Lab. See
+[`docs/OPERATIONS.md`](docs/OPERATIONS.md).
+
+Phase 12 adds **Real-World Space** at `/real-world`: a working data pipeline for
+public satellite orbital data using CelesTrak GP/OMM (optional server-side
+Space-Track; a clearly labeled bundled offline snapshot; local TLE import),
+strict validation and deduplication, provenance and freshness labels, SGP4
+propagation via `satellite.js`, explicit TEME/ECI/ECEF/geodetic/scene
+transformations, a searchable/filterable catalog with 3D tracking and camera
+follow, observer look angles and refined approximate pass prediction with chart
+and sky-path views, orbital analytics from actual loaded records, side-by-side
+comparison with saved designs and custom configurations, an isolated Digital
+Twin simulation built on the existing engine with clearly labeled hypothetical
+assumptions, four guided experiments, and a six-step first-time introduction.
+Live external network retrieval could not be verified in the development
+environment; adapters are tested with injected responses and the workspace
+falls back to labeled cached data or the labeled bundled snapshot. See
+[`docs/REAL_WORLD_SPACE.md`](docs/REAL_WORLD_SPACE.md),
+`docs/SIMULATION_MODELS.md` §4.9, `docs/ARCHITECTURE.md` §6.7, and
 `docs/DEVELOPMENT_ROADMAP.md`.
 
 ### Working now
 
+- **Real-World Space (`/real-world`)**: public orbital catalog pipeline
+  (CelesTrak GP adapters, optional server-only Space-Track credentials, bundled
+  offline snapshot, local TLE import), validation/deduplication, provenance and
+  freshness (`REAL DATA`, `CALCULATED`, `SIMULATED`, `ASSUMED`), SGP4 propagation
+  (`satellite.js`) with Vallado reference-vector tests, shared Earth 3D scene
+  with category-colored markers and orbit paths, camera follow, playback time
+  controls, search/filter/sort, inspector, fresh/aging/stale/expired states,
+  observer look angles and approximate pass prediction (bisection + golden
+  section) with elevation chart, sky path and timeline, orbital distribution
+  analytics and population heatmap, comparison against saved designs/custom
+  configurations, and an isolated **Digital Twin Mode** built on the existing
+  engine with hypothetical capabilities, stations, disruptions, and reset
+  isolation. See [`docs/REAL_WORLD_SPACE.md`](docs/REAL_WORLD_SPACE.md).
 - **Cohesive aerospace console design system**: reusable background, surface,
   border, text, accent, status, spacing, typography, radius, panel, and motion
   tokens in `app/globals.css`; shared `.cf-panel`, `.cf-input`, `.cf-btn*`,
   `.cf-badge*`, and section-label primitives; status badges use labels, symbols,
   and color together.
-- **Seven workspace modes**: Simulation, Infrastructure, Experiments, Analysis,
-  Optimization, Infrastructure Intelligence, and Design Lab use one application
-  shell and shared state instead of duplicate pages. On desktop a compact
+- **Nine workspace modes**: Simulation, Infrastructure, Experiments, Analysis,
+  Optimization, Infrastructure Intelligence, Design Lab, Operations Control, and
+  Real-World Space use one application shell and shared state instead of duplicate
+  pages. On desktop a compact
   sidebar, simplified header, dominant viewport, compact control dock, and
   336 px contextual panel share one screen. Analysis and Optimization share
   `/analytics` with a workspace switch and show only the active group's tabs.
@@ -67,6 +91,23 @@ and Academy explanations cover design concepts. See
   classification, browser persistence (`conflux.designs.v1`), and Academy
   design explanations. All results are simplified model outputs; costs are
   relative illustrative units.
+- **Operations Control (`/operations`)**: simulated-time operations with a
+  deterministic event scheduler (satellite/station activation, outages and
+  restoration, maintenance windows with concurrency and budget checks, capacity
+  changes and upgrades, demand changes, power depletion, simplified
+  repositioning, space weather, generated completion events), chronological
+  and same-time deterministic ordering, pause/acceleration/reset behavior,
+  strict-priority/proportional/throughput traffic allocation across emergency,
+  critical-infrastructure, navigation-timing, scientific and general demand,
+  five mission templates with real-telemetry evaluation, deterministic warnings
+  and recommendations, isolated tested interventions with explicit apply only,
+  six transparent resource budget categories, maintenance previews with
+  alternatives, operational analytics, four guided challenges
+  (`ops-72h-communications`, `ops-emergency-activation`,
+  `ops-maintenance-without-blackout`, `ops-resource-allocation-crisis`), and a
+  six-step guided tutorial. Failures are revalidated live and never execute
+  twice; the end of the operational period auto-pauses the clock. All models
+  are simplified and documented in [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
 - **Infrastructure Intelligence workspace (`/intelligence`)**: Overview
   (health, critical components, main vulnerabilities, capacity bottlenecks,
   network summary, tested recommendations), Dependency Explorer (typed direct,
@@ -321,8 +362,18 @@ and Academy explanations cover design concepts. See
   and intervals; greedy optimization is not a global optimality proof.
 - Instanced rendering for very large satellite constellations; markers remain
   individual meshes rendered from engine positions.
+- Real spacecraft telemetry, operational status/health, communication capacity,
+  and actual network links. Public orbital data does not contain these, and
+  Real-World Space never fabricates them; Digital Twin capabilities are
+  explicitly labeled hypothetical assumptions.
+- TEME→J2000/GCRF conversion, WGS-84 ellipsoidal geodetic conversion, and
+  eccentric SGP4 motion inside the Digital Twin engine (it uses an equivalent
+  circular orbit derived from the real elements).
+- Verified live CelesTrak/Space-Track network access in the development
+  environment; the adapters support live retrieval and are tested with injected
+  responses, while failures fall back to labeled cache/bundled data.
 
-See `docs/DEVELOPMENT_ROADMAP.md` for Phase 7 completed items and limitations.
+See `docs/DEVELOPMENT_ROADMAP.md` for completed phases and limitations.
 
 ## Technology stack
 
@@ -338,8 +389,9 @@ See `docs/DEVELOPMENT_ROADMAP.md` for Phase 7 completed items and limitations.
 | Testing | Vitest 5, jsdom, React Testing Library (component and unit tests) |
 | Quality | ESLint 10 (`eslint-config-next` core-web-vitals + TypeScript), `tsc --noEmit` |
 | Persistence | Browser localStorage behind a `StorageAdapter` interface |
+| Orbital data / propagation | Public GP/OMM data via server-side Next.js API route (`satellite.js` SGP4; optional server-only Space-Track credentials; bundled offline fallback) |
 
-No backend, authentication, paid API, or external runtime asset host is used.
+No user accounts, paid APIs, or external runtime asset host are required. One optional server-side catalog API route (`/api/real-world/catalog`) reads public GP data; if it cannot reach the provider it returns labeled cached or bundled data. Optional Space-Track credentials stay on the server.
 
 ## Requirements
 
@@ -367,11 +419,14 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 | --- | --- |
 | `/` | Redirects to `/simulation` |
 | `/simulation` | Primary workspace: 3D Earth, nineteen visualization layers, satellites, ground stations, active/failed links, simulation controls, timeline, Inspect/Manage/Network context panel, satellite and station management, disruption workflow, event history, scenario selector, and the advanced Scenario panel |
-| `/design` | Engineering Design Laboratory: five stages for objectives/constraints, satellites and ground stations (including globe/map placement), orbits/network settings, isolated evaluation/disruptions/optimization, and reports/comparison/challenges, with a 3D design preview |
+| `/operations` | Operations Control: dominant 3D viewport, six-metric overview, and tabs for missions, schedule/timeline, assets, maintenance, communication resources, decision support, operational analytics, and guided operations challenges |
+| `/real-world` | Real-World Space: satellite catalog with SGP4 propagation, 3D tracking and orbit paths, provenance/freshness, observer pass prediction, orbital analytics, design comparison, Digital Twin Mode, four guided experiments, and a first-time introduction |
+| `/api/real-world/catalog` | Server-only catalog endpoint (`source=celestrak\|spacetrack\|bundled-snapshot`, `refresh=1` optional); keeps credentials server-side and returns provenance/freshness/fallback state |
+| `/design` | Engineering Design Laboratory: five stages for objectives/constraints, satellites and ground stations (including globe/map placement), orbits/network settings, isolated evaluation/disruptions/optimization, and reports/comparison/challenges, with a 3D design preview and "Operate saved design" handoff |
 | `/intelligence` | Infrastructure Intelligence workspace: Overview, Dependency Explorer, Vulnerability Assessment, Stress Testing, optional Network Topology, scenario investigation prompts, and 3D intelligence layer handoff |
 | `/experiments` | Compact experiment catalog: thirteen guided tracks built on the existing scenario registry with title, description, learning objective, difficulty, start action, live progress, and expandable configuration/instructions/results |
 | `/analytics` | Analysis and optimization workspace with a workspace switch: Analysis shows Overview, Bottlenecks, Compare, Time Series; Optimization shows Optimize and My Design |
-| `/academy` | CONFLUX Academy: five interactive guided missions using the real simulation and registered scenarios, saved progress, resume/replay, concept explanations, and reset progress |
+| `/academy` | CONFLUX Academy: five core interactive guided missions plus the Operations Control tutorial using the real simulation and registered scenarios, saved progress, resume/replay, concept explanations, and reset progress |
 
 ### Try it
 
@@ -449,10 +504,30 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
     recommendation with the baseline under equivalent conditions. Use
     **Bottlenecks** for 3D highlighting and **Time Series** to inspect sampling.
 
+13. Open `/operations`. The assets tab shows the operational picture; use the
+    tabs to create a mission, schedule an event, plan maintenance, adjust
+    demand/allocation policy, review warnings and tested interventions, read
+    analytics, or load one of the four guided Operations Challenges. The
+    **Guided tutorial** button walks through inspecting status, creating a
+    mission, scheduling an event, advancing time, responding to a warning, and
+    evaluating a mission. If you start from `/design`, use **Operate saved
+    design** to operate a working-scenario copy without overwriting the saved
+    design.
+14. Open `/real-world`. Accept or skip the six-step introduction; the catalog
+    loads from CelesTrak, or shows a clearly labeled cached/bundled fallback if
+    the provider is unreachable. Search/filter the catalog, select a satellite
+    to see its sourced elements and CALCULATED SGP4 position, use **Follow** and
+    the playback controls, open **Passes** for an observer and predict passes,
+    open **Analytics** to explore actual distributions, open **Compare** to
+    compare real satellites against a saved design or custom configuration, and
+    open **Digital Twin** to load selected satellites and hypothetical stations
+    into an isolated simulation, disable a satellite, and observe SIMULATED
+    metrics. Use the four guided experiments to see progress from real actions.
+
 ## Project structure
 
 ```text
-app/                          Next.js routes (/, /simulation, /experiments, /analytics, /intelligence, /design, /academy)
+app/                          Next.js routes (/, /simulation, /experiments, /analytics, /intelligence, /design, /operations, /real-world, /academy) and server API route app/api/real-world/catalog
 components/
   layout/                     AppShell, Sidebar, Navigation, Header, ModuleNotice
   education/                  ExplanationButton, ExplanationDialog, WhatAmILookingAt
@@ -479,7 +554,16 @@ components/
                               InfrastructureStage, OrbitalNetworkStage, SimulateStage,
                               EvaluateCompareStage, OrbitEditor, GeographicPicker,
                               DesignOptimizerPanel, DesignReportView,
-                              DesignComparisonPanel, DesignChallengePanel, ui
+                              DesignComparisonPanel,
+  operations/                 OperationsWorkspace, AssetsPanel, SchedulePanel,
+                              MaintenancePanel, MissionPanel, ResourcesPanel,
+                              SupportPanel, AnalyticsPanel, ChallengesPanel,
+                              InterventionOutcomeCard, ui
+  real-world/                 RealWorldWorkspace, RealWorldScene, CatalogPanel,
+                              SelectedSatelliteInspector, PassesPanel,
+                              AnalyticsPanel, ComparePanel, DigitalTwinScene,
+                              DigitalTwinPanel, ExperimentsPanel, SourcePanel,
+                              RealWorldIntro, ui (shared labels/format helpers)
   experiments/                ExperimentCatalog, ExperimentRibbon
   scenarios/                  ScenarioPanel, ScenarioTimeline, CongestionOverview
   onboarding/                 OnboardingDialog (non-modal, three starting paths)
@@ -510,8 +594,22 @@ lib/
                               advancedScenarios, scenarioEvaluation,
                               guidedExperiments, experimentProgress,
                               intelligenceFocus, scenarioRegistry
-  tutorial/                   tutorialEngine, tutorialMissions, observation,
-                              explanationRegistry, tutorialStorage
+  operations/                 core (config, events, state, event scheduler),
+                              resources (demand model, communication allocator,
+                              resource manager), maintenance, analytics, missions,
+                              decision-support, challenges
+  real-world/                 catalog (records, search), data-sources (adapters,
+                              bundled snapshot), ingestion (GP/TLE parsers,
+                              validator, cache, ingestion service), propagation
+                              (satellite.js SGP4, coordinate transforms, service),
+                              tracking (observer geometry, pass predictor,
+                              tracker, playback clock), provenance (source,
+                              freshness), analytics, comparison, digital-twin
+                              (factory, assumptions, isolated manager),
+                              experiments, intro
+  tutorial/                   tutorialEngine, tutorialMissions, operationsTutorialMission,
+                              allTutorialMissions, observation, explanationRegistry,
+                              tutorialStorage
   format/                     time.ts, geo.ts (display-only formatting)
   storage/                    StorageAdapter implementations, scenarioStorage, designStorage
   utils/cn.ts                 Conditional class-name helper
@@ -519,12 +617,13 @@ workers/                      optimization.worker.ts, designEvaluation.worker.ts
                               designOptimizer.worker.ts
 store/                        simulationStore (clock + orchestrator + scenario),
                               interfaceStore, scenarioStore, analyticsStore,
-                              feedbackStore, tutorialStore, designStore
+                              feedbackStore, tutorialStore, designStore,
+                              operationsStore, realWorldStore
 hooks/                        useSimulationClock, useSimulation, useSelectedEntity,
                               useIntelligenceReport, useDesignEvaluation,
                               useDesignOptimization, useClientReady
 types/                        space, network, simulation, scenarios, analysis,
-                              intelligence, design, interface
+                              intelligence, design, operations, realWorld, interface
 tests/                        Vitest suites
 docs/                         Architecture, models, roadmap, decisions, UX audit
 public/assets/earth/          Local Earth textures + ATTRIBUTION.md
@@ -604,6 +703,30 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
   resolution at the 2026 epoch), which leaves sub-millimeter position jitter
   over an orbit.
 
+**Real-World Space (Phase 12)**
+
+- Public orbital data is retrieved through adapters (CelesTrak GP by default,
+  optional Space-Track with server-only credentials, a fixed bundled offline
+  snapshot, or local TLE import). Element age ≤2 h is current, ≤72 h aging, and
+  >72 h stale; propagation warns after 7 days and is refused after 30 days.
+- SGP4 uses `satellite.js` on TEME elements. TEME is treated as CONFLUX ECI
+  without a TEME→J2000/GCRF rotation; ECEF uses the existing GMST model; geodetic
+  coordinates use the existing spherical Earth (6,371 km). Real positions are
+  CALCULATED, not live measurements.
+- Real satellites do not expose capacity, power, operational status, priorities,
+  or network links. Comparison coverage is a single-instant geometric fraction
+  on a 30° grid at ≥10° elevation. Pass prediction samples 30 s by default, then
+  refines rise/set with bisection and maximum elevation with golden-section
+  search; it is geometric, approximate visibility only.
+- Digital Twin Mode initializes from real orbital geometry as an equivalent
+  circular orbit (preserving semi-major axis, inclination, and RAAN, with mean
+  anomaly advanced to the Twin epoch), then runs the existing engine with
+  ASSUMED capabilities (defaults: 500 Mbps satellite capacity, 3,000 km range,
+  400 Wh battery, 120 W consumption, 180 W generation, 60 Wh threshold; stations
+  800 Mbps, 3,000 km, 10° minimum elevation; inter-satellite links on). It is
+  isolated from the catalog, source records, saved designs, scenarios, and the
+  default simulation. See [`docs/REAL_WORLD_SPACE.md`](docs/REAL_WORLD_SPACE.md).
+
 **Illustrative only (not simulation)**
 
 - Scene sunlight direction (fixed; not a solar ephemeris).
@@ -662,8 +785,19 @@ npm test
 | `tests/uxRedesign.test.tsx` | Accessible disclosure behavior, compact satellite inspector with collapsed advanced controls, simplified experiment discovery and mobile selector, Analysis/Optimization workspace tab grouping |
 | `tests/design.test.ts` | Satellite/station CRUD and immutability, orbit and geographic validation, versioned design/report persistence and corrupt-data handling, relative costs/budgets/capacity, constraint validation, deterministic isolated evaluation, coverage/network metrics, all seven disruption scenarios, objective formulas/weights/tradeoffs, saved-report comparison and condition warnings, heuristic optimizer limits/determinism/caps, design store save/open/duplicate/delete/report flow and explicit proposal staleness, active-simulation isolation, and all four engineering challenges solved from initial state through evaluation |
 | `tests/designWorkspace.test.tsx` | Five-stage Design Laboratory rendering, baseline startup, infrastructure editing, dirty/save state, challenge startup, fallback isolated evaluation to report view, and active-simulation isolation |
+| `tests/operationsScheduler.test.ts` | Operations scheduler simulated-time ordering, same-time tie breaking, no duplicate execution, live validation failures, cancellation, pause/acceleration, orchestrator auto-pause and reset |
+| `tests/operationsAssets.test.ts` | Satellite activation/deactivation, power depletion and maintenance, station outage/restoration, simplified repositioning and capacity changes |
+| `tests/operationsResources.test.ts` | Strict-priority/proportional/throughput allocation, overloaded links, unserved demand, demand/policy edits, budget categories and maintenance previews |
+| `tests/operationsMissions.test.ts` | Five mission templates, validation, deterministic real-window evaluation, success/failure and scheduled/active states |
+| `tests/operationsDecisionSupport.test.ts` | Real-state warnings, deterministic recommendations, isolated intervention tests, explicit apply and unsupported intervention handling |
+| `tests/operationsChallenges.test.ts` | Four challenge definitions/scenarios, live evaluation, real Challenge 2 completion and Challenge 1 baseline failure |
+| `tests/operationsIntegration.test.ts` | Operations store actions, demand seeding, reset, saved-design preservation, existing scenario compatibility and the operations tutorial |
+| `tests/realWorldIngestion.test.ts` | OMM/GP and TLE parsing, checksum rejection, validation/deduplication, provenance, freshness thresholds, cache reuse, per-source cache isolation, CelesTrak/Space-Track adapter behavior (injected fetch, server-only credentials), bundled fallback, search/filter/sort |
+| `tests/realWorldPropagation.test.ts` | Official Vallado SGP4 reference vectors (00005 at 0/360/720 min; 04632 at 0/−5,184 min), epoch/Unix time, expired/invalid errors, coordinate conversions, accuracy warnings, batch safety and trajectory sampling |
+| `tests/realWorldTracking.test.ts` | ENU elevation/azimuth/range, thresholds and validation, SGP4 look-angle consistency, pass rise/set bisection and max elevation, cadence stability, polar no-pass geometry, expired-data notes and playback clock |
+| `tests/realWorldTwinExperiments.test.ts` | Analytics distributions/groups, geometric comparison with saved and custom designs, equivalent-circular conversion, Digital Twin assumptions/engine/isolation/reset/actions, experiment progress and six-step intro |
 
-Current result: **38 files, 390 tests, all passing.**
+Current result: **49 files, 471 tests, all passing.**
 
 ## Documentation
 
@@ -673,6 +807,13 @@ Current result: **38 files, 390 tests, all passing.**
   flow, rendering and persistence design.
 - [`docs/SIMULATION_MODELS.md`](docs/SIMULATION_MODELS.md) — math, frames,
   units, assumptions, limitations, and planned models.
+- [`docs/OPERATIONS.md`](docs/OPERATIONS.md) — Phase 11 Operations Control
+  architecture, scheduler, allocation, missions, maintenance, decision support,
+  analytics, challenges, simplifications, and limitations.
+- [`docs/REAL_WORLD_SPACE.md`](docs/REAL_WORLD_SPACE.md) — Phase 12 real-world
+  sources, ingestion/caching/freshness, SGP4 and reference validation,
+  coordinates, pass prediction, comparison, Digital Twin assumptions/isolation,
+  labels, limitations, and commands.
 - [`docs/SCENARIOS.md`](docs/SCENARIOS.md) — Phase 7/8 scenario reference (including The Hidden Bottleneck),
   disruption-model assumptions/limitations, objectives/results, and how to add
   registered scenarios.
@@ -689,15 +830,21 @@ Earth imagery. See [`public/assets/earth/ATTRIBUTION.md`](public/assets/earth/AT
 
 ## Deployment
 
-The app is a standard Next.js application with no server-side data sources,
-environment variables, or external services. It deploys to Vercel with the
-default Next.js preset (`npm run build`).
+The app is a standard Next.js application that deploys to Vercel with the
+default Next.js preset (`npm run build`). The only server-side route is
+`/api/real-world/catalog`, which retrieves public GP data with a per-source
+in-memory 2-hour cache and falls back to labeled bundled data on failure.
+Optional `SPACETRACK_USERNAME` and `SPACETRACK_PASSWORD` environment variables
+enable Space-Track on the server only; never expose them with a `NEXT_PUBLIC_`
+prefix. No paid API or external runtime asset host is required.
 
 ## Next development phase
 
-With Phase 9 complete, the next priorities are deterministic history/replay
-support for safe timeline scrubbing, time-dependent stress/cascade modeling
-beyond single-instant isolated snapshots, elliptical/polar perturbations and
-constraint-aware capacity routing, instanced rendering for very large
-constellations, and wider browser, accessibility, and deployment checks. See
+With Phase 12 complete, the next priorities are deterministic history/replay
+support for timeline scrubbing, live-source integration testing and provider
+health/rate-limit handling, TEME→J2000/GCRF and WGS-84 refinements, optional
+eccentric SGP4 motion in Digital Twin simulations, large-catalog
+pagination/virtualization and GPU instancing, richer operational models
+(delta-v maneuvering, maintenance condition, queues/routing), and wider
+browser/accessibility checks. See
 [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).

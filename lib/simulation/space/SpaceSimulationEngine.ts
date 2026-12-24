@@ -81,6 +81,37 @@ import {
   type SatelliteChanges,
 } from "./satellites";
 import { propagateOrbit, type OrbitState } from "./orbitalMechanics";
+import { buildOperationsTelemetrySample } from "@/lib/operations/analytics/OperationalMetrics";
+import {
+  createOperationsRunState,
+  createOperationsRunStateFromSetup,
+  isDemandAllocationPolicy,
+  isDemandPriority,
+  normalizeOperationsRunState,
+} from "@/lib/operations/core/OperationsState";
+import {
+  computeMaintenanceCostUnits,
+  getDueOperationsEvents,
+  getOperationsEventBudgetCost,
+  parseScheduledOperationsEvent,
+  validateOperationsEventExecution,
+} from "@/lib/operations/core/OperationsEventScheduler";
+import {
+  createScheduledOperationsEvent,
+  operationsCompletionEventId,
+  operationsSimulationEventId,
+} from "@/lib/operations/core/OperationsEvent";
+import {
+  OPERATIONS_MAX_DURATION_SECONDS,
+  OPERATIONS_MIN_DURATION_SECONDS,
+} from "@/lib/operations/core/OperationsConfig";
+import { validateMissionDefinition } from "@/lib/operations/missions/Mission";
+import type {
+  ActiveMaintenanceWindow,
+  OperationsRunState,
+  OperationsScheduledEvent,
+  OperationsSetup,
+} from "@/types/operations";
 import type {
   CommunicationInterferenceEffect,
   DemandSurgeEffect,
@@ -114,8 +145,14 @@ export interface SpaceScenarioInput {
   failedLinkIds?: readonly string[];
   /** Optional initial battery energy overrides keyed by satellite id. Watt-hours. */
   initialSatellitePowerWhBySatelliteId?: Readonly<Record<string, number>>;
+  /** Optional initial runtime statuses keyed by satellite id. Defaults to operational. */
+  initialSatelliteStatusBySatelliteId?: Readonly<Record<string, Satellite["status"]>>;
   /** Optional advanced-scenario schedule/observation state. */
   scenarioRun?: ScenarioRunState | null;
+  /** Optional operations setup used to initialize the operations layer at t = 0. */
+  operationsSetup?: OperationsSetup | null;
+  /** Optional prebuilt operations run state (takes precedence over operationsSetup). */
+  operations?: OperationsRunState | null;
 }
 
 export interface SpaceSimulationEngineOptions {
@@ -218,6 +255,17 @@ export function createSpaceInitialState(
     }
     target.currentPowerWh = powerWh;
   }
+  const initialStatus = input.initialSatelliteStatusBySatelliteId ?? {};
+  for (const [satelliteId, status] of Object.entries(initialStatus)) {
+    const target = satellites.find((satellite) => satellite.id === satelliteId);
+    if (target === undefined) {
+      throw new RangeError(`initialSatelliteStatusBySatelliteId references unknown satellite "${satelliteId}".`);
+    }
+    if (status !== "operational" && status !== "degraded" && status !== "offline") {
+      throw new RangeError(`initialSatelliteStatusBySatelliteId["${satelliteId}"] has an unknown status.`);
+    }
+    target.status = status;
+  }
 
   const groundStations = (input.groundStations ?? []).map((station) => {
     assertValidGroundStation(station);
@@ -237,6 +285,16 @@ export function createSpaceInitialState(
   }
 
   const base = createEmptySimulationState(config);
+  let operations: OperationsRunState | null = null;
+  if (input.operations !== undefined && input.operations !== null) {
+    operations = normalizeOperationsRunState(input.operations);
+  } else if (input.operationsSetup !== undefined && input.operationsSetup !== null) {
+    operations = createOperationsRunStateFromSetup(input.operationsSetup, {
+      scenarioId: input.id ?? "sandbox",
+      label: input.id ?? "Sandbox",
+      interSatelliteLinksEnabled: false,
+    });
+  }
   return {
     ...base,
     scenarioId: input.id,
@@ -247,6 +305,7 @@ export function createSpaceInitialState(
     scenarioRun: input.scenarioRun === undefined || input.scenarioRun === null
       ? null
       : cloneScenarioRunState(input.scenarioRun),
+    operations,
   };
 }
 
@@ -275,6 +334,57 @@ function uniqueSorted(values: Iterable<string>): string[] {
 
 function describeReason(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+}
+
+
+function describeOperationsTargetError(
+  event: OperationsScheduledEvent,
+  state: SimulationState,
+): string | null {
+  if (event.type === "increased-communication-demand") {
+    const node = event.parameters.node;
+    if (node.kind === "satellite") {
+      return state.satellites.some((satellite) => satellite.id === node.id)
+        ? null
+        : `Demand target satellite "${node.id}" does not exist.`;
+    }
+    return state.groundStations.some((station) => station.id === node.id)
+      ? null
+      : `Demand target ground station "${node.id}" does not exist.`;
+  }
+  if (event.targetKind === "satellite") {
+    if (!state.satellites.some((satellite) => satellite.id === event.targetId)) {
+      return `Satellite "${event.targetId}" does not exist.`;
+    }
+  } else if (event.targetKind === "ground-station") {
+    if (!state.groundStations.some((station) => station.id === event.targetId)) {
+      return `Ground station "${event.targetId}" does not exist.`;
+    }
+  }
+  if (event.type === "space-weather" && event.parameters.affectedSatelliteIds !== null) {
+    for (const satelliteId of event.parameters.affectedSatelliteIds) {
+      if (!state.satellites.some((satellite) => satellite.id === satelliteId)) {
+        return `Satellite "${satelliteId}" does not exist.`;
+      }
+    }
+  }
+  return null;
+}
+
+function operationsSimulationEventSource(
+  event: OperationsScheduledEvent,
+): "user" | "scenario" | "automatic" {
+  return event.source;
+}
+
+function formatSimulatedDuration(seconds: number): string {
+  const safe = Math.max(0, seconds);
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const secs = Math.floor(safe % 60);
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${secs}s`;
+  return `${secs}s`;
 }
 
 function createEnvironmentalEndEvent(effect: EnvironmentalEffect): SimulationEvent {
@@ -433,14 +543,30 @@ export class SpaceSimulationEngine implements SimulationEngine {
   step(dtSeconds: number): void {
     const state = this.requireState();
     assertFinitePositive(dtSeconds, "dtSeconds");
-    // A completed scenario is frozen at its completion boundary so results and
-    // objectives stay consistent. User interventions still apply at that time.
+    // A completed scenario or operations run is frozen at its completion
+    // boundary so results and objectives stay consistent.
     if (state.scenarioRun?.completed === true) return;
+    const operationsAtStart = state.operations ?? null;
+    if (operationsAtStart?.completed === true) return;
+    if (
+      operationsAtStart !== null &&
+      state.simulationTimeSeconds + 1e-9 >= operationsAtStart.durationSimSeconds
+    ) {
+      this.state = this.completeOperationsRun(this.refreshNetwork(state));
+      return;
+    }
     let effectiveDtSeconds = dtSeconds;
     if (state.scenarioRun !== null) {
       const remaining = state.scenarioRun.durationSimSeconds - state.simulationTimeSeconds;
       if (remaining > 1e-9 && effectiveDtSeconds > remaining) {
         effectiveDtSeconds = remaining;
+      }
+    }
+    if (operationsAtStart !== null) {
+      const remainingOperations =
+        operationsAtStart.durationSimSeconds - state.simulationTimeSeconds;
+      if (remainingOperations > 1e-9 && effectiveDtSeconds > remainingOperations) {
+        effectiveDtSeconds = remainingOperations;
       }
     }
 
@@ -481,6 +607,7 @@ export class SpaceSimulationEngine implements SimulationEngine {
     // Scenario progression and environmental recovery run on simulated time.
     nextState = this.processScheduledScenarioEvents(nextState, simulationTimeSeconds);
     nextState = this.processDueEnvironmentalEffectExpiries(nextState, simulationTimeSeconds);
+    nextState = this.processDueOperationsEvents(nextState, simulationTimeSeconds);
     nextState = this.processScenarioCompletion(nextState, simulationTimeSeconds);
 
     if (newlyDepletedSatelliteIds.length > 0) {
@@ -510,7 +637,7 @@ export class SpaceSimulationEngine implements SimulationEngine {
           nextState = processed.state;
         }
       }
-      this.state = nextState;
+      this.state = this.finalizeOperationsState(nextState);
       return;
     }
 
@@ -522,6 +649,7 @@ export class SpaceSimulationEngine implements SimulationEngine {
     } else {
       this.state = this.observeScenarioState(nextState);
     }
+    this.state = this.finalizeOperationsState(this.state);
   }
 
   /** Process scenario-scheduled events whose simulated time or dependencies are satisfied. */
@@ -717,7 +845,12 @@ export class SpaceSimulationEngine implements SimulationEngine {
     if (!processed.accepted) {
       return processed;
     }
-    this.state = processed.state;
+    let next = processed.state;
+    if (next.operations !== null && next.operations !== undefined) {
+      next = this.processDueOperationsEvents(next, next.simulationTimeSeconds);
+      next = this.finalizeOperationsState(next);
+    }
+    this.state = next;
     return { accepted: true };
   }
 
@@ -737,11 +870,21 @@ export class SpaceSimulationEngine implements SimulationEngine {
   }
 
   private prepareState(initialState: SimulationState): SimulationState {
-    const normalized = normalizeInitialState(initialState);
+    const normalizedBase = normalizeInitialState(initialState);
+    const normalized =
+      normalizedBase.operations === null || normalizedBase.operations === undefined
+        ? normalizedBase
+        : {
+            ...normalizedBase,
+            operations: {
+              ...normalizedBase.operations,
+              interSatelliteLinksEnabled: this.interSatelliteLinksEnabled,
+            },
+          };
     this.lastNetworkUpdateSimSeconds = normalized.simulationTimeSeconds;
     const refreshed = this.refreshNetwork(normalized);
     const baselineMetrics = refreshed.metrics === null ? null : { ...refreshed.metrics };
-    return {
+    const observed: SimulationState = {
       ...refreshed,
       baselineMetrics,
       scenarioRun:
@@ -755,6 +898,12 @@ export class SpaceSimulationEngine implements SimulationEngine {
               refreshed.environmentalEffects.length,
             ),
     };
+    if (observed.operations === null || observed.operations === undefined) {
+      return observed;
+    }
+    let prepared = this.processDueOperationsEvents(observed, observed.simulationTimeSeconds);
+    prepared = this.finalizeOperationsState(prepared);
+    return prepared;
   }
 
   /**
@@ -763,6 +912,7 @@ export class SpaceSimulationEngine implements SimulationEngine {
    */
   private refreshNetwork(state: SimulationState): SimulationState {
     const unixSeconds = state.epochUnixSeconds + state.simulationTimeSeconds;
+    const operations = state.operations ?? null;
     const result = computeNetwork({
       satellites: state.satellites,
       groundStations: state.groundStations,
@@ -771,6 +921,14 @@ export class SpaceSimulationEngine implements SimulationEngine {
       failedLinkIds: state.failedLinkIds,
       demandByNodeKey: state.demandByNodeKey,
       environmentalEffects: state.environmentalEffects ?? [],
+      ...(operations !== null
+        ? {
+            operationsAllocation: {
+              policy: operations.allocationPolicy,
+              demandByNodeKeyByPriority: operations.demandByNodeKeyByPriority,
+            },
+          }
+        : {}),
     });
     this.lastNetworkUpdateSimSeconds = state.simulationTimeSeconds;
     return {
@@ -975,11 +1133,988 @@ export class SpaceSimulationEngine implements SimulationEngine {
         return this.applyDemandSurgeEnded(state, event);
       case "SCENARIO_COMPLETED":
         return this.applyScenarioCompleted(state, event);
+      case "OPERATIONS_STARTED":
+        return this.applyOperationsStarted(state, event);
+      case "OPERATIONS_EVENT_SCHEDULED":
+        return this.applyOperationsEventScheduled(state, event);
+      case "OPERATIONS_EVENT_CANCELLED":
+        return this.applyOperationsEventCancelled(state, event);
+      case "OPERATIONS_POLICY_CHANGED":
+        return this.applyOperationsPolicyChanged(state, event);
+      case "OPERATIONS_DEMAND_CHANGED":
+        return this.applyOperationsDemandChanged(state, event);
+      case "OPERATIONS_MISSION_SET":
+        return this.applyOperationsMissionSet(state, event);
+      case "OPERATIONS_MISSION_REMOVED":
+        return this.applyOperationsMissionRemoved(state, event);
+      case "OPERATIONS_DURATION_SET":
+        return this.applyOperationsDurationSet(state, event);
       default:
         return reject(
           `Event type ${String((event as { type?: unknown }).type)} is not supported by the space engine.`,
         );
     }
+  }
+
+
+  // -------------------------------------------------------------------------
+  // Phase 11 operations layer controls
+  // -------------------------------------------------------------------------
+
+  private applyOperationsStarted(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "OPERATIONS_STARTED" }>,
+  ): ApplyOutcome {
+    if (state.operations !== undefined && state.operations !== null) {
+      return reject("The operations layer is already active.");
+    }
+    const payload = event.payload;
+    if (payload.durationSimSeconds <= event.occurredAtSimSeconds + 1e-9) {
+      return reject("Operations duration must extend beyond the current simulation time.");
+    }
+    let run: OperationsRunState;
+    try {
+      run = createOperationsRunState({
+        id: payload.runId,
+        label: payload.label,
+        durationSimSeconds: payload.durationSimSeconds,
+        budgetTotalUnits: payload.budgetTotalUnits,
+        telemetryIntervalSeconds: payload.telemetryIntervalSeconds,
+        allocationPolicy: payload.allocationPolicy,
+        challengeId: payload.challengeId ?? null,
+        interSatelliteLinksEnabled: this.interSatelliteLinksEnabled,
+        startedAtSimSeconds: event.occurredAtSimSeconds,
+      });
+    } catch (error) {
+      return reject(error instanceof Error ? error.message : "Operations start parameters are invalid.");
+    }
+    return {
+      accepted: true,
+      nextState: { ...state, operations: run },
+      targetKind: "network",
+      targetId: run.id,
+      description: `Operations run "${run.label}" started.`,
+      causeSummary: "operations layer started",
+      directEffects: [
+        `Operations run "${run.label}" started with a ${formatSimulatedDuration(run.durationSimSeconds)} operational period and ${run.budget.totalUnits} budget units.`,
+        `Allocation policy: ${run.allocationPolicy}. Telemetry interval: ${run.telemetryIntervalSeconds} simulated seconds.`,
+      ],
+      affectedNodeKeys: [],
+      affectedLinkIds: [],
+      followUps: [],
+    };
+  }
+
+  private applyOperationsEventScheduled(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "OPERATIONS_EVENT_SCHEDULED" }>,
+  ): ApplyOutcome {
+    const operations = state.operations ?? null;
+    if (operations === null) {
+      return reject("The operations layer is not active. Start operations before scheduling events.");
+    }
+    if (operations.completed) {
+      return reject("The operations run is complete. Reset or start a new run to schedule events.");
+    }
+    const parsed = parseScheduledOperationsEvent(event.payload.event, {
+      requireGeneratedAllowed: true,
+      checkedAtSimSeconds: event.occurredAtSimSeconds,
+    });
+    if (!parsed.valid) {
+      return reject(parsed.reason);
+    }
+    const scheduled = parsed.event;
+    if (operations.schedule.some((entry) => entry.id === scheduled.id)) {
+      return reject(`Scheduled operations event id "${scheduled.id}" already exists.`);
+    }
+    if (scheduled.scheduledAtSimSeconds < event.occurredAtSimSeconds - 1e-9) {
+      return reject(
+        `Cannot schedule an operations event in the past (scheduled T+${scheduled.scheduledAtSimSeconds.toFixed(0)} s, current T+${event.occurredAtSimSeconds.toFixed(0)} s).`,
+      );
+    }
+    if (scheduled.scheduledAtSimSeconds > operations.durationSimSeconds + 1e-9) {
+      return reject(
+        `Scheduled time T+${scheduled.scheduledAtSimSeconds.toFixed(0)} s is after the operational period ends at T+${operations.durationSimSeconds.toFixed(0)} s.`,
+      );
+    }
+    const targetError = describeOperationsTargetError(scheduled, state);
+    if (targetError !== null) {
+      return reject(targetError);
+    }
+    const accepted: OperationsScheduledEvent = {
+      ...scheduled,
+      validation: {
+        valid: true,
+        reason: null,
+        checkedAtSimSeconds: event.occurredAtSimSeconds,
+      },
+    } as OperationsScheduledEvent;
+    const targetKind: TargetKind =
+      accepted.targetKind === "satellite"
+        ? "satellite"
+        : accepted.targetKind === "ground-station"
+          ? "ground-station"
+          : "network";
+    return {
+      accepted: true,
+      nextState: {
+        ...state,
+        operations: { ...operations, schedule: [...operations.schedule, accepted] },
+      },
+      targetKind,
+      targetId:
+        accepted.type === "increased-communication-demand"
+          ? nodeKey(accepted.parameters.node)
+          : accepted.targetId,
+      description: `Scheduled ${accepted.label} at simulated T+${formatSimulatedDuration(accepted.scheduledAtSimSeconds)}.`,
+      causeSummary: `operations event ${accepted.id} scheduled`,
+      directEffects: [
+        `${accepted.label} scheduled for T+${accepted.scheduledAtSimSeconds.toFixed(0)} s (id ${accepted.id}).`,
+        "State preconditions are checked again when the event executes; a failed check marks the event failed without changing infrastructure.",
+      ],
+      affectedNodeKeys: [],
+      affectedLinkIds: [],
+      followUps: [],
+    };
+  }
+
+  private applyOperationsEventCancelled(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "OPERATIONS_EVENT_CANCELLED" }>,
+  ): ApplyOutcome {
+    const operations = state.operations ?? null;
+    if (operations === null) return reject("The operations layer is not active.");
+    if (operations.completed) return reject("The operations run is complete.");
+    const target = operations.schedule.find((entry) => entry.id === event.payload.eventId);
+    if (target === undefined) {
+      return reject(`Scheduled operations event "${event.payload.eventId}" does not exist.`);
+    }
+    if (target.generatedByEventId !== null) {
+      return reject("Generated follow-up events cannot be cancelled directly.");
+    }
+    if (target.status !== "scheduled") {
+      return reject(
+        `Scheduled operations event "${target.id}" is ${target.status} and cannot be cancelled.`,
+      );
+    }
+    const targetKind: TargetKind =
+      target.targetKind === "satellite"
+        ? "satellite"
+        : target.targetKind === "ground-station"
+          ? "ground-station"
+          : "network";
+    return {
+      accepted: true,
+      nextState: {
+        ...state,
+        operations: {
+          ...operations,
+          schedule: operations.schedule.map((entry) =>
+            entry.id === target.id
+              ? {
+                  ...entry,
+                  status: "cancelled",
+                  cancelledAtSimSeconds: event.occurredAtSimSeconds,
+                }
+              : entry,
+          ),
+        },
+      },
+      targetKind,
+      targetId: target.targetId,
+      description: `Cancelled scheduled event ${target.label} (${target.id}).`,
+      causeSummary: `operations event ${target.id} cancelled`,
+      directEffects: [
+        `Scheduled ${target.label} at T+${target.scheduledAtSimSeconds.toFixed(0)} s cancelled at T+${event.occurredAtSimSeconds.toFixed(0)} s. No effects will be applied.`,
+      ],
+      affectedNodeKeys: [],
+      affectedLinkIds: [],
+      followUps: [],
+    };
+  }
+
+  private applyOperationsPolicyChanged(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "OPERATIONS_POLICY_CHANGED" }>,
+  ): ApplyOutcome {
+    const operations = state.operations ?? null;
+    if (operations === null) return reject("The operations layer is not active.");
+    if (operations.completed) return reject("The operations run is complete.");
+    if (!isDemandAllocationPolicy(event.payload.policy)) {
+      return reject("Unknown allocation policy.");
+    }
+    const previous = operations.allocationPolicy;
+    return {
+      accepted: true,
+      nextState: {
+        ...state,
+        operations: { ...operations, allocationPolicy: event.payload.policy },
+      },
+      targetKind: "network",
+      targetId: "network",
+      description: `Allocation policy changed to ${event.payload.policy}.`,
+      causeSummary: `allocation policy changed from ${previous} to ${event.payload.policy}`,
+      directEffects: [
+        `Allocation policy changed from ${previous} to ${event.payload.policy}; links are reallocated on the network refresh.`,
+      ],
+      affectedNodeKeys: [],
+      affectedLinkIds: [],
+      followUps: [],
+    };
+  }
+
+  private applyOperationsDemandChanged(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "OPERATIONS_DEMAND_CHANGED" }>,
+  ): ApplyOutcome {
+    const operations = state.operations ?? null;
+    if (operations === null) return reject("The operations layer is not active.");
+    if (operations.completed) return reject("The operations run is complete.");
+    const { node, priority, demandMbps } = event.payload;
+    const key = nodeKey(node);
+    const nodeExists =
+      node.kind === "satellite"
+        ? state.satellites.some((satellite) => satellite.id === node.id)
+        : state.groundStations.some((station) => station.id === node.id);
+    if (!nodeExists) {
+      return reject(`Demand target "${key}" does not exist.`);
+    }
+    if (!isDemandPriority(priority)) {
+      return reject("Unknown demand priority class.");
+    }
+    if (
+      typeof demandMbps !== "number" ||
+      !Number.isFinite(demandMbps) ||
+      demandMbps < 0 ||
+      demandMbps > MAX_NODE_DEMAND_MBPS
+    ) {
+      return reject(`Demand must be between 0 and ${MAX_NODE_DEMAND_MBPS} Mbps.`);
+    }
+    const previousProfile = operations.demandByNodeKeyByPriority[key] ?? {};
+    const previous = previousProfile[priority];
+    const nextProfile = { ...previousProfile, [priority]: demandMbps };
+    const affectedLinkIds = state.links
+      .filter(
+        (link) =>
+          link.status === "active" &&
+          (nodeKey(link.source) === key || nodeKey(link.destination) === key),
+      )
+      .map((link) => link.id);
+    return {
+      accepted: true,
+      nextState: {
+        ...state,
+        operations: {
+          ...operations,
+          demandByNodeKeyByPriority: {
+            ...operations.demandByNodeKeyByPriority,
+            [key]: nextProfile,
+          },
+        },
+      },
+      targetKind: "network",
+      targetId: key,
+      description: `${priority} demand on ${key} set to ${demandMbps.toFixed(1)} Mbps.`,
+      causeSummary: `${priority} demand on ${key} changed`,
+      directEffects: [
+        `${priority} demand on ${key} set to ${demandMbps.toFixed(1)} Mbps${previous === undefined ? " (was using the link default)" : ` (was ${previous.toFixed(1)} Mbps)`}.`,
+        "Links incident to this node are reallocated by the selected policy on the network refresh.",
+      ],
+      affectedNodeKeys: [key],
+      affectedLinkIds: uniqueSorted(affectedLinkIds),
+      followUps: [],
+    };
+  }
+
+  private applyOperationsMissionSet(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "OPERATIONS_MISSION_SET" }>,
+  ): ApplyOutcome {
+    const operations = state.operations ?? null;
+    if (operations === null) return reject("The operations layer is not active.");
+    if (operations.completed) return reject("The operations run is complete.");
+    const parsed = validateMissionDefinition(event.payload.mission);
+    if (!parsed.valid) return reject(parsed.reason);
+    const mission = parsed.mission;
+    for (const satelliteId of mission.assignedSatelliteIds) {
+      if (!state.satellites.some((satellite) => satellite.id === satelliteId)) {
+        return reject(`Mission references unknown satellite "${satelliteId}".`);
+      }
+    }
+    if (mission.startAtSimSeconds > operations.durationSimSeconds + 1e-9) {
+      return reject("Mission start must not be after the operational period ends.");
+    }
+    const exists = operations.missions.some((entry) => entry.id === mission.id);
+    const missions = exists
+      ? operations.missions.map((entry) => (entry.id === mission.id ? mission : entry))
+      : [...operations.missions, mission];
+    return {
+      accepted: true,
+      nextState: { ...state, operations: { ...operations, missions } },
+      targetKind: "network",
+      targetId: mission.id,
+      description: `Mission "${mission.name}" ${exists ? "updated" : "created"}.`,
+      causeSummary: `mission ${mission.id} ${exists ? "updated" : "created"}`,
+      directEffects: [
+        `Mission "${mission.name}" ${exists ? "updated" : "created"} with ${mission.successConditions.length} success condition(s) and ${mission.failureConditions.length} failure condition(s).`,
+        "Mission success is evaluated from simulation telemetry, not marked complete by user action.",
+      ],
+      affectedNodeKeys: [],
+      affectedLinkIds: [],
+      followUps: [],
+    };
+  }
+
+  private applyOperationsMissionRemoved(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "OPERATIONS_MISSION_REMOVED" }>,
+  ): ApplyOutcome {
+    const operations = state.operations ?? null;
+    if (operations === null) return reject("The operations layer is not active.");
+    if (operations.completed) return reject("The operations run is complete.");
+    const mission = operations.missions.find((entry) => entry.id === event.payload.missionId);
+    if (mission === undefined) {
+      return reject(`Mission "${event.payload.missionId}" does not exist.`);
+    }
+    return {
+      accepted: true,
+      nextState: {
+        ...state,
+        operations: {
+          ...operations,
+          missions: operations.missions.filter((entry) => entry.id !== mission.id),
+        },
+      },
+      targetKind: "network",
+      targetId: mission.id,
+      description: `Mission "${mission.name}" removed.`,
+      causeSummary: `mission ${mission.id} removed`,
+      directEffects: [`Mission "${mission.name}" removed from the operations plan.`],
+      affectedNodeKeys: [],
+      affectedLinkIds: [],
+      followUps: [],
+    };
+  }
+
+  private applyOperationsDurationSet(
+    state: SimulationState,
+    event: Extract<SimulationEvent, { type: "OPERATIONS_DURATION_SET" }>,
+  ): ApplyOutcome {
+    const operations = state.operations ?? null;
+    if (operations === null) return reject("The operations layer is not active.");
+    if (operations.completed) return reject("The operations run is complete.");
+    const duration = event.payload.durationSimSeconds;
+    if (
+      typeof duration !== "number" ||
+      !Number.isFinite(duration) ||
+      duration < OPERATIONS_MIN_DURATION_SECONDS ||
+      duration > OPERATIONS_MAX_DURATION_SECONDS
+    ) {
+      return reject(
+        `Operations duration must be between ${OPERATIONS_MIN_DURATION_SECONDS} and ${OPERATIONS_MAX_DURATION_SECONDS} seconds.`,
+      );
+    }
+    if (duration < state.simulationTimeSeconds - 1e-9) {
+      return reject(
+        `Operations duration cannot be shorter than the current simulated time (T+${state.simulationTimeSeconds.toFixed(0)} s).`,
+      );
+    }
+    const previous = operations.durationSimSeconds;
+    return {
+      accepted: true,
+      nextState: {
+        ...state,
+        operations: { ...operations, durationSimSeconds: duration },
+      },
+      targetKind: "network",
+      targetId: "network",
+      description: `Operational period set to ${formatSimulatedDuration(duration)}.`,
+      causeSummary: `operations duration changed from ${formatSimulatedDuration(previous)} to ${formatSimulatedDuration(duration)}`,
+      directEffects: [
+        `Operational period changed from ${formatSimulatedDuration(previous)} to ${formatSimulatedDuration(duration)}. Scheduled events after the new end will be cancelled when the run completes.`,
+      ],
+      affectedNodeKeys: [],
+      affectedLinkIds: [],
+      followUps: [],
+    };
+  }
+
+  /** Record a deterministic telemetry sample when the interval has elapsed (or when forced). */
+  private recordOperationsTelemetryIfDue(state: SimulationState, force = false): SimulationState {
+    const operations = state.operations ?? null;
+    if (operations === null) return state;
+    if (operations.completed && !force) return state;
+    const now = state.simulationTimeSeconds;
+    if (
+      !force &&
+      operations.telemetry.length > 0 &&
+      now + 1e-9 < operations.lastTelemetryAtSimSeconds + operations.telemetryIntervalSeconds
+    ) {
+      return state;
+    }
+    if (operations.telemetry.some((sample) => Math.abs(sample.atSimSeconds - now) <= 1e-9)) {
+      return state;
+    }
+    const sample = buildOperationsTelemetrySample(state, now);
+    return {
+      ...state,
+      operations: {
+        ...operations,
+        telemetry: [...operations.telemetry, sample],
+        lastTelemetryAtSimSeconds: now,
+      },
+    };
+  }
+
+  /** Mark the operations run complete at its configured end and cancel remaining scheduled events. */
+  private completeOperationsRun(state: SimulationState): SimulationState {
+    const operations = state.operations ?? null;
+    if (operations === null || operations.completed) return state;
+    const completionTime = Math.max(state.simulationTimeSeconds, operations.durationSimSeconds);
+    const schedule = operations.schedule.map((entry) =>
+      entry.status === "scheduled"
+        ? ({
+            ...entry,
+            status: "cancelled",
+            cancelledAtSimSeconds: completionTime,
+            validation: {
+              valid: false,
+              reason: "Operational period ended before this event executed.",
+              checkedAtSimSeconds: completionTime,
+            },
+          } as OperationsScheduledEvent)
+        : entry,
+    );
+    const baseState: SimulationState = {
+      ...state,
+      simulationTimeSeconds: completionTime,
+      operations: {
+        ...operations,
+        schedule,
+        completed: true,
+        completedAtSimSeconds: completionTime,
+      },
+    };
+    if (operations.telemetry.some((sample) => Math.abs(sample.atSimSeconds - completionTime) <= 1e-9)) {
+      return baseState;
+    }
+    const sample = buildOperationsTelemetrySample(baseState, completionTime);
+    return {
+      ...baseState,
+      operations: {
+        ...(baseState.operations as OperationsRunState),
+        telemetry: [...operations.telemetry, sample],
+        lastTelemetryAtSimSeconds: completionTime,
+      },
+    };
+  }
+
+  /** Complete or sample telemetry at the end of a step or dispatch. */
+  private finalizeOperationsState(state: SimulationState): SimulationState {
+    const operations = state.operations ?? null;
+    if (operations === null || operations.completed) return state;
+    const now = state.simulationTimeSeconds;
+    if (now + 1e-9 >= operations.durationSimSeconds) {
+      const due = getDueOperationsEvents(operations, now);
+      const withDue = due.length > 0 ? this.processDueOperationsEvents(state, now) : state;
+      return this.completeOperationsRun(this.refreshNetwork(withDue));
+    }
+    return this.recordOperationsTelemetryIfDue(state);
+  }
+
+  /** Execute every due scheduled operations event in deterministic order. */
+  private processDueOperationsEvents(
+    state: SimulationState,
+    simulationTimeSeconds: number,
+  ): SimulationState {
+    let current = state;
+    for (let round = 0; round < 512; round += 1) {
+      const operations = current.operations ?? null;
+      if (operations === null || operations.completed) break;
+      const due = getDueOperationsEvents(operations, simulationTimeSeconds);
+      if (due.length === 0) break;
+      let progressed = false;
+      for (const candidate of due) {
+        const fresh = current.operations?.schedule.find((entry) => entry.id === candidate.id);
+        if (fresh === undefined || fresh.status !== "scheduled") continue;
+        current = this.executeOperationsEvent(current, fresh, simulationTimeSeconds);
+        progressed = true;
+      }
+      if (!progressed) break;
+    }
+    return current;
+  }
+
+  private failOperationsEvent(
+    state: SimulationState,
+    scheduled: OperationsScheduledEvent,
+    reason: string,
+    now: number,
+  ): SimulationState {
+    const operations = state.operations ?? null;
+    if (operations === null) return state;
+    const removeMaintenanceParent =
+      scheduled.type === "satellite-maintenance-completion" ||
+      scheduled.type === "ground-station-maintenance-completion"
+        ? scheduled.generatedByEventId
+        : null;
+    const schedule = operations.schedule.map((entry) =>
+      entry.id === scheduled.id
+        ? ({
+            ...entry,
+            status: "failed",
+            executedAtSimSeconds: now,
+            failureReason: reason,
+            validation: { valid: false, reason, checkedAtSimSeconds: now },
+            result: null,
+          } as OperationsScheduledEvent)
+        : entry,
+    );
+    const activeMaintenance =
+      removeMaintenanceParent === null
+        ? operations.activeMaintenance
+        : operations.activeMaintenance.filter((entry) => entry.eventId !== removeMaintenanceParent);
+    return {
+      ...state,
+      operations: { ...operations, schedule, activeMaintenance },
+    };
+  }
+
+  /** Execute one scheduled operations event through the existing event/cascade engine. */
+  private executeOperationsEvent(
+    state: SimulationState,
+    scheduled: OperationsScheduledEvent,
+    now: number,
+  ): SimulationState {
+    const operations = state.operations ?? null;
+    if (operations === null) return state;
+    const validation = validateOperationsEventExecution(scheduled, state);
+    if (!validation.valid) {
+      return this.failOperationsEvent(
+        state,
+        scheduled,
+        validation.reason ?? "Scheduled event validation failed.",
+        now,
+      );
+    }
+    const source = operationsSimulationEventSource(scheduled);
+    const baseId = operationsSimulationEventId(scheduled.id);
+    const eventContext = (suffix?: string) => ({
+      id: suffix === undefined ? baseId : operationsSimulationEventId(scheduled.id, suffix),
+      occurredAtSimSeconds: now,
+      source,
+      description: scheduled.label,
+    });
+    const simulationEvents: SimulationEvent[] = [];
+    let completionEvent: OperationsScheduledEvent | null = null;
+    let maintenanceStart: ActiveMaintenanceWindow | null = null;
+    let maintenanceEndParentId: string | null = null;
+    let budgetCost = 0;
+    const targetSatellite =
+      scheduled.targetKind === "satellite"
+        ? state.satellites.find((satellite) => satellite.id === scheduled.targetId)
+        : undefined;
+
+    switch (scheduled.type) {
+      case "satellite-activation":
+        simulationEvents.push(
+          createSimulationEvent(
+            "SATELLITE_ENABLED",
+            { satelliteId: scheduled.targetId },
+            eventContext(),
+          ),
+        );
+        break;
+      case "satellite-deactivation":
+        simulationEvents.push(
+          createSimulationEvent(
+            "SATELLITE_DISABLED",
+            {
+              satelliteId: scheduled.targetId,
+              reason: scheduled.parameters.reason ?? scheduled.label,
+            },
+            eventContext(),
+          ),
+        );
+        break;
+      case "ground-station-outage":
+        simulationEvents.push(
+          createSimulationEvent(
+            "GROUND_STATION_DISABLED",
+            {
+              groundStationId: scheduled.targetId,
+              reason: scheduled.parameters.reason ?? scheduled.label,
+            },
+            eventContext(),
+          ),
+        );
+        break;
+      case "ground-station-restoration":
+        simulationEvents.push(
+          createSimulationEvent(
+            "GROUND_STATION_ENABLED",
+            { groundStationId: scheduled.targetId },
+            eventContext(),
+          ),
+        );
+        break;
+      case "satellite-maintenance": {
+        const durationSeconds = scheduled.parameters.durationSeconds;
+        simulationEvents.push(
+          createSimulationEvent(
+            "SATELLITE_DISABLED",
+            {
+              satelliteId: scheduled.targetId,
+              reason: `Scheduled maintenance window started (${formatSimulatedDuration(durationSeconds)}). Simplified model: satellite is offline until the maintenance completion event.`,
+            },
+            eventContext(),
+          ),
+        );
+        maintenanceStart = {
+          eventId: scheduled.id,
+          targetKind: "satellite",
+          targetId: scheduled.targetId,
+          startedAtSimSeconds: now,
+          endsAtSimSeconds: now + durationSeconds,
+        };
+        const generated = createScheduledOperationsEvent({
+          id: operationsCompletionEventId(scheduled.id),
+          type: "satellite-maintenance-completion",
+          label: `Satellite maintenance completion (${scheduled.targetId})`,
+          targetKind: "satellite",
+          targetId: scheduled.targetId,
+          scheduledAtSimSeconds: now + durationSeconds,
+          source: "automatic",
+          generatedByEventId: scheduled.id,
+          parameters: {},
+        });
+        completionEvent = {
+          ...generated,
+          validation: { valid: true, reason: null, checkedAtSimSeconds: now },
+        } as OperationsScheduledEvent;
+        budgetCost = computeMaintenanceCostUnits(durationSeconds);
+        break;
+      }
+      case "ground-station-maintenance": {
+        const durationSeconds = scheduled.parameters.durationSeconds;
+        simulationEvents.push(
+          createSimulationEvent(
+            "GROUND_STATION_DISABLED",
+            {
+              groundStationId: scheduled.targetId,
+              reason: `Scheduled maintenance window started (${formatSimulatedDuration(durationSeconds)}). Simplified model: station is offline until the maintenance completion event.`,
+            },
+            eventContext(),
+          ),
+        );
+        maintenanceStart = {
+          eventId: scheduled.id,
+          targetKind: "ground-station",
+          targetId: scheduled.targetId,
+          startedAtSimSeconds: now,
+          endsAtSimSeconds: now + durationSeconds,
+        };
+        const generated = createScheduledOperationsEvent({
+          id: operationsCompletionEventId(scheduled.id),
+          type: "ground-station-maintenance-completion",
+          label: `Ground-station maintenance completion (${scheduled.targetId})`,
+          targetKind: "ground-station",
+          targetId: scheduled.targetId,
+          scheduledAtSimSeconds: now + durationSeconds,
+          source: "automatic",
+          generatedByEventId: scheduled.id,
+          parameters: {},
+        });
+        completionEvent = {
+          ...generated,
+          validation: { valid: true, reason: null, checkedAtSimSeconds: now },
+        } as OperationsScheduledEvent;
+        budgetCost = computeMaintenanceCostUnits(durationSeconds);
+        break;
+      }
+      case "satellite-maintenance-completion":
+        simulationEvents.push(
+          createSimulationEvent(
+            "SATELLITE_ENABLED",
+            { satelliteId: scheduled.targetId },
+            eventContext(),
+          ),
+        );
+        maintenanceEndParentId = scheduled.generatedByEventId;
+        break;
+      case "ground-station-maintenance-completion":
+        simulationEvents.push(
+          createSimulationEvent(
+            "GROUND_STATION_ENABLED",
+            { groundStationId: scheduled.targetId },
+            eventContext(),
+          ),
+        );
+        maintenanceEndParentId = scheduled.generatedByEventId;
+        break;
+      case "communication-capacity-change":
+        if (scheduled.targetKind === "satellite") {
+          simulationEvents.push(
+            createSimulationEvent(
+              "SATELLITE_MODIFIED",
+              {
+                satelliteId: scheduled.targetId,
+                changes: { communicationCapacityMbps: scheduled.parameters.capacityMbps },
+              },
+              eventContext(),
+            ),
+          );
+        } else {
+          simulationEvents.push(
+            createSimulationEvent(
+              "GROUND_STATION_MODIFIED",
+              {
+                groundStationId: scheduled.targetId,
+                changes: { communicationCapacityMbps: scheduled.parameters.capacityMbps },
+              },
+              eventContext(),
+            ),
+          );
+        }
+        break;
+      case "infrastructure-upgrade":
+        if (scheduled.targetKind === "satellite") {
+          simulationEvents.push(
+            createSimulationEvent(
+              "SATELLITE_MODIFIED",
+              {
+                satelliteId: scheduled.targetId,
+                changes: { communicationCapacityMbps: scheduled.parameters.capacityMbps },
+              },
+              eventContext(),
+            ),
+          );
+        } else if (scheduled.targetKind === "ground-station") {
+          simulationEvents.push(
+            createSimulationEvent(
+              "GROUND_STATION_MODIFIED",
+              {
+                groundStationId: scheduled.targetId,
+                changes: { communicationCapacityMbps: scheduled.parameters.capacityMbps },
+              },
+              eventContext(),
+            ),
+          );
+        } else {
+          return this.failOperationsEvent(
+            state,
+            scheduled,
+            "Infrastructure upgrade requires a satellite or ground-station target.",
+            now,
+          );
+        }
+        budgetCost = getOperationsEventBudgetCost(scheduled, state);
+        break;
+      case "increased-communication-demand":
+        simulationEvents.push(
+          createSimulationEvent(
+            "OPERATIONS_DEMAND_CHANGED",
+            {
+              node: scheduled.parameters.node,
+              priority: scheduled.parameters.priority,
+              demandMbps: scheduled.parameters.demandMbps,
+            },
+            eventContext(),
+          ),
+        );
+        break;
+      case "power-depletion":
+        simulationEvents.push(
+          createSimulationEvent(
+            "POWER_DEPLETED",
+            {
+              satelliteId: scheduled.targetId,
+              reason: scheduled.parameters.reason ?? scheduled.label,
+            },
+            eventContext(),
+          ),
+        );
+        break;
+      case "satellite-repositioning": {
+        if (targetSatellite === undefined) {
+          return this.failOperationsEvent(
+            state,
+            scheduled,
+            `Satellite "${scheduled.targetId}" does not exist.`,
+            now,
+          );
+        }
+        const durationSeconds = scheduled.parameters.durationSeconds;
+        const powerCostWh = scheduled.parameters.powerCostWh;
+        simulationEvents.push(
+          createSimulationEvent(
+            "SATELLITE_DISABLED",
+            {
+              satelliteId: scheduled.targetId,
+              reason: `Simplified repositioning maneuver started (${formatSimulatedDuration(durationSeconds)}, ${powerCostWh} Wh). Satellite is offline until the target orbit is applied at completion.`,
+            },
+            eventContext(),
+          ),
+        );
+        simulationEvents.push(
+          createSimulationEvent(
+            "SATELLITE_POWER_CHANGED",
+            {
+              satelliteId: scheduled.targetId,
+              powerWh: Math.max(0, targetSatellite.currentPowerWh - powerCostWh),
+            },
+            eventContext("maneuver-power"),
+          ),
+        );
+        const generated = createScheduledOperationsEvent({
+          id: operationsCompletionEventId(scheduled.id),
+          type: "satellite-repositioning-completion",
+          label: `Satellite repositioning completion (${scheduled.targetId})`,
+          targetKind: "satellite",
+          targetId: scheduled.targetId,
+          scheduledAtSimSeconds: now + durationSeconds,
+          source: "automatic",
+          generatedByEventId: scheduled.id,
+          parameters: { orbit: scheduled.parameters.orbit },
+        });
+        completionEvent = {
+          ...generated,
+          validation: { valid: true, reason: null, checkedAtSimSeconds: now },
+        } as OperationsScheduledEvent;
+        budgetCost = getOperationsEventBudgetCost(scheduled, state);
+        break;
+      }
+      case "satellite-repositioning-completion": {
+        simulationEvents.push(
+          createSimulationEvent(
+            "ORBIT_MODIFIED",
+            {
+              satelliteId: scheduled.targetId,
+              orbit: scheduled.parameters.orbit,
+            },
+            eventContext(),
+          ),
+        );
+        if (targetSatellite !== undefined && targetSatellite.status === "offline") {
+          simulationEvents.push(
+            createSimulationEvent(
+              "SATELLITE_ENABLED",
+              { satelliteId: scheduled.targetId },
+              eventContext("activate"),
+            ),
+          );
+        }
+        break;
+      }
+      case "space-weather":
+        simulationEvents.push(
+          createSimulationEvent(
+            "SPACE_WEATHER_STARTED",
+            {
+              effectId: `ops-weather-${scheduled.id}`,
+              label: scheduled.parameters.label ?? scheduled.label,
+              durationSeconds: scheduled.parameters.durationSeconds,
+              affectedSatelliteIds:
+                scheduled.parameters.affectedSatelliteIds === null
+                  ? null
+                  : [...scheduled.parameters.affectedSatelliteIds],
+              powerGenerationMultiplier: scheduled.parameters.powerGenerationMultiplier,
+              powerConsumptionMultiplier: scheduled.parameters.powerConsumptionMultiplier,
+              communicationCapacityMultiplier: scheduled.parameters.communicationCapacityMultiplier,
+              degradeAvailability: scheduled.parameters.degradeAvailability,
+            },
+            eventContext(),
+          ),
+        );
+        break;
+    }
+
+    if (
+      completionEvent !== null &&
+      operations.schedule.some((entry) => entry.id === completionEvent?.id)
+    ) {
+      return this.failOperationsEvent(
+        state,
+        scheduled,
+        `Generated follow-up id "${completionEvent.id}" already exists in the schedule.`,
+        now,
+      );
+    }
+
+    let working = state;
+    const acceptedSimulationEventIds: string[] = [];
+    for (const simulationEvent of simulationEvents) {
+      const processed = this.processEventSequence(working, simulationEvent, null);
+      if (!processed.accepted) {
+        return this.failOperationsEvent(state, scheduled, processed.reason, now);
+      }
+      working = processed.state;
+      acceptedSimulationEventIds.push(simulationEvent.id);
+    }
+    const workingOperations = working.operations ?? null;
+    if (workingOperations === null) {
+      return this.failOperationsEvent(state, scheduled, "Operations state was lost during execution.", now);
+    }
+    const newRecords = working.eventHistory.filter((record) =>
+      acceptedSimulationEventIds.includes(record.id),
+    );
+    const effects: string[] = [];
+    for (const record of newRecords) {
+      effects.push(...record.directEffects);
+      effects.push(...record.consequences.map((consequence) => consequence.description));
+    }
+    const result = {
+      summary: `${scheduled.label} executed at simulated T+${formatSimulatedDuration(now)}.`,
+      effects,
+      simulationEventIds: acceptedSimulationEventIds,
+      metricsAfter:
+        working.metrics === null
+          ? null
+          : {
+              activeLinks: working.metrics.activeLinks,
+              operationalSatellites: working.metrics.operationalSatellites,
+              operationalGroundStations: working.metrics.operationalGroundStations,
+              unservedDemandMbps: working.metrics.unservedDemandMbps,
+              totalAllocatedDemandMbps: working.metrics.totalAllocatedDemandMbps,
+            },
+    };
+    let schedule = workingOperations.schedule.map((entry) =>
+      entry.id === scheduled.id
+        ? ({
+            ...entry,
+            status: "completed",
+            executedAtSimSeconds: now,
+            validation: { valid: true, reason: null, checkedAtSimSeconds: now },
+            result,
+            failureReason: null,
+          } as OperationsScheduledEvent)
+        : entry,
+    );
+    if (completionEvent !== null) {
+      schedule = [...schedule, completionEvent];
+    }
+    let activeMaintenance = [...workingOperations.activeMaintenance];
+    if (maintenanceStart !== null) {
+      activeMaintenance = [
+        ...activeMaintenance.filter((entry) => entry.eventId !== maintenanceStart?.eventId),
+        maintenanceStart,
+      ];
+    }
+    if (maintenanceEndParentId !== null) {
+      activeMaintenance = activeMaintenance.filter((entry) => entry.eventId !== maintenanceEndParentId);
+    }
+    return {
+      ...working,
+      operations: {
+        ...workingOperations,
+        schedule,
+        activeMaintenance,
+        budget: {
+          ...workingOperations.budget,
+          spentUnits: workingOperations.budget.spentUnits + budgetCost,
+        },
+      },
+    };
   }
 
   private applySatelliteDisabled(
@@ -2212,6 +3347,10 @@ function normalizeInitialState(initialState: SimulationState): SimulationState {
     initialState.scenarioRun === undefined || initialState.scenarioRun === null
       ? null
       : cloneScenarioRunState(initialState.scenarioRun);
+  const operations =
+    initialState.operations === undefined || initialState.operations === null
+      ? null
+      : normalizeOperationsRunState(initialState.operations);
 
   return {
     ...initialState,
@@ -2226,6 +3365,7 @@ function normalizeInitialState(initialState: SimulationState): SimulationState {
     demandByNodeKey,
     environmentalEffects,
     scenarioRun,
+    operations,
     eventHistory: (initialState.eventHistory ?? []).map((record) => ({
       ...record,
       directEffects: [...record.directEffects],

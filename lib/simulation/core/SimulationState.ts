@@ -25,5 +25,6 @@ export function createEmptySimulationState(config: SimulationConfig): Simulation
     eventHistory: [],
     environmentalEffects: [],
     scenarioRun: null,
+    operations: null,
   };
 }

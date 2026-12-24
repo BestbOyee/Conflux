@@ -44,6 +44,14 @@ import {
   SOLAR_STORM_SCENARIO_NAME,
   createAdvancedScenarioById,
 } from "./advancedScenarios";
+import {
+  OPERATIONS_SCENARIO_IDS_LIST,
+  OPS_72H_SCENARIO_ID,
+  OPS_CRISIS_SCENARIO_ID,
+  OPS_EMERGENCY_SCENARIO_ID,
+  OPS_MAINTENANCE_SCENARIO_ID,
+  createOperationsScenarioById,
+} from "./operationsScenarios";
 import type { ScenarioDefinition, ScenarioBuildOptions } from "@/types/scenarios";
 
 export interface ScenarioSummary {
@@ -73,6 +81,10 @@ export const SCENARIO_SUMMARIES: readonly ScenarioSummary[] = [
   { id: CONGESTED_ORBIT_SCENARIO_ID, name: CONGESTED_ORBIT_SCENARIO_NAME },
   { id: COMPOUND_FAILURE_SCENARIO_ID, name: COMPOUND_FAILURE_SCENARIO_NAME },
   { id: HIDDEN_BOTTLENECK_SCENARIO_ID, name: HIDDEN_BOTTLENECK_SCENARIO_NAME },
+  { id: OPS_72H_SCENARIO_ID, name: "Challenge 1 — The 72-Hour Communications Mission" },
+  { id: OPS_EMERGENCY_SCENARIO_ID, name: "Challenge 2 — Emergency Network Activation" },
+  { id: OPS_MAINTENANCE_SCENARIO_ID, name: "Challenge 3 — Maintenance Without Blackout" },
+  { id: OPS_CRISIS_SCENARIO_ID, name: "Challenge 4 — The Resource Allocation Crisis" },
 ];
 
 export { ADVANCED_SCENARIO_IDS };
@@ -85,6 +97,10 @@ export function createScenarioById(
   const advanced = createAdvancedScenarioById(scenarioId, options);
   if (advanced !== null) {
     return advanced;
+  }
+  const operations = createOperationsScenarioById(scenarioId);
+  if (operations !== null) {
+    return operations;
   }
   switch (scenarioId) {
     case GLOBAL_GROUND_NETWORK_SCENARIO_ID:
@@ -113,3 +129,16 @@ export function isDisruptionExperiment(scenarioId: string): boolean {
 export function isAdvancedScenario(scenarioId: string): boolean {
   return ADVANCED_SCENARIO_IDS.includes(scenarioId);
 }
+
+/** True when the scenario is one of the Phase 11 operations challenge scenarios. */
+export function isOperationsChallengeScenario(scenarioId: string): boolean {
+  return OPERATIONS_SCENARIO_IDS_LIST.includes(scenarioId);
+}
+
+export { OPERATIONS_SCENARIO_IDS_LIST };
+export {
+  OPS_72H_SCENARIO_ID,
+  OPS_EMERGENCY_SCENARIO_ID,
+  OPS_MAINTENANCE_SCENARIO_ID,
+  OPS_CRISIS_SCENARIO_ID,
+};

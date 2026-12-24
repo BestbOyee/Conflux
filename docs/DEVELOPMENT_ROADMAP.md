@@ -1,6 +1,6 @@
 # CONFLUX Development Roadmap
 
-Last updated: 2026-12-22 (Phase 8 complete).
+Last updated: 2026-12-24 (Phase 12 complete).
 
 The roadmap follows the phase order defined for the project. A phase is complete
 only when its behavior is implemented, tested, documented, and runnable.
@@ -19,6 +19,7 @@ only when its behavior is implemented, tested, documented, and runnable.
 | 7 | Advanced scenarios and complex disruptions | **Complete** |
 | 8 | Advanced systems intelligence, dependency analysis, predictive vulnerability assessment | **Complete** |
 | 9 | Engineering Design Laboratory, custom constellation builder, infrastructure design optimization | **Complete** |
+| 11 | Space infrastructure operations, mission planning, dynamic resource management, guided operations challenges | **Complete** |
 
 ## Phase 1 — Architecture and foundation (complete)
 
@@ -767,6 +768,90 @@ Completed:
   simplified capacity allocation; heuristic optimizer not globally optimal;
   browser-local persistence for designs/reports only (proposals and workspace
   state are not persisted); educational model, not mission-certified analysis.
+
+## Phase 11 — Space Infrastructure Operations, mission planning, and dynamic resource management (complete)
+
+Completed:
+
+- [x] **Operations Control workspace (`/operations`):** eighth workspace mode
+  with the shared 3D viewport dominant, six-metric overview, simulated-time
+  controls and speed presets, contextual operations panel with Missions,
+  Schedule & Timeline, Assets, Maintenance, Communication Resources, Decision
+  Support, Operational Analytics and Operations Challenges tabs, progressive
+  disclosure/help, event notifications, responsive desktop/tablet/mobile
+  layout and end-of-period banner.
+- [x] **Deterministic simulated-time scheduler:** typed satellite
+  activation/deactivation, ground-station outage/restoration, satellite and
+  station maintenance, capacity changes, demand changes, power depletion,
+  simplified satellite repositioning, infrastructure upgrades and space
+  weather; generated maintenance/repositioning completion events; chronological
+  and same-time deterministic ordering; live revalidation and failures without
+  silent mutation; no duplicate execution; pause, acceleration, reset and
+  automatic clock pause at run completion.
+- [x] **Priority traffic allocation:** strict global priority
+  (`emergency > critical-infrastructure > navigation-timing > scientific >
+  general`), proportional per-link and throughput-first deterministic policies
+  integrated in the existing network pass; per-link/class served and unserved
+  demand, overloaded links and network demand metrics; documented sandbox
+  demand seeding.
+- [x] **Mission planning:** five templates; typed success/failure metric
+  conditions; evaluation from recorded telemetry and real state with scheduled,
+  active, completed and failed statuses; deterministic read-only evaluation and
+  no manual completion.
+- [x] **Decision support and resources:** deterministic rule-based warnings and
+  recommendations tied to real conditions; measured vs tested vs predicted
+  labels; isolated intervention tests through an engine copy; explicit apply
+  only; six transparent resource budget categories with documented illustrative
+  units and cost rules; maintenance previews with dependencies, alternatives
+  and tested immediate outcomes.
+- [x] **Analytics and challenges:** telemetry-driven availability, demand vs
+  capacity, power, mission performance, utilization, unserved demand,
+  maintenance impact and recovery analytics; four calibrated guided challenges
+  (72-Hour Communications, Emergency Network Activation, Maintenance Without
+  Blackout, Resource Allocation Crisis) with objective, initial conditions,
+  constraints, criteria, hints, completion conditions and debriefs, evaluated
+  only from real engine results.
+- [x] **Integrations:** experiment catalog operations challenge section;
+  Design Lab "Operate saved design" working-scenario handoff without
+  overwriting saved designs; Academy six-step Operations Control tutorial via
+  `ALL_TUTORIAL_MISSIONS` while preserving the original five missions/33 steps;
+  operations concepts and interface help; saved scenarios, designs, experiments
+  and progress remain backward-compatible.
+- [x] **Documentation and validation:** added `docs/OPERATIONS.md`; updated
+  `README.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/SIMULATION_MODELS.md`
+  §4.8 and this roadmap; added seven operations test files (41 new tests).
+  Full suite **45 files, 431 tests**; `npx tsc --noEmit`, `npx eslint .` and
+  `npm run build` pass. Desktop headless Chrome smoke check loaded
+  `/operations`, all eight tabs and the tutorial overlay with software WebGL
+  and zero console errors. Mobile/tablet layouts were not visually inspected.
+- Known Phase 11 limits: repositioning is a simplified duration/cost/orbit
+  replacement, not delta-v; maintenance is a timed offline window without
+  condition or spares; no demand queues/packets/routing; power/space-weather
+  models inherit existing simplifications (no eclipse/recharge); budget units
+  are illustrative relative units; warnings/recommendations are deterministic
+  rules rather than probabilistic risk; telemetry is sampled at a fixed
+  interval; operational state is runtime/scenario state rather than a saved
+  timeline; challenge criteria are fixed definitions; and this remains an
+  educational model, not certified mission operations.
+
+## Phase 12 — Real-World Space Data Integration, Satellite Tracking, and Digital Twin Simulation (complete)
+
+Goal: connect CONFLUX to public real-world orbital data and let learners explore
+actual space infrastructure alongside the platform's existing simulated systems,
+without treating public orbital data as operational truth.
+
+Completed:
+- [x] **Data models and provenance:** `types/realWorld.ts`, `types/internal/realWorld/ParseResult.ts`, source/retrieval/epoch/transform provenance, freshness thresholds (current ≤2 h, aging ≤72 h, stale >72 h, warn >7 days, refuse >30 days), and REAL DATA / CALCULATED / SIMULATED / ASSUMED labels.
+- [x] **Ingestion and caching:** modular adapters for CelesTrak GP/OMM and optional server-only Space-Track credentials; fixed 20-object bundled snapshot clearly labeled offline; local TLE import; OMM/TLE parsers; validation, malformed-record rejection, duplicate removal, per-source 2 h server/browser caches, offline fallback preferring cached data over bundled data; `/api/real-world/catalog` server route.
+- [x] **SGP4 propagation:** maintained `satellite.js@6.0.2` behind `SGP4Propagator`; TEME/ECI/ECEF/geodetic/scene transforms reusing existing GMST/spherical Earth conventions; typed errors, expiry/warning handling, and official Vallado reference-vector tests.
+- [x] **Real-World Space workspace (`/real-world`):** shared Earth 3D scene with real category-colored markers, orbit trajectories, observer marker, camera follow, playback time controls, search/filter/sort catalog, inspector with sourced vs calculated values, overview, source panel, six-step persisted introduction, and nine-workspace navigation integration.
+- [x] **Tracking and pass prediction:** observer ENU look angles, threshold visibility, approximate pass prediction with sampling + bisection rise/set + golden-section max elevation, pass list with elevation chart/sky path/timeline, and assumption/limitation notes.
+- [x] **Comparison and analytics:** side-by-side real group vs saved design/custom configuration with geometric single-snapshot coverage, altitude/inclination/category/orbit-class distributions, altitude × inclination heatmap, searchable paginated table, and 3D highlight selection; all computed from loaded records.
+- [x] **Digital Twin Mode:** isolated manager/factory built on existing engine/clock/orchestrator, equivalent circular orbit conversion from real elements, ASSUMED capabilities/stations with defaults, playback/step/disable/restore/reset, SIMULATED metrics and event history, and isolation tests against catalog/source fields/saved designs/default simulation.
+- [x] **Guided experiments:** four real-world experiments (Explore Earth's Orbital Infrastructure, Predict the Next Satellite Pass, Real Orbits/Hypothetical Networks, Build a Better Constellation) with action-based progress evaluation.
+- [x] **Tests and documentation:** four new test files (17 ingestion/provenance/cache tests, 7 propagation, 8 tracking/pass, 8 twin/experiments) — 49 files, 471 tests; updated `README.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/SIMULATION_MODELS.md` §4.9, and this roadmap; added `docs/REAL_WORLD_SPACE.md`.
+- [x] **Validation:** `npx tsc --noEmit`, `npx eslint .`, `npm test`, and `npm run build` pass; headless Chrome smoke check of `/real-world` recorded in the final report (desktop-width layout only; live CelesTrak/Space-Track network access not verified in this environment).
+- Known Phase 12 limits: public orbital data has no operational status, health, capacity, power, mission priorities, or actual network links; TEME is treated as CONFLUX ECI without J2000/GCRF rotation; geodetic/coverage uses spherical Earth, not WGS-84; SGP4 accuracy degrades with element age (>7 days warned, >30 days refused); pass prediction is geometric, approximate visibility only; comparison coverage is one snapshot on a 30° grid at ≥10°; Digital Twin uses equivalent circular orbits and ASSUMED capabilities, not eccentric SGP4; live source availability depends on provider/network and credentials; category assignment and observer/station presets are assumptions; 20-object catalog is intentionally small, with scalable search/table architecture.
 
 ## Working agreements
 

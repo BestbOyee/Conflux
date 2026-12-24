@@ -20,6 +20,7 @@ import {
 } from "@/lib/scenarios/advancedScenarios";
 import { GUIDED_EXPERIMENT_TRACKS, type GuidedExperimentTrack } from "@/lib/scenarios/guidedExperiments";
 import { evaluateExperimentProgress } from "@/lib/scenarios/experimentProgress";
+import { OPERATIONS_CHALLENGE_DEFINITIONS } from "@/lib/operations/challenges/operationsChallenges";
 import { createScenarioById } from "@/lib/scenarios/scenarioRegistry";
 import { calculateInfrastructureCost, configurationFromScenario } from "@/lib/simulation/analysis/configuration";
 import { evaluateConfigurationAt } from "@/lib/simulation/analysis/evaluation";
@@ -203,6 +204,18 @@ export function ExperimentCatalog() {
     });
   };
 
+  const openOperationalChallenge = (definition: (typeof OPERATIONS_CHALLENGE_DEFINITIONS)[number]): void => {
+    loadScenario(definition.scenarioId);
+    selectEntity(null);
+    clearAnalysisVisuals();
+    router.push("/operations");
+    notify({
+      kind: "info",
+      message: `Loaded operations challenge: ${definition.title}`,
+      detail: "Operational challenges run in Operations Control with live scheduling, telemetry, and evaluation.",
+    });
+  };
+
   return (
     <div className="h-full overflow-y-auto" data-explain-id="experiments-catalog">
       <div className="mx-auto w-full max-w-[1140px] px-4 pb-16 pt-4 sm:px-6">
@@ -222,6 +235,49 @@ export function ExperimentCatalog() {
             Guided tutorials in Academy
           </button>
         </header>
+
+        <section
+          aria-label="Operational challenges"
+          className="mt-4 rounded-lg border border-line bg-panel/40 p-3"
+          data-explain-id="operations-challenges-catalog"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
+                Operations challenges (Operations Control)
+              </h2>
+              <p className="mt-1 max-w-2xl text-[10px] leading-relaxed text-ink-faint">
+                Four time-dependent challenges use the real operations scheduler, network allocation, telemetry, and
+                evaluation. Each opens in Operations Control; existing guided experiments below are unchanged.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => router.push("/operations")}
+              className="cf-btn h-8 text-[10px]"
+            >
+              Open Operations Control
+              <ArrowRight aria-hidden="true" className="h-3 w-3" />
+            </button>
+          </div>
+          <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {OPERATIONS_CHALLENGE_DEFINITIONS.map((definition) => (
+              <button
+                key={definition.id}
+                type="button"
+                onClick={() => openOperationalChallenge(definition)}
+                className="flex h-full flex-col items-start gap-1 rounded-md border border-line bg-void/30 p-2.5 text-left transition-colors hover:border-accent/45 hover:bg-accent/[0.05]"
+              >
+                <span className="cf-badge cf-badge-inactive">{definition.difficulty}</span>
+                <span className="text-[11px] font-medium leading-snug text-ink">{definition.title}</span>
+                <span className="text-[9px] leading-relaxed text-ink-faint">{definition.tagline}</span>
+                <span className="mt-auto inline-flex items-center gap-1 pt-1 text-[10px] text-accent-strong">
+                  Load challenge <ArrowRight aria-hidden="true" className="h-3 w-3" />
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
 
         <div className="mt-4 grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
           <div>

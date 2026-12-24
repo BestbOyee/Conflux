@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { ExplanationButton } from "@/components/education/ExplanationButton";
+import { ALL_TUTORIAL_MISSIONS } from "@/lib/tutorial/allTutorialMissions";
 import {
   getMissionById,
   getMissionStep,
@@ -384,7 +385,7 @@ function ActiveStepCard({
             <div className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-accent">
               <GraduationCap aria-hidden="true" className="h-3 w-3 shrink-0" />
               <span className="truncate">
-                Academy · Mission {mission.order} of 5
+                Academy · Mission {mission.order} of {ALL_TUTORIAL_MISSIONS.length}
               </span>
             </div>
             <div className="mt-0.5 truncate text-[10px] font-medium text-ink-muted">

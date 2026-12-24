@@ -246,6 +246,109 @@ export function validateSimulationEventPayload(event: SimulationEvent): EventVal
       return isNonEmptyString(payload.scenarioId)
         ? VALID
         : invalid("SCENARIO_COMPLETED requires a non-empty scenarioId.");
+    case "OPERATIONS_STARTED": {
+      if (!isNonEmptyString(payload.runId)) return invalid("OPERATIONS_STARTED requires a non-empty runId.");
+      if (!isNonEmptyString(payload.label)) return invalid("OPERATIONS_STARTED requires a non-empty label.");
+      if (typeof payload.durationSimSeconds !== "number" || !Number.isFinite(payload.durationSimSeconds) || payload.durationSimSeconds <= 0) {
+        return invalid("OPERATIONS_STARTED requires a positive durationSimSeconds.");
+      }
+      if (payload.budgetTotalUnits !== undefined && !isFinitePowerValue(payload.budgetTotalUnits)) {
+        return invalid("budgetTotalUnits must be a finite non-negative number.");
+      }
+      if (typeof payload.telemetryIntervalSeconds !== "number" || !Number.isFinite(payload.telemetryIntervalSeconds) || payload.telemetryIntervalSeconds <= 0) {
+        return invalid("OPERATIONS_STARTED requires a positive telemetryIntervalSeconds.");
+      }
+      if (typeof payload.interSatelliteLinksEnabled !== "boolean") {
+        return invalid("interSatelliteLinksEnabled must be a boolean.");
+      }
+      if (payload.allocationPolicy !== undefined && payload.allocationPolicy !== "priority" && payload.allocationPolicy !== "proportional" && payload.allocationPolicy !== "throughput") {
+        return invalid("Unknown allocation policy.");
+      }
+      if (payload.challengeId !== undefined && payload.challengeId !== null && typeof payload.challengeId !== "string") {
+        return invalid("challengeId must be a string or null.");
+      }
+      return VALID;
+    }
+    case "OPERATIONS_EVENT_SCHEDULED": {
+      const event: unknown = payload.event;
+      if (typeof event !== "object" || event === null) {
+        return invalid("OPERATIONS_EVENT_SCHEDULED requires a scheduled event object.");
+      }
+      const candidate = event as Record<string, unknown>;
+      if (!isNonEmptyString(candidate.id)) {
+        return invalid("Scheduled operations event requires a non-empty id.");
+      }
+      if (!isNonEmptyString(candidate.type)) {
+        return invalid("Scheduled operations event requires a type.");
+      }
+      return VALID;
+    }
+    case "OPERATIONS_EVENT_CANCELLED":
+      return isNonEmptyString(payload.eventId)
+        ? VALID
+        : invalid("OPERATIONS_EVENT_CANCELLED requires a non-empty eventId.");
+    case "OPERATIONS_POLICY_CHANGED":
+      return payload.policy === "priority" || payload.policy === "proportional" || payload.policy === "throughput"
+        ? VALID
+        : invalid("OPERATIONS_POLICY_CHANGED requires a valid allocation policy.");
+    case "OPERATIONS_DEMAND_CHANGED": {
+      if (typeof payload !== "object" || payload === null) {
+        return invalid("OPERATIONS_DEMAND_CHANGED requires a payload object.");
+      }
+      const node: unknown = payload.node;
+      if (typeof node !== "object" || node === null) {
+        return invalid("OPERATIONS_DEMAND_CHANGED requires a node reference.");
+      }
+      const candidate = node as Record<string, unknown>;
+      if (candidate.kind !== "satellite" && candidate.kind !== "ground-station") {
+        return invalid("OPERATIONS_DEMAND_CHANGED node kind must be satellite or ground-station.");
+      }
+      if (!isNonEmptyString(candidate.id)) {
+        return invalid("OPERATIONS_DEMAND_CHANGED requires a non-empty node id.");
+      }
+      if (
+        payload.priority !== "emergency" &&
+        payload.priority !== "critical-infrastructure" &&
+        payload.priority !== "navigation-timing" &&
+        payload.priority !== "scientific" &&
+        payload.priority !== "general"
+      ) {
+        return invalid("OPERATIONS_DEMAND_CHANGED requires a valid priority class.");
+      }
+      if (
+        typeof payload.demandMbps !== "number" ||
+        !Number.isFinite(payload.demandMbps) ||
+        payload.demandMbps < 0 ||
+        payload.demandMbps > MAX_NODE_DEMAND_MBPS
+      ) {
+        return invalid(`demandMbps must be between 0 and ${MAX_NODE_DEMAND_MBPS}.`);
+      }
+      if (payload.note !== undefined && typeof payload.note !== "string") {
+        return invalid("note must be a string when provided.");
+      }
+      return VALID;
+    }
+    case "OPERATIONS_MISSION_SET": {
+      const mission: unknown = payload.mission;
+      if (typeof mission !== "object" || mission === null) {
+        return invalid("OPERATIONS_MISSION_SET requires a mission object.");
+      }
+      const candidate = mission as Record<string, unknown>;
+      if (!isNonEmptyString(candidate.id)) {
+        return invalid("Mission requires a non-empty id.");
+      }
+      return VALID;
+    }
+    case "OPERATIONS_MISSION_REMOVED":
+      return isNonEmptyString(payload.missionId)
+        ? VALID
+        : invalid("OPERATIONS_MISSION_REMOVED requires a non-empty missionId.");
+    case "OPERATIONS_DURATION_SET":
+      return typeof payload.durationSimSeconds === "number" &&
+        Number.isFinite(payload.durationSimSeconds) &&
+        payload.durationSimSeconds > 0
+        ? VALID
+        : invalid("OPERATIONS_DURATION_SET requires a positive durationSimSeconds.");
     default:
       return invalid("Unsupported simulation event type.");
   }

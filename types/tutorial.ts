@@ -20,7 +20,8 @@ export type TutorialMissionId =
   | "build-network"
   | "cause-disruption"
   | "measure-resilience"
-  | "engineer-system";
+  | "engineer-system"
+  | "operations-control";
 
 export type TutorialEntityKind = EntitySelection["kind"];
 
@@ -28,7 +29,14 @@ export type TutorialTargetViewport = "rotate" | "zoom";
 
 export type TutorialParameterName = "time-rate" | "layer-visibility" | "affected-highlight";
 
-export type TutorialActionId = "review-event" | "run-comparison";
+export type TutorialActionId =
+  | "review-event"
+  | "run-comparison"
+  | "create-mission"
+  | "schedule-event"
+  | "advance-time"
+  | "respond-warning"
+  | "evaluate-mission";
 
 export type TutorialDisruptionKind =
   | "satellite-disabled"

@@ -73,6 +73,8 @@ export interface SimulationStore {
   isWorkingScenarioActive(): boolean;
   /** Submit a typed event to the engine and publish state when accepted. */
   dispatchEvent(event: SimulationEvent): SimulationEventOutcome;
+  /** Publish the engine's current state (used after direct isolated/active engine actions). */
+  syncFromEngine(): void;
   /** Disable a satellite now. Event ids are deterministic per session. */
   disableSatellite(satelliteId: string, reason?: string): SimulationEventOutcome;
   /** Return a disabled satellite to operational status. */
@@ -197,6 +199,8 @@ function createScenarioRuntime(
       demandByNodeKey: scenario.initialDemandByNodeKey,
       failedLinkIds: scenario.initialFailedLinkIds,
       initialSatellitePowerWhBySatelliteId: scenario.initialSatellitePowerWhBySatelliteId,
+      initialSatelliteStatusBySatelliteId: scenario.initialSatelliteStatusBySatelliteId,
+      operationsSetup: scenario.operationsSetup ?? null,
       scenarioRun,
     },
     config,
@@ -346,6 +350,10 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
 
     dispatchEvent(event) {
       return dispatch(event);
+    },
+
+    syncFromEngine() {
+      publish(true, runtime.orchestrator.getState());
     },
 
     disableSatellite(satelliteId, reason) {

@@ -9,6 +9,37 @@
 
 export type NodeKind = "satellite" | "ground-station";
 
+/**
+ * Operational demand priority classes, highest first. Used by the Phase 11
+ * operations allocation model. The order is fixed and documented in
+ * `lib/operations/resources/DemandModel.ts`.
+ */
+export type DemandPriority =
+  | "emergency"
+  | "critical-infrastructure"
+  | "navigation-timing"
+  | "scientific"
+  | "general";
+
+/** Deterministic capacity allocation policy for operations demand profiles. */
+export type DemandAllocationPolicy = "priority" | "proportional" | "throughput";
+
+/** Fixed demand priority order, highest priority first. */
+export const DEMAND_PRIORITY_ORDER: readonly DemandPriority[] = [
+  "emergency",
+  "critical-infrastructure",
+  "navigation-timing",
+  "scientific",
+  "general",
+];
+
+/** Per-priority-class offered, allocated, and unserved demand on one link. Mbps. */
+export interface PriorityClassAllocation {
+  offeredDemandMbps: number;
+  allocatedDemandMbps: number;
+  unservedDemandMbps: number;
+}
+
 /** Reference to a network node without embedding the node itself. */
 export interface NetworkNodeRef {
   kind: NodeKind;
@@ -51,6 +82,11 @@ export interface CommunicationLink {
   effectIds?: string[];
   /** Distinguishes a temporary environmental outage from a permanent failure. */
   failureKind?: "permanent" | "temporary";
+  /**
+   * Phase 11 operations allocation by demand priority class. Present only when
+   * the operations layer is active for the simulation.
+   */
+  priorityAllocation?: Partial<Record<DemandPriority, PriorityClassAllocation>>;
 }
 
 /** Configurable network model settings for a scenario or engine. */

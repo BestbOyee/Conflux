@@ -5,8 +5,10 @@ import { usePathname } from "next/navigation";
 import {
   ChartNoAxesCombined,
   DraftingCompass,
+  RadioTower,
   FlaskConical,
   GraduationCap,
+  Globe2,
   Orbit,
   Radar,
   Satellite,
@@ -29,10 +31,12 @@ const NAV_ITEMS: readonly NavItem[] = [
   { mode: "simulation", href: "/simulation", label: "Simulation", icon: Orbit },
   { mode: "infrastructure", href: "/simulation", label: "Infrastructure", icon: Satellite },
   { mode: "experiments", href: "/experiments", label: "Experiments", icon: FlaskConical },
+  { mode: "operations", href: "/operations", label: "Operations Control", icon: RadioTower },
   { mode: "analysis", href: "/analytics", label: "Analysis", icon: ChartNoAxesCombined },
   { mode: "optimization", href: "/analytics", label: "Optimization", icon: SlidersHorizontal },
   { mode: "intelligence", href: "/intelligence", label: "Infrastructure Intelligence", icon: Radar },
   { mode: "design", href: "/design", label: "Design Lab", icon: DraftingCompass },
+  { mode: "real-world", href: "/real-world", label: "Real-World Space", icon: Globe2 },
 ];
 
 interface NavigationProps {
@@ -50,11 +54,17 @@ export function Navigation({ onNavigate }: NavigationProps) {
     if (item.mode === "experiments") {
       return pathname === "/experiments" || pathname.startsWith("/experiments/");
     }
+    if (item.mode === "operations") {
+      return pathname === "/operations" || pathname.startsWith("/operations/");
+    }
     if (item.mode === "intelligence") {
       return pathname === "/intelligence" || pathname.startsWith("/intelligence/");
     }
     if (item.mode === "design") {
       return pathname === "/design" || pathname.startsWith("/design/");
+    }
+    if (item.mode === "real-world") {
+      return pathname === "/real-world" || pathname.startsWith("/real-world/");
     }
     if (item.mode === "simulation" || item.mode === "infrastructure") {
       if (pathname !== "/simulation") return false;

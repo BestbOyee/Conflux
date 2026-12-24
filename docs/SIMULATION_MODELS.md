@@ -1550,6 +1550,300 @@ reports use browser storage only and optimizer proposals/workspace drafts are
 not persisted; the 3D design preview uses its own preview time and does not
 advance the active simulation.
 
+### 4.8 Phase 11 — Operations Control, scheduling, allocation, missions, and challenges (implemented, with simplifications)
+
+Operations Control runs on simulated time through the existing engine and
+clock. It adds no physics and does not modify orbital propagation, visibility,
+graph construction, failure rules or existing metrics.
+
+#### 4.8.1 Operational scheduler
+
+- An operations run has a duration in simulated seconds, illustrative budget
+  units, telemetry sample interval and allocation policy. The default is 24
+  simulated hours, 2,000 budget units, 300 s telemetry, two concurrent
+  maintenance slots and the `priority` policy.
+- Scheduled events live in `operations.schedule` at absolute simulated seconds.
+  The scheduler selects `scheduled` events with
+  `scheduledAtSimSeconds <= currentSimulatedTime`, sorts by
+  `(scheduledAtSimSeconds, id)` and executes each once. Events scheduled at the
+  current time execute during dispatch. Status transitions are
+  `scheduled → completed | failed | cancelled`; only `scheduled` events are
+  eligible.
+- Start events for maintenance and repositioning emit deterministic generated
+  completion events (`${id}-completion`) in the same scheduler order. Completion
+  payloads are accepted only when marked as scheduler-generated from the
+  matching source.
+- Structural validation happens when scheduling; live preconditions (target
+  status, capacity bounds, budget, concurrency, maintenance slot state) are
+  revalidated at execution. A failed live check records a reason and does not
+  mutate the target.
+- At run duration the engine cancels unexecuted events, cancels unfinished
+  maintenance without counting it complete, marks the run completed and the
+  orchestrator pauses the shared clock. Pausing stops time and therefore stops
+  execution; acceleration changes only how fast simulated time advances;
+  reset restores initial state, schedule and telemetry.
+
+#### 4.8.2 Demand and priority allocation
+
+- Demand classes in strict order:
+  `emergency > critical-infrastructure > navigation-timing > scientific > general`.
+  Demand profiles are stored per node and class in Mbps; missing classes are
+  zero.
+- For each active link, offered demand for a class is the maximum profile value
+  of its two endpoints for that class. This avoids double-counting a node's
+  demand across every incident link. Inactive links offer zero. Demand on a
+  node with no active link is unserved.
+- Link capacity is the existing endpoint capacity limit. Node endpoint capacity
+  is shared among its active links; allocations are produced in deterministic
+  link-id order when a node has multiple links.
+- `priority`: allocate each class globally in priority order; capacity left
+  after higher classes is available to lower classes. `proportional`: split a
+  link's available capacity in proportion to offered demand per class.
+  `throughput`: fill links in deterministic link-id order, serving higher
+  classes before lower classes within each link; earlier links may consume
+  shared endpoint capacity before later links' high-priority demand.
+- Link results report offered, allocated and unserved Mbps per class and total,
+  utilization, overloaded status and unserved amounts. Network metrics aggregate
+  allocated demand, unserved demand, offered demand and overloaded link count.
+  No queues, packet latency, routing or preemption are modeled; this is a
+  deterministic capacity split, not a traffic simulator.
+- When a sandbox scenario without explicit initial demand or operations demand
+  profiles starts operations, the store seeds 300 Mbps general demand on each
+  ground station. Explicit scenario/challenge profiles are preserved.
+
+#### 4.8.3 Resource budget and maintenance
+
+- Budget units are illustrative relative units, not currency. Cost rules:
+  maintenance 20 units per started hour with a minimum of 1 unit; infrastructure
+  upgrade 0.5 units per Mbps added with a minimum of 1 unit; repositioning 60
+  units plus the fixed simplified battery cost. Budget is checked before
+  execution and insufficient budget fails the event rather than clamping.
+- Maintenance takes an asset offline for its scheduled duration, removes its
+  links through the normal network pass and occupies one of two concurrent
+  maintenance slots. Completion restores the asset only if the window was
+  started and not cancelled; unfinished windows at run end do not count.
+- The maintenance preview reports dependencies, cost, feasibility, affected
+  links/satellites and alternatives. Immediate windows are tested in an isolated
+  engine copy; future windows are not tested because they depend on future
+  orbital state.
+- Six resource summary categories are reported with units: power (Wh/fraction),
+  capacity (Mbps), satellites (count), station availability (count/fraction),
+  budget (illustrative units) and maintenance capacity (slots).
+
+#### 4.8.4 Operational telemetry and analytics
+
+- Telemetry samples are recorded at the configured simulated interval (default
+  300 s) and at run start/completion where applicable. Samples include simulated
+  time, operational counts, active links, allocated/unserved/offered demand,
+  availability, utilization, power reserve, budget spent and event counts.
+- Analytics series derive only from recorded samples plus the live state; no
+  value is synthetic. With fewer than two samples, charts show the live snapshot
+  and say so.
+- Overview metrics are operational satellites, active ground stations, active
+  links, network availability, communication demand served and power reserve.
+
+#### 4.8.5 Missions
+
+- Five templates: Global Communications Support, Emergency Response Network,
+  Scientific Observation Campaign, Critical Infrastructure Continuity and
+  Resource-Constrained Operations. Mission conditions are typed metric
+  comparisons with operators `>=`, `<=`, `>` and `<`.
+- Mission metrics: coverage fraction (target region or global, at evaluation),
+  demand served fraction over the window (allocated / (allocated + unserved)),
+  mission uptime fraction (share of samples with allocated demand ≥ required
+  communication capacity), network availability, infrastructure availability,
+  minimum satellite power fraction, average unserved demand, resource usage
+  units, failed scheduled events, and final operational satellite/station
+  counts.
+- Evaluation window is `[startAtSimSeconds, startAtSimSeconds + durationSimSeconds]`
+  clipped to operational completion. Recorded telemetry samples inside the
+  window are used; the live state is used only when the evaluation time is
+  inside the window or as a fallback when no samples exist, and the evaluation
+  records which was used. Before the window starts the mission is `scheduled`
+  with no completion fraction. During the window it is `active`. At window end
+  it is `completed` only when all success conditions are met and no failure
+  condition triggered; otherwise `failed` with unmet/triggered condition ids.
+  Later state changes do not rewrite a finished window result.
+- Evaluation is deterministic and read-only; there is no manual completion
+  flag.
+
+#### 4.8.6 Warnings, recommendations and intervention testing
+
+- Warnings are deterministic rules over current state and telemetry. Rule
+  categories cover low power reserve, disconnected/unserved demand, capacity
+  bottlenecks, maintenance redundancy/budget and mission performance. Each
+  warning reports severity, title, cause, consequences, affected node keys,
+  supporting data and linked recommendations/interventions.
+- Recommendations are deterministic mappings from warnings to typed
+  interventions and include rationale, evidence and intervention summary.
+- Testing an intervention (`evaluateIntervention`) clones the current state,
+  applies the intervention through an isolated engine copy and reports
+  before/after measured metrics, assumptions and support status. Results are
+  labeled measured (current state), tested (isolated run) or predicted (not
+  simulated). Testing never mutates active state; applying is a separate
+  explicit action that dispatches real typed events and can fail live
+  validation.
+
+#### 4.8.7 Repositioning, power, weather and upgrades (simplifications)
+
+- **Repositioning** is not a maneuver model: duration and fixed battery/budget
+  cost are applied at start, the satellite is offline during the window and the
+  target circular orbit is installed at completion. There is no delta-v,
+  transfer trajectory or intermediate state.
+- **Infrastructure upgrade** raises node capacity by a validated delta subject
+  to the existing capacity bounds; cost is illustrative units.
+- **Power depletion** sets battery energy to zero/low through the existing
+  failure path. **Space weather** applies the existing deterministic power and
+  capacity stress effect for a duration. Offline satellites in mission
+  scenarios neither drain nor generate power; no eclipse or recharge model is
+  added.
+
+#### 4.8.8 Guided challenges
+
+Four registered scenarios define the challenge baselines and fixed criteria:
+`ops-72h-communications`, `ops-emergency-activation`,
+`ops-maintenance-without-blackout`, `ops-resource-allocation-crisis`. Criteria
+are evaluated only from real operational telemetry/final state and include
+thresholds on demand served, emergency/critical served fractions, mission
+uptime, network/regional coverage, minimum power, operational satellite count,
+completed required maintenance, failed event count and budget spend. A challenge
+is complete only when the operational run has finished and every criterion is
+met; definitions also include objective, initial conditions, constraints, hints,
+completion description and debrief. The challenge scenarios are calibrated so
+default unoperated runs do not automatically satisfy all criteria.
+
+#### 4.8.9 Known operations limitations
+
+Simplified repositioning; timed offline maintenance without condition/spares;
+no demand queues, packets, latency guarantees or routing; no eclipse/recharge;
+illustrative budget units not currency; deterministic rule-based warnings and
+recommendations rather than probabilistic risk; telemetry sampled at a fixed
+interval so between-sample transients may be missed; operational state is
+runtime/scenario state rather than a separate saved timeline; challenge
+criteria are fixed definitions and not editable; and all results are
+educational model outputs, not certified mission operations.
+
+### 4.9 Phase 12 — Real-World Space data, SGP4, tracking, comparison, and Digital Twin (implemented, with limitations)
+
+#### 4.9.1 Data ingestion, validation, and provenance — Modeled
+
+Public GP/OMM records (CelesTrak per-object JSON, optional Space-Track GP JSON,
+the bundled 20-object snapshot, and local TLE text) are parsed by source
+adapters/parsers into `GpElements` with the original record preserved verbatim.
+TLE lines are validated as fixed-column records (line numbers, catalog IDs,
+checksum at column 69, field ranges). OMM fields use the public GP JSON keys.
+Validation rejects missing/non-finite/out-of-range identifiers, epochs, mean
+motion, eccentricity (≥0, <1), inclination (0–180°), and non-SGP4 ephemeris
+types. Duplicate NORAD IDs keep the record with the newest epoch and count the
+rest as duplicates. Missing names fall back to `NORAD <id>` with a warning;
+missing designators remain null.
+
+Derived orbital properties use Kepler's third law with
+μ = 3.986004418 × 10¹⁴ m³/s² and spherical Earth radius 6,371,000 m:
+
+- semi-major axis `a = (μ / n²)^(1/3)` with `n = meanMotionRevPerDay × 2π / 86400`
+- apogee/perigee altitude = `a(1+e) − R` / `a(1−e) − R`
+- orbital period = `2π / n`
+- orbit class from apogee/perigee/eccentricity/period (LEO ≤2,000 km apogee,
+  HEO when apogee−perigee >5,000 km or e >0.25, GEO for 20–28 h period and
+  perigee ≥25,000 km, MEO otherwise when perigee ≥2,000 km, else UNKNOWN).
+
+All derived values are labeled **CALCULATED**; sourced fields are labeled
+**REAL DATA**; category assignment is an **ASSUMED** curated grouping.
+Provenance stores source name/URL, retrieval time, source epoch, original
+record, parsing/validation status/messages, transformations, freshness, and
+delivery mode. Live network data, browser/server cache, bundled snapshot, and
+local import are never conflated.
+
+Freshness thresholds (`FRESHNESS_THRESHOLDS`): current ≤2 h; aging >2–72 h;
+stale >72 h; unavailable if epoch missing. Dataset/catalog freshness uses the
+oldest element epoch in the loaded catalog (conservative), while each record
+shows its own age. Propagation accuracy warns after 7
+days from epoch and is refused after 30 days. Cache TTL is 2 h on the server
+(per-source memory) and in the browser (`conflux.real-world.catalog.v1`).
+Fallback order prefers the labeled bundled snapshot only when no browser cache
+exists; a failed live refresh with cached data shows cached data with a
+degraded warning. The bundled snapshot retrieval time is fixed and not live.
+
+#### 4.9.2 SGP4 propagation and frames — Modeled (third-party SGP4)
+
+`SGP4Propagator` uses maintained `satellite.js@6.0.2` (`json2satrec` /
+`twoline2satrec`, `sgp4`) behind a small interface. It returns TEME position
+(km) and velocity (km/s) at requested Unix seconds within ±30 days of epoch,
+cached by element identity (512 entries). It rejects invalid elements,
+non-SGP4 ephemeris types, non-finite times, satrec initialization failures, and
+expired elements with `SGP4PropagationError`. Real satellite positions are
+**CALCULATED**, not measurements.
+
+Official Vallado verification vectors are checked in
+`tests/realWorldPropagation.test.ts` (TLE 00005 at 0/360/720 min; TLE 04632 at
+0/−5,184 min) with position/velocity tolerance 1e-4 km / 1e-4 km/s.
+
+Frames:
+
+- TEME → CONFLUX ECI: km × 1,000, treated as the existing ECI frame. TEME is
+  not rotated to J2000/GCRF (documented limitation).
+- ECI/TEME → ECEF: existing GMST rotation (`gmstRadFromUnixSeconds`, IAU 1982
+  linear form) at the requested time; rotation preserves radius.
+- ECEF → geodetic: existing spherical-Earth conversion (mean radius 6,371 km).
+- Scene: existing `(x, y, z) → (x, z, −y) / R_Earth` mapping shared with the
+  simulation rendering frame; Earth rotation uses the selected real-world time.
+
+#### 4.9.3 Observer geometry and pass prediction — Modeled / Approximation
+
+Observer ENU look angles: ECEF topocentric vector is projected onto local east,
+north, and up for the observer's geodetic latitude/longitude:
+
+- elevation = `atan2(up, horizontal)`, azimuth = `atan2(east, north)`
+  normalized to [0, 360°), range = vector magnitude.
+- visibility = elevation ≥ observer minimum elevation (default 10°).
+
+`PassPredictor` samples SGP4 states over the interval (default 24 h, 5 passes,
+30 s step), detects crossings of the elevation threshold, refines rise/set by
+bisection to 0.25 s, refines peak elevation by golden-section search, and
+returns durations, max elevation, and azimuths. A pass already in progress at
+the start, or not setting before the end, is skipped with a note. Outputs are
+labeled CALCULATED and approximate; they are geometric visibility only, not
+communication-link guarantees. Observer presets are ASSUMED reference cities.
+
+#### 4.9.4 Real-world comparison — CALCULATED geometric snapshot
+
+`RealWorldComparison` reuses `calculateGeographicCoverage` (30° geographic grid,
+≥10° elevation) at one snapshot time. Real-side positions come from SGP4;
+saved-design and custom sides use existing circular simulation orbits. It
+compares satellite count, altitude/inclination/period summaries, orbital plane
+count, orbit-class counts, altitude density, and global geometric coverage
+fraction (left minus right deltas). Coverage is a single-instant geometric
+fraction, not capacity or 24 h availability. Real orbital data does not reveal
+communication capacity, power, operational availability, priorities, or actual
+network connectivity; those are not fabricated. Hypothetical capabilities exist
+only in Digital Twin Mode and are labeled ASSUMED.
+
+#### 4.9.5 Digital Twin Mode — SIMULATED with ASSUMED parameters
+
+The twin is isolated from catalog records, source data, saved designs,
+scenarios, and the default simulation. Each selected real record is converted
+to an equivalent circular orbit for the existing engine:
+
+- semi-major axis, inclination, and RAAN preserved from derived real elements;
+- eccentricity set to 0;
+- initial argument of latitude `u0 = ω + M` at the source epoch, advanced by
+  circular mean motion `n = sqrt(μ/a³)` to the twin epoch and stored as mean
+  anomaly in the circular orbit.
+
+This preserves approximate orbital size/orientation/phase geometry but not
+eccentricity or SGP4 perturbations; it is labeled as an approximation, not SGP4
+inside the simulation engine. Hypothetical assumptions (defaults) are:
+satellite capacity 500 Mbps/link, range 3,000 km; battery 400 Wh, draw 120 W,
+generation 180 W, operational threshold 60 Wh; station capacity 800 Mbps,
+range 3,000 km, minimum elevation 10°; inter-satellite links enabled; initial
+satellite status operational. Ground stations are hypothetical ASSUMED points.
+The existing `SpaceSimulationEngine`, `SimulationClock`, network/power/failure
+models, and orchestrator run in a private manager with disable/restore/reset
+actions. Events/metrics are **SIMULATED**; no result is a measurement of real
+satellite networks. Tests confirm catalog/source/saved-design/default-simulation
+state remains unchanged.
+
 ## 5. Constants reference
 
 | Constant | Value | Use |
@@ -1587,8 +1881,21 @@ advance the active simulation.
 | `DEFAULT_ORBITAL_CONGESTION_THRESHOLDS` | density warning 0.05, high 0.15 /bn km³; plane warning 6, high 10 satellites | Phase 7 congestion indicators (not collision risk) |
 | `DEFAULT_ORBITAL_CONGESTION_REGIONS` | 300–700, 700–1,000, 1,000–1,500, 1,500–2,000 km | Simplified altitude shells |
 
-The authoritative values are in `lib/simulation/shared/constants.ts`; this table
-is a summary.
+| `OPERATIONS_DEFAULT_DURATION_SECONDS` | 24 h (86,400 s) | Default operational run duration |
+| `OPERATIONS_DEFAULT_BUDGET_UNITS` | 2,000 units | Default illustrative operational budget |
+| `OPERATIONS_DEFAULT_TELEMETRY_INTERVAL_SECONDS` | 300 s | Default telemetry sample interval |
+| `OPERATIONS_MAX_CONCURRENT_MAINTENANCE` | 2 | Maximum simultaneous maintenance windows |
+| `OPERATIONS_MAINTENANCE_COST_PER_HOUR_UNITS` | 20 units per started hour (minimum 1) | Maintenance cost rule |
+| `OPERATIONS_UPGRADE_COST_PER_MBPS` | 0.5 units/Mbps (minimum 1) | Capacity upgrade cost rule |
+| `OPERATIONS_REPOSITIONING_BUDGET_COST_UNITS` | 60 units | Simplified repositioning budget cost |
+| `OPERATIONS_REPOSITIONING_DEFAULT_DURATION_SECONDS` | 1,800 s | Default simplified repositioning duration |
+| `OPERATIONS_REPOSITIONING_DEFAULT_POWER_COST_WH` | 250 Wh | Fixed battery cost deducted at maneuver start |
+| `OPERATIONS_POWER_WARNING_HOURS` / `OPERATIONS_POWER_CRITICAL_HOURS` | 6 h / 1 h | Power warning thresholds |
+| `OPERATIONS_LINK_WARNING_UTILIZATION` / `OPERATIONS_LINK_CRITICAL_UTILIZATION` | 0.8 / 0.95 | Utilization warning thresholds |
+| `OPERATIONS_BUDGET_WARNING_FRACTION` | 0.8 spent | Budget warning threshold |
+| `OPERATIONS_MAINTENANCE_LOOKAHEAD_SECONDS` | 6 h | Maintenance planning lookahead |
+
+The authoritative simulation values are in `lib/simulation/shared/constants.ts` and the operations defaults in `lib/operations/core/OperationsConfig.ts`; this table is a summary.
 
 ## 6. References
 

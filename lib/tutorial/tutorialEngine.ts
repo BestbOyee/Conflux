@@ -19,6 +19,7 @@ import type {
   TutorialStep,
 } from "@/types/tutorial";
 import { TUTORIAL_MISSIONS } from "./tutorialMissions";
+import { ALL_TUTORIAL_MISSIONS } from "./allTutorialMissions";
 
 const DISRUPTION_EVENT_TYPES: Record<TutorialDisruptionKind, SimulationEventType> = {
   "satellite-disabled": "SATELLITE_DISABLED",
@@ -85,12 +86,12 @@ export function createInitialTutorialProgress(): TutorialProgress {
 
 export function getMissionById(id: string | null | undefined): TutorialMission | null {
   if (id === null || id === undefined) return null;
-  return TUTORIAL_MISSIONS.find((mission) => mission.id === id) ?? null;
+  return ALL_TUTORIAL_MISSIONS.find((mission) => mission.id === id) ?? null;
 }
 
 export function getStepById(stepId: string | null | undefined): TutorialStep | null {
   if (stepId === null || stepId === undefined) return null;
-  for (const mission of TUTORIAL_MISSIONS) {
+  for (const mission of ALL_TUTORIAL_MISSIONS) {
     const step = mission.steps.find((entry) => entry.id === stepId);
     if (step !== undefined) return step;
   }
@@ -467,7 +468,7 @@ export function normalizeTutorialProgress(value: unknown): TutorialProgress | nu
   ) {
     return null;
   }
-  const validMissionIds = new Set<TutorialMissionId>(TUTORIAL_MISSIONS.map((entry) => entry.id));
+  const validMissionIds = new Set<TutorialMissionId>(ALL_TUTORIAL_MISSIONS.map((entry) => entry.id));
   const completedMissionIds = candidate.completedMissionIds.filter(
     (entry): entry is TutorialMissionId =>
       typeof entry === "string" && validMissionIds.has(entry as TutorialMissionId),

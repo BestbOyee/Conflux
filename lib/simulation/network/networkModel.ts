@@ -24,6 +24,8 @@ import {
   allocateLinkCapacities,
   estimateLatencyMs,
   offeredDemandForLink,
+  priorityDemandForLink,
+  type PriorityAllocationOptions,
 } from "./capacity";
 import {
   getLinkDemandModifier,
@@ -36,7 +38,13 @@ import {
   nodeKey,
   type ConnectedComponent,
 } from "./communicationGraph";
-import type { CommunicationLink, NetworkNodeRef } from "@/types/network";
+import {
+  DEMAND_PRIORITY_ORDER,
+  type CommunicationLink,
+  type DemandAllocationPolicy,
+  type DemandPriority,
+  type NetworkNodeRef,
+} from "@/types/network";
 import type { GroundStation, Satellite } from "@/types/space";
 import type { SimulationMetrics } from "@/types/simulation";
 
@@ -52,6 +60,15 @@ export interface ComputeNetworkInput {
   demandByNodeKey?: Readonly<Record<string, number>>;
   /** Active environmental effects (space weather, interference, demand surges). */
   environmentalEffects?: readonly EnvironmentalEffect[];
+  /**
+   * Phase 11 operations allocation configuration. When present, per-link demand
+   * is derived from node priority profiles and allocated with the selected
+   * policy. When absent, the original local allocation is used unchanged.
+   */
+  operationsAllocation?: {
+    policy: DemandAllocationPolicy;
+    demandByNodeKeyByPriority: Readonly<Record<string, Partial<Record<DemandPriority, number>>>>;
+  };
 }
 
 export interface ComputeNetworkResult {
@@ -215,6 +232,7 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
     interSatelliteLinksEnabled,
     demandByNodeKey = {},
     environmentalEffects = [],
+    operationsAllocation,
   } = input;
   const failedLinkIds = new Set(input.failedLinkIds ?? []);
   const stationCopies = new Map<string, GroundStation>();
@@ -393,22 +411,56 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
 
   const activeProvisionalLinks = provisionalLinks.filter((link) => link.status === "active");
   const offeredDemandByLinkId = new Map<string, number>();
-  if (environmentalEffects.length > 0) {
-    for (const link of activeProvisionalLinks) {
-      const modifier = getLinkDemandModifier(link, environmentalEffects, groundStations);
-      if (modifier.effectIds.length > 0) {
-        offeredDemandByLinkId.set(
-          link.id,
-          offeredDemandForLink(link, demandByNodeKey) * modifier.multiplier + modifier.addedDemandMbps,
-        );
+  let priorityAllocation: PriorityAllocationOptions | undefined;
+  if (operationsAllocation === undefined) {
+    if (environmentalEffects.length > 0) {
+      for (const link of activeProvisionalLinks) {
+        const modifier = getLinkDemandModifier(link, environmentalEffects, groundStations);
+        if (modifier.effectIds.length > 0) {
+          offeredDemandByLinkId.set(
+            link.id,
+            offeredDemandForLink(link, demandByNodeKey) * modifier.multiplier + modifier.addedDemandMbps,
+          );
+        }
       }
     }
+  } else {
+    const demandsByLinkId = new Map<string, Partial<Record<DemandPriority, number>>>();
+    for (const link of activeProvisionalLinks) {
+      let classDemands: Record<DemandPriority, number>;
+      const profileDemands = priorityDemandForLink(
+        link,
+        operationsAllocation.demandByNodeKeyByPriority,
+      );
+      if (profileDemands === null) {
+        classDemands = {} as Record<DemandPriority, number>;
+        for (const priority of DEMAND_PRIORITY_ORDER) classDemands[priority] = 0;
+        classDemands.general = offeredDemandForLink(link, demandByNodeKey);
+      } else {
+        classDemands = profileDemands;
+      }
+      if (environmentalEffects.length > 0) {
+        const modifier = getLinkDemandModifier(link, environmentalEffects, groundStations);
+        if (modifier.effectIds.length > 0) {
+          for (const priority of DEMAND_PRIORITY_ORDER) {
+            classDemands[priority] = classDemands[priority] * modifier.multiplier;
+          }
+          classDemands.general += modifier.addedDemandMbps;
+        }
+      }
+      demandsByLinkId.set(link.id, classDemands);
+    }
+    priorityAllocation = {
+      policy: operationsAllocation.policy,
+      demandsByLinkId,
+    };
   }
   const allocations = allocateLinkCapacities(
     activeProvisionalLinks,
     nodeCapacitiesMbps,
     demandByNodeKey,
-    offeredDemandByLinkId,
+    priorityAllocation === undefined ? offeredDemandByLinkId : undefined,
+    priorityAllocation,
   );
   const links = provisionalLinks.map((link) => {
     if (link.status !== "active") {
@@ -418,7 +470,7 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
     if (allocation === undefined) {
       return link;
     }
-    return {
+    const updated: CommunicationLink = {
       ...link,
       offeredDemandMbps: allocation.offeredDemandMbps,
       utilization: allocation.utilization,
@@ -426,6 +478,10 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
       unservedDemandMbps: allocation.unservedDemandMbps,
       remainingCapacityMbps: allocation.remainingCapacityMbps,
     };
+    if (allocation.priorityAllocation !== undefined) {
+      updated.priorityAllocation = allocation.priorityAllocation;
+    }
+    return updated;
   });
 
   const activeLinks = links.filter((link) => link.status === "active");
@@ -480,12 +536,28 @@ export function computeNetwork(input: ComputeNetworkInput): ComputeNetworkResult
   for (const node of allNodes) {
     const hasExplicitDemand = Object.prototype.hasOwnProperty.call(demandByNodeKey, node.key);
     const explicitDemand = hasExplicitDemand ? (demandByNodeKey[node.key] ?? 0) : undefined;
+    let profileDemandTotal: number | undefined;
+    if (
+      operationsAllocation !== undefined &&
+      Object.prototype.hasOwnProperty.call(operationsAllocation.demandByNodeKeyByPriority, node.key)
+    ) {
+      const profile = operationsAllocation.demandByNodeKeyByPriority[node.key];
+      profileDemandTotal = DEMAND_PRIORITY_ORDER.reduce(
+        (sum, priority) => sum + (profile?.[priority] ?? 0),
+        0,
+      );
+    }
+    const effectiveExplicitDemand =
+      profileDemandTotal !== undefined ? profileDemandTotal : explicitDemand;
     const totalOffered = offeredByNodeKey.get(node.key) ?? 0;
-    if ((explicitDemand !== undefined && explicitDemand > node.capacity + 1e-9) || totalOffered > node.capacity + 1e-9) {
+    if (
+      (effectiveExplicitDemand !== undefined && effectiveExplicitDemand > node.capacity + 1e-9) ||
+      totalOffered > node.capacity + 1e-9
+    ) {
       overloadedNodeCount += 1;
     }
-    if (explicitDemand !== undefined && (activeIncidentCountByNodeKey.get(node.key) ?? 0) === 0) {
-      unservedDemandMbps += explicitDemand;
+    if (effectiveExplicitDemand !== undefined && (activeIncidentCountByNodeKey.get(node.key) ?? 0) === 0) {
+      unservedDemandMbps += effectiveExplicitDemand;
     }
   }
   const overloadedLinkCount = activeLinks.filter(

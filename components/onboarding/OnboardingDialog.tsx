@@ -136,7 +136,7 @@ export function OnboardingDialog() {
           <span className="min-w-0">
             <span className="block text-[11px] font-medium">Start CONFLUX Academy</span>
             <span className="block text-[10px] text-accent/75">
-              Five guided missions with validated steps
+              Six guided missions with validated steps
             </span>
           </span>
         </button>

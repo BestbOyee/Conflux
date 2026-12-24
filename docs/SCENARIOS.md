@@ -47,7 +47,14 @@ Defined in `lib/scenarios/advancedScenarios.ts` and validated by
   scenario at its completion boundary so results and objectives stay stable;
   user interventions still apply at that boundary and update the evaluation.
 
-## The five registered scenarios
+## Advanced scenario registry (five scenarios)
+
+Phase 11 also registers four operations challenge scenarios under
+`lib/scenarios/operationsScenarios.ts` (see `docs/OPERATIONS.md`); they start
+with an operations layer and are listed in Operations Control and the
+experiment catalog.
+
+## The five advanced scenarios
 
 All use the shared 12-satellite demonstration constellation and six regional
 ground stations unless noted. Ids are exported from
@@ -254,6 +261,24 @@ metrics plus orbital congestion indicators. It never computes an arbitrary
   `demand-surge`, `advanced-scenarios`, plus interface explanations for
   `scenario-panel`, `scenario-timeline`, `scenario-congestion`, and
   `scenario-results`.
+
+## Operations challenge scenarios (Phase 11)
+
+Four registered scenarios carry an `operationsSetup`, scheduled scenario events
+and fixed challenge criteria. They are loaded in Operations Control or from the
+Operations Challenges section of `/experiments`:
+
+| Scenario id | Challenge | Period / step / telemetry |
+| --- | --- | --- |
+| `ops-scenario-72h-communications` | The 72-Hour Communications Mission | 72 h / 60 s / 1 h |
+| `ops-scenario-emergency-activation` | Emergency Network Activation | 4 h / 30 s / 300 s |
+| `ops-scenario-maintenance-without-blackout` | Maintenance Without Blackout | 12 h / 60 s / 600 s |
+| `ops-scenario-resource-allocation-crisis` | Resource Allocation Crisis | 8 h / 30 s / 300 s |
+
+Scenario events use the typed operations scheduler; criteria are evaluated by
+`lib/operations/challenges/operationsChallenges.ts` from real telemetry and final
+state. Loading a scenario replaces the active runtime state only; saved designs,
+experiments and Academy progress are untouched.
 
 ## Adding a future scenario
 

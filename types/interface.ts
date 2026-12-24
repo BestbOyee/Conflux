@@ -7,7 +7,9 @@ export type WorkspaceMode =
   | "analysis"
   | "optimization"
   | "intelligence"
-  | "design";
+  | "design"
+  | "operations"
+  | "real-world";
 
 export type AnalyticsTabId =
   | "overview"

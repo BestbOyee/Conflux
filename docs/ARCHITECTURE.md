@@ -885,6 +885,223 @@ TutorialOverlay / AcademyCatalog / ExplanationDialog ◄──────┘
   infrastructure edit/save/dirty flow, challenge startup, fallback evaluation to
   the structured report, and active-simulation isolation.
 
+## 6.6 Phase 11 — Operations Control, mission planning, and dynamic resource management
+
+### Boundary and data flow
+
+Phase 11 adds an optional operations layer without creating a second simulation.
+The contracts live in `types/operations.ts`; optional `operations` state,
+`OPERATIONS_*` simulation events and demand-profile fields extend the existing
+`SimulationState`, `SimulationEventPayloads`, network types and engine event
+validation. Pure logic lives in `lib/operations/**` and depends only on
+`types/**`, existing pure simulation/shared modules and scenario helpers — no
+React, Three.js, Zustand or Next.js imports.
+
+Flow:
+
+1. `store/operationsStore.ts` ensures an operations run, schedules/cancels
+   events, edits policy/demand, manages missions, tests interventions in
+   isolation and applies an intervention only on explicit request. Every
+   mutation dispatches typed events to the existing engine and then calls
+   `simulationStore.syncFromEngine` to publish the resulting snapshot.
+2. `SpaceSimulationEngine` owns operations state advancement. On initialization
+   or reset it installs the scenario's `operationsSetup` (or a requested setup)
+   and scenario events. On each fixed step it executes due events in
+   `OperationsEventScheduler` order (scheduled simulated time, then id),
+   revalidating live conditions before applying effects. It rebuilds the real
+   network (passing an optional operations allocation model to `computeNetwork`),
+   records telemetry at the configured simulated interval, and marks run
+   completion.
+3. `SimulationOrchestrator` observes completed operations state and pauses the
+   shared clock at the end of the operational period, just as an explicit pause
+   event would.
+4. Pure analytics, mission evaluator, warnings, recommendations, intervention
+   evaluator and challenge evaluator read `SimulationState` and its recorded
+   operations telemetry. They never mutate the engine.
+5. `components/operations/*` renders the shared `SimulationViewport`, a
+   six-metric overview, contextual panel tabs, event notifications, time
+   controls and the Academy tutorial launcher. The sidebar/header route metadata
+   adds `/operations` as an eighth workspace mode.
+
+### Scheduler and event semantics
+
+- Scheduled events are stored in `operations.schedule` with typed parameters,
+  status (`scheduled`/`completed`/`failed`/`cancelled`), validation and result.
+- Events at the current simulated time execute during dispatch; future events
+  execute on the step that reaches their scheduled time. Cancellation is allowed
+  only before execution and is rejected for scenario-sourced events.
+- Start events for maintenance/repositioning generate deterministic completion
+  events (`${id}-completion`) of the matching completion type. Completion event
+  payloads require scheduler generation; user submissions are rejected.
+- Live validation failures record `failed` with a reason and do not mutate the
+  target. No event executes twice.
+- At run completion, pending events are cancelled, unfinished maintenance is not
+  counted as completed, the clock is auto-paused, and results remain available.
+
+### Resource and mission models
+
+- Demand profiles are stored per node key by priority. `DemandModel` and
+  `CommunicationAllocator` integrate into `computeNetwork`'s optional
+  `operationsAllocation` path, so visibility, graph construction and capacity
+  limits stay in one place. Policies are `priority` (global strict class order),
+  `proportional` (per-link proportional share) and `throughput` (link-id order,
+  priority within each link). Link results expose offered/allocated/unserved
+  demand, overload and per-class rows; network metrics expose totals.
+- `ResourceManager` builds six transparent categories (power, capacity,
+  satellites, station availability, illustrative budget units, maintenance
+  slots) with cost rules from `lib/operations/core/OperationsConfig.ts`.
+- Maintenance preview reuses dependencies from the live network and runs an
+  immediate window through an isolated engine copy for tested consequences;
+  future windows are labeled as not tested.
+- `MissionTemplates` provides five templates; `MissionEvaluator` computes
+  window metrics from recorded telemetry samples plus the live state only when
+  evaluation time is inside the window. Success/failure conditions are typed
+  metric comparisons; finished windows are evaluated from recorded samples and
+  never from a manual completion flag.
+- `OperationalWarnings` and `OperationalRecommendations` are deterministic rule
+  evaluators. `InterventionEvaluator` runs a typed intervention on a deep copy
+  of state through an isolated engine, labels results measured/tested/predicted,
+  and never touches active state. Explicit apply dispatches real events.
+- `lib/operations/challenges/operationsChallenges.ts` defines four challenges
+  backed by registered scenarios (`lib/scenarios/operationsScenarios.ts`) and
+  evaluates criteria from real telemetry and final live state.
+
+### UI, tutorial and integration
+
+- `OperationsWorkspace` reuses `SimulationViewport`/`EarthScene` and the shared
+  time controls; the right panel has Missions, Schedule & Timeline, Assets,
+  Maintenance, Communication Resources, Decision Support, Operational Analytics
+  and Operations Challenges tabs. Progressive disclosure is used for help,
+  mission briefs, maintenance previews, challenge details and analytics cards.
+- The Design Laboratory's "Operate saved design" loads a working-scenario copy
+  (`loadWorkingScenario`) and routes to `/operations`; saved designs, reports
+  and drafts are untouched. `ExperimentCatalog` lists the four operations
+  challenges and opens their scenarios in Operations Control. Scenario loading
+  and reset keep existing experiments and scenarios unchanged.
+- The operations tutorial is a sixth six-step mission (`operations-control`) in
+  `lib/tutorial/operationsTutorialMission.ts`, included via
+  `ALL_TUTORIAL_MISSIONS`; `TUTORIAL_MISSIONS` remains the original five
+  missions/33 steps. Completion conditions use real selections, route/workspace,
+  accepted store actions and mission evaluation. Progress storage is additive
+  and backward-compatible. `explanationRegistry.ts` adds operations-control,
+  mission-planning and maintenance-scheduling concepts and extends the existing
+  resource-allocation explanation for priority allocation.
+
+### Tests (Phase 11)
+
+- `tests/operationsScheduler.test.ts` — timing/order/no-duplicate/live
+  rejection/pause/acceleration/reset/completion auto-pause.
+- `tests/operationsAssets.test.ts` — satellite and station operations,
+  maintenance, capacity changes and repositioning.
+- `tests/operationsResources.test.ts` — allocation policies, overloaded links,
+  unserved demand, demand/policy edits, budget categories and maintenance
+  previews.
+- `tests/operationsMissions.test.ts` — templates, validation, real-window
+  evaluation, success/failure/scheduled/active behavior and determinism.
+- `tests/operationsDecisionSupport.test.ts` — warnings, recommendations,
+  isolated tests, explicit apply and unsupported interventions.
+- `tests/operationsChallenges.test.ts` — definitions/scenarios, live criteria,
+  real Challenge 2 completion and Challenge 1 baseline failure.
+- `tests/operationsIntegration.test.ts` — store actions, demand seeding,
+  reset, saved-design preservation, existing scenarios and tutorial logic.
+
+See `docs/OPERATIONS.md` for the operator-facing model and simplifications.
+
+## 6.7 Phase 12 — Real-World Space data, tracking, comparison, and Digital Twin
+
+### Boundary and data flow
+
+Phase 12 adds real-world catalog data without creating a second simulation
+engine. Pure logic lives in `lib/real-world/**` and `types/realWorld.ts` with no
+React, Three.js, Zustand, or Next.js imports:
+
+```text
+Public GP/OMM or bundled snapshot
+  → source adapter (CelesTrak / Space-Track / bundled / TLE import)
+  → GP/TLE parser → DataValidator (range/checksum/duplicate rules)
+  → SatelliteRecord (sourced elements + provenance + CALCULATED derivations)
+  → PropagationService → SGP4Propagator (satellite.js) → TEME state
+  → CoordinateTransform (TEME/ECI → ECEF via GMST → geodetic/scene)
+  → RealWorldScene (R3F), inspector, pass predictor, analytics, comparison
+```
+
+- `app/api/real-world/catalog/route.ts` is the only server-side data path. It
+  accepts whitelisted `source=celestrak|spacetrack|bundled-snapshot`, optional
+  `refresh=1`, keeps per-source module-scoped `MemoryCatalogCache` (2 h TTL),
+  reads optional Space-Track credentials from server environment variables, and
+  returns `Cache-Control: no-store`. Source failures still return a usable
+  labeled fallback payload; malformed requests return 400.
+- `DataIngestionService.loadRealWorldCatalog` is UI-independent and accepts
+  injected `fetchImpl`, cache, clock, credentials and category map for tests.
+  Delivery modes are `network`, `cache`, `bundled-fallback`, and (for the
+  client-only local import) `imported`.
+- `store/realWorldStore.ts` owns client state: catalog load/refresh/import,
+  browser cache, search/filter/sort, selected satellite, playback clock,
+  observer selection, pass prediction, analytics highlight, comparison, and an
+  isolated `DigitalTwinManager` instance. It never writes catalog data into the
+  default simulation store or design store.
+- `components/real-world/**` renders the shared 3D scene and compact panels.
+  `RealWorldScene` reuses the existing `Earth`/`SpaceEnvironment` rendering
+  conventions and an Earth rotation override to match the selected real-world
+  calculation time; `DigitalTwinScene` uses the shared scene for the isolated
+  twin state. Heavy local scenes are dynamically imported client-side.
+
+### Tracking, passes, comparison, Digital Twin
+
+- `tracking/ObserverGeometry.ts` computes ENU look angles from propagated ECEF
+  positions (`atan2` elevation/azimuth, slant range, threshold visibility).
+  Preset city observers are ASSUMED.
+- `tracking/PassPredictor.ts` samples at 30 s by default, detects elevation
+  threshold crossings, refines rise/set with bisection (0.25 s) and maximum
+  elevation with golden-section search, and returns CALCULATED approximate
+  passes plus chart/sky-path/timeline samples. In-progress-at-start and
+  not-setting-before-end passes are skipped with an explanatory note.
+- `comparison/RealWorldComparison.ts` reuses `calculateGeographicCoverage`
+  (30° grid, ≥10° elevation, single snapshot) and produces bare real-world,
+  saved-design, and custom circular sides with explicit deltas and limitations.
+- `digital-twin/DigitalTwinFactory.ts` builds an equivalent circular orbit per
+  selected real record (same semi-major axis, inclination, RAAN; eccentricity 0;
+  argument of latitude initialized from ω+M and advanced by circular mean
+  motion to the twin epoch) and hypothetical stations. `DigitalTwinManager.ts`
+  creates private `SimulationConfig`/`SimulationClock`/`SpaceSimulationEngine`/
+  `SimulationOrchestrator` instances, exposes load/run/step/pause/speed/reset and
+  disable/restore actions, and labels all materialized capabilities ASSUMED.
+  It imports no global store and cannot mutate catalog records, saved designs,
+  or the active default simulation.
+- `analytics/CatalogAnalytics.ts` computes only from loaded records: altitude
+  and inclination bins, orbit/category counts, population cells, and filtered
+  ID groups for 3D highlighting.
+- Four guided experiments and a six-step first-time introduction use explicit
+  completion criteria tracked from real user actions (`lib/real-world/experiments`
+  and `intro`) rather than click-through claims.
+
+### Labels and limitations
+
+All new UI and data carry REAL DATA / CALCULATED / SIMULATED / ASSUMED labels.
+Public orbital data does not contain operational status, health, capacity,
+power, mission priority, or actual link information. TEME is treated as the
+existing CONFLUX ECI frame without J2000/GCRF rotation; geodetic conversion is
+spherical Earth. Live CelesTrak/Space-Track network access was not verified in
+the development environment; adapters are tested with injected fetches and the
+application falls back to labeled cache/bundled data. Details are in
+`docs/REAL_WORLD_SPACE.md`, `docs/SIMULATION_MODELS.md` §4.9, and
+`docs/DEVELOPMENT_ROADMAP.md`.
+
+### Tests (Phase 12)
+
+- `tests/realWorldIngestion.test.ts` — parsing/OMM/TLE checks, validation,
+  rejection, duplicate handling, provenance/freshness, cache reuse/isolation,
+  CelesTrak/Space-Track injected-fetch behavior, bundled fallback, search/sort.
+- `tests/realWorldPropagation.test.ts` — official Vallado SGP4 reference
+  vectors, epoch/time handling, transforms, expired/invalid errors, warnings,
+  batch safety and trajectory sampling.
+- `tests/realWorldTracking.test.ts` — ENU look angles, thresholds, SGP4
+  consistency, pass horizon/max refinement, cadence stability, polar no-pass
+  geometry, expired-data notes and playback clock.
+- `tests/realWorldTwinExperiments.test.ts` — analytics, geometric comparison,
+  circular-orbit conversion, Digital Twin engine/isolation/reset/actions,
+  experiment progress and intro.
+
 ## 7. Performance strategy
 
 - High-frequency clock reads happen inside the R3F render loop without React
@@ -1013,6 +1230,10 @@ TutorialOverlay / AcademyCatalog / ExplanationDialog ◄──────┘
     comparison, challenge, and isolation coverage.
   - `tests/designWorkspace.test.tsx` — Phase 9 workspace rendering, editing/
     saving, challenge startup, and isolated evaluation flow.
+  - `tests/operations*.test.ts` — Phase 11 pure operations logic, store
+    integration, challenges, saved-design isolation and tutorial compatibility
+    (scheduler, assets, resources, missions, decision support, challenges,
+    integration).
 
 ## 9. Application shell and routes
 
@@ -1023,8 +1244,11 @@ TutorialOverlay / AcademyCatalog / ExplanationDialog ◄──────┘
 | `/experiments` | Active | Compact experiment catalog: title, one-sentence description, learning objective, difficulty, start action, live progress; configuration, steps, and results behind disclosures; mobile track selector |
 | `/analytics` | Active | Analysis/Optimization workspace switch. Analysis shows Overview, Bottlenecks, Compare, and Time series; Optimization shows Optimize and My design. Detailed settings and charts use disclosures; 3D highlight/preview links return to `/simulation` |
 | `/intelligence` | Active | Infrastructure Intelligence workspace: Overview, Dependency Explorer, Vulnerability Assessment, Stress Testing, and optional Network Topology with evidence, propagation chains, tested/untested recommendations, and optional 3D layer handoff |
-| `/design` | Active | Engineering Design Laboratory: five stages for objectives/constraints, satellites and ground stations (with map/globe placement), orbits and network settings, isolated evaluation/disruptions/optimization, and reports/comparison/challenges, with a 3D design preview and browser-persisted designs/reports |
-| `/academy` | Active | CONFLUX Academy catalog: five guided missions, saved progress, resume/replay, linked registered scenarios, concept chips, reset progress |
+| `/design` | Active | Engineering Design Laboratory: five stages for objectives/constraints, satellites and ground stations (with map/globe placement), orbits and network settings, isolated evaluation/disruptions/optimization, and reports/comparison/challenges, with a 3D design preview, browser-persisted designs/reports, and "Operate saved design" handoff to Operations Control |
+| `/operations` | Active | Operations Control: shared 3D viewport, six-metric overview, simulated-time controls, and panels for missions, schedule/timeline, assets, maintenance, communication resources, decision support, operational analytics, and guided challenges, plus the Operations Control tutorial |
+| `/real-world` | Active | Real-World Space: shared Earth 3D scene with SGP4-propagated real satellite markers/orbits and camera follow, catalog search/filter/sort, inspector, provenance/freshness/source panel, pass prediction (chart/sky path/timeline), orbital analytics, saved/custom comparison, isolated Digital Twin Mode, four guided experiments and six-step intro |
+| `/api/real-world/catalog` | Active | Server-only catalog API with source whitelist, per-source 2 h memory cache, optional server-side Space-Track credentials, `no-store`, and labeled cached/bundled fallback |
+| `/academy` | Active | CONFLUX Academy catalog: five core guided missions plus the Operations Control tutorial, saved progress, resume/replay, linked registered scenarios, concept chips, reset progress |
 
 The shell is responsive: desktop shows a fixed 224 px sidebar, dominant
 viewport, compact control dock, and 336 px context panel. Below `lg`, the sidebar

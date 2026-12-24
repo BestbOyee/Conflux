@@ -74,7 +74,11 @@ export class SimulationOrchestrator {
    * produces on the engine, and return a throttled snapshot when due.
    */
   advance(realDeltaSeconds: number): OrchestratorAdvanceResult {
-    if (this.engine.getState().scenarioRun?.completed === true) {
+    const startState = this.engine.getState();
+    if (
+      startState.scenarioRun?.completed === true ||
+      startState.operations?.completed === true
+    ) {
       if (!this.clock.running) return { stepsExecuted: 0, snapshot: null };
       this.clock.pause();
       this.lastSnapshotAtMs = this.now();
@@ -91,7 +95,11 @@ export class SimulationOrchestrator {
     for (let step = 0; step < stepsExecuted; step += 1) {
       this.engine.step(this.clock.fixedStepSeconds);
       executed += 1;
-      if (this.engine.getState().scenarioRun?.completed === true) {
+      const steppedState = this.engine.getState();
+      if (
+        steppedState.scenarioRun?.completed === true ||
+        steppedState.operations?.completed === true
+      ) {
         const remaining = stepsExecuted - executed;
         if (remaining > 0) this.clock.rewindSteps(remaining);
         this.clock.pause();
@@ -114,12 +122,14 @@ export class SimulationOrchestrator {
    */
   stepOnce(): SimulationState {
     this.lastSnapshotAtMs = this.now();
-    if (this.engine.getState().scenarioRun?.completed === true) {
+    const before = this.engine.getState();
+    if (before.scenarioRun?.completed === true || before.operations?.completed === true) {
       return this.getState();
     }
     this.clock.stepOnce();
     this.engine.step(this.clock.fixedStepSeconds);
-    if (this.engine.getState().scenarioRun?.completed === true) {
+    const after = this.engine.getState();
+    if (after.scenarioRun?.completed === true || after.operations?.completed === true) {
       this.clock.pause();
     }
     return this.getState();
@@ -147,9 +157,19 @@ export class SimulationOrchestrator {
   /** Current state with clock-owned fields overlaid. */
   getState(): SimulationState {
     const state = this.engine.getState();
+    // If the engine clamped the final step at an operations completion
+    // boundary, report the engine's simulated time rather than the clock's
+    // overshoot.
+    const engineClampedAtOpsCompletion =
+      state.operations?.completed === true &&
+      state.operations.completedAtSimSeconds !== null &&
+      state.simulationTimeSeconds < this.clock.timeSeconds;
+    const simulationTimeSeconds = engineClampedAtOpsCompletion
+      ? state.simulationTimeSeconds
+      : this.clock.timeSeconds;
     return {
       ...state,
-      simulationTimeSeconds: this.clock.timeSeconds,
+      simulationTimeSeconds,
       running: this.clock.running,
       timeAcceleration: this.clock.speedMultiplier,
     };

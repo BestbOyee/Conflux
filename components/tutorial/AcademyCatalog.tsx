@@ -17,7 +17,7 @@ import {
 import { ExplanationButton } from "@/components/education/ExplanationButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SCENARIO_SUMMARIES } from "@/lib/scenarios/scenarioRegistry";
-import { TUTORIAL_MISSIONS } from "@/lib/tutorial/tutorialMissions";
+import { ALL_TUTORIAL_MISSIONS } from "@/lib/tutorial/allTutorialMissions";
 import { useFeedbackStore } from "@/store/feedbackStore";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import { useTutorialStore } from "@/store/tutorialStore";
@@ -33,7 +33,7 @@ const STATUS_BADGES: Record<MissionStatus, { label: string; className: string }>
 };
 
 /**
- * CONFLUX Academy home. Five guided missions over the real simulation engine
+ * CONFLUX Academy home. Six guided missions over the real simulation engine
  * and registered scenarios. Clearly separate from normal open-ended
  * experiments; progress can be resumed, replayed, or reset independently.
  */
@@ -46,10 +46,10 @@ export function AcademyCatalog() {
   const { startMission, replayMission, resumeMission } = useAcademyLauncher();
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const completedCount = TUTORIAL_MISSIONS.filter((mission) =>
+  const completedCount = ALL_TUTORIAL_MISSIONS.filter((mission) =>
     progress.completedMissionIds.includes(mission.id),
   ).length;
-  const activeMission = TUTORIAL_MISSIONS.find(
+  const activeMission = ALL_TUTORIAL_MISSIONS.find(
     (mission) =>
       progress.activeMissionId === mission.id &&
       progress.activeStepId !== null &&
@@ -84,7 +84,7 @@ export function AcademyCatalog() {
                 Learn space infrastructure by running the real simulation
               </h1>
               <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted">
-                Five short interactive missions guide you from reading the 3D Earth to disrupting a
+                Six short interactive missions guide you from reading the 3D Earth to disrupting a
                 network, measuring resilience, and comparing redesigned constellations. Every step
                 is validated against the actual application state; nothing here is a static slide
                 deck or fake demonstration.
@@ -102,13 +102,13 @@ export function AcademyCatalog() {
               <div className="flex items-baseline justify-between gap-2">
                 <span className="cf-section-label">Tutorial progress</span>
                 <span className="font-mono text-[11px] tabular-nums text-ink">
-                  {completedCount}/{TUTORIAL_MISSIONS.length}
+                  {completedCount}/{ALL_TUTORIAL_MISSIONS.length}
                 </span>
               </div>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
                 <div
                   className="h-full rounded-full bg-accent/80 transition-[width] duration-200 motion-reduce:transition-none"
-                  style={{ width: `${(completedCount / TUTORIAL_MISSIONS.length) * 100}%` }}
+                  style={{ width: `${(completedCount / ALL_TUTORIAL_MISSIONS.length) * 100}%` }}
                 />
               </div>
               <div className="mt-2.5 flex flex-wrap gap-2">
@@ -141,7 +141,7 @@ export function AcademyCatalog() {
 
         <section className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]" aria-label="Academy missions">
           <div className="space-y-3">
-            {[...TUTORIAL_MISSIONS]
+            {[...ALL_TUTORIAL_MISSIONS]
               .sort((left, right) => left.order - right.order)
               .map((mission) => {
                 const status = statusFor(mission);

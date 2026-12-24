@@ -523,7 +523,7 @@ export const EXPLANATIONS: readonly TutorialExplanation[] = [
     whyItMatters:
       "Every unit spent on one component is unavailable for another. Allocation decisions create tradeoffs between coverage, capacity, resilience, and cost.",
     inConflux:
-      "The lab cost model adds satellite count × satellite cost, ground station count × ground station cost, and capacity above reference × upgrade rate per 100 Mbps. Costs are simplified illustrative relative units, not real deployment prices. Budget and count violations are reported, never auto-corrected.",
+      "The lab cost model adds satellite count × satellite cost, ground station count × ground station cost, and capacity above reference × upgrade rate per 100 Mbps. Costs are simplified illustrative relative units, not real deployment prices. Budget and count violations are reported, never auto-corrected. In Operations Control, priority resource allocation divides limited link capacity among emergency, critical-infrastructure, navigation-timing, scientific, and general demand classes.",
     example:
       "Removing a satellite saves 100 relative units but may lower coverage or redundancy; removing a ground station saves 60 but can weaken ground-network access and resilience.",
     relatedIds: ["communication-capacity-planning", "engineering-tradeoffs", "constellation-design"],
@@ -583,6 +583,48 @@ export const EXPLANATIONS: readonly TutorialExplanation[] = [
     example:
       "Adding two satellites raised average post-disruption resilience from 58.6 to 67.3 and worst-case resilience from 46.9 to 57.5 across four failure scenarios in the calibration run.",
     relatedIds: ["resilience", "stress-testing", "single-points-of-failure", "satellite-distribution"],
+  },
+  {
+    id: "operations-control",
+    term: "Operations Control",
+    category: "method",
+    definition:
+      "Operations Control is the workspace where you run and manage an infrastructure network over simulated time instead of only designing or analysing it.",
+    whyItMatters:
+      "Real space systems must balance coverage, power, maintenance, and limited communication capacity while events happen over hours and days.",
+    inConflux:
+      "Operations Control reuses the same simulation engine, 3D viewport, orbital model, network graph, and failure system as the rest of CONFLUX. Operational actions are typed simulation events executed on simulated time.",
+    example:
+      "Scheduling a ground-station maintenance window takes that station offline during the window, removes its links, and changes route demand at the same simulation time.",
+    relatedIds: ["mission-planning", "resource-allocation", "maintenance-scheduling"],
+  },
+  {
+    id: "mission-planning",
+    term: "Mission planning",
+    category: "method",
+    definition:
+      "A mission is a set of measurable objectives, constraints, and success and failure conditions that is evaluated against actual simulation data.",
+    whyItMatters:
+      "Clear success conditions turn an operational goal into something testable, such as keeping demand served above a threshold while power stays usable.",
+    inConflux:
+      "Mission evaluations use recorded operational telemetry, current network metrics, and scheduled events. A mission is never marked successful because a completion button was pressed.",
+    example:
+      "A 72-hour communications mission can require demand served of at least 55 percent, network availability of at least 75 percent, and no more than two failed scheduled events.",
+    relatedIds: ["operations-control", "resource-allocation"],
+  },
+  {
+    id: "maintenance-scheduling",
+    term: "Maintenance scheduling",
+    category: "method",
+    definition:
+      "Maintenance scheduling plans when an asset goes offline for servicing while accounting for budget, duration, concurrency limits, and network dependencies.",
+    whyItMatters:
+      "Maintenance keeps infrastructure reliable, but taking a station or satellite offline can remove links and raise unserved demand if alternatives are not ready.",
+    inConflux:
+      "The maintenance preview shows station dependencies and alternatives and can test an immediate window in an isolated engine copy. Live preconditions are revalidated when any scheduled window executes; at most two windows can be active at once.",
+    example:
+      "Taking one station offline may be safe if other visible stations cover its connected satellites, but simultaneous windows at several stations can isolate demand.",
+    relatedIds: ["operations-control", "resource-allocation"],
   },
 ];
 

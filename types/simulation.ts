@@ -1,7 +1,8 @@
 import type { OrbitalElements, SatelliteDefinition, Satellite, GroundStation, GroundStationChanges } from "./space";
 import type { SatelliteChanges } from "@/lib/simulation/space/satellites";
-import type { CommunicationLink, NetworkNodeRef } from "./network";
+import type { CommunicationLink, DemandAllocationPolicy, DemandPriority, NetworkNodeRef } from "./network";
 import type { EnvironmentalEffect } from "./environment";
+import type { OperationsMission, OperationsRunState, OperationsScheduledEvent } from "./operations";
 
 /** Identifies a selectable object in the simulation. */
 export interface EntitySelection {
@@ -217,6 +218,12 @@ export interface SimulationState {
   environmentalEffects: EnvironmentalEffect[];
   /** Runtime schedule/observation state for advanced scenarios, or null. */
   scenarioRun: ScenarioRunState | null;
+  /**
+   * Phase 11 operations layer state (scheduled events, missions, demand
+   * profiles, telemetry, budget), or null/undefined when inactive. Optional
+   * for backward compatibility with existing states and saved data.
+   */
+  operations?: OperationsRunState | null;
 }
 
 /**
@@ -296,6 +303,27 @@ export interface SimulationEventPayloads {
   };
   DEMAND_SURGE_ENDED: { effectId: string; reason?: string };
   SCENARIO_COMPLETED: { scenarioId: string };
+  OPERATIONS_STARTED: {
+    runId: string;
+    label: string;
+    durationSimSeconds: number;
+    budgetTotalUnits: number;
+    telemetryIntervalSeconds: number;
+    interSatelliteLinksEnabled: boolean;
+    allocationPolicy?: DemandAllocationPolicy;
+    challengeId?: string | null;
+  };
+  OPERATIONS_EVENT_SCHEDULED: { event: OperationsScheduledEvent };
+  OPERATIONS_EVENT_CANCELLED: { eventId: string };
+  OPERATIONS_POLICY_CHANGED: { policy: DemandAllocationPolicy };
+  OPERATIONS_DEMAND_CHANGED: {
+    node: NetworkNodeRef;
+    priority: DemandPriority;
+    demandMbps: number;
+  };
+  OPERATIONS_MISSION_SET: { mission: OperationsMission };
+  OPERATIONS_MISSION_REMOVED: { missionId: string };
+  OPERATIONS_DURATION_SET: { durationSimSeconds: number };
 }
 
 export type SimulationEventType = keyof SimulationEventPayloads;

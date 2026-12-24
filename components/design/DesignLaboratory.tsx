@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ChevronLeft,
@@ -27,12 +28,15 @@ import {
   createBlankDesign,
   createDesignFromScenario,
   designFingerprint,
+  designToConfiguration,
   isDesignDirty,
 } from "@/lib/simulation/design/designConfig";
 import { getDesignChallenge } from "@/lib/simulation/design/designChallenges";
 import { createGlobalGroundNetworkScenario } from "@/lib/scenarios/globalGroundNetwork";
 import { useDesignStore } from "@/store/designStore";
 import { useFeedbackStore } from "@/store/feedbackStore";
+import { useInterfaceStore } from "@/store/interfaceStore";
+import { useSimulationStore } from "@/store/simulationStore";
 import { formatUtcTimestamp } from "@/lib/format/time";
 import type {
   DesignChallengeId,
@@ -124,7 +128,17 @@ function baselineForDesign(design: EngineeringDesign): EngineeringDesign {
   });
 }
 
+function useOptionalRouter(): ReturnType<typeof useRouter> | null {
+  try {
+    // Design Laboratory can be rendered in isolation without a Next.js app router (component tests).
+    return useRouter();
+  } catch {
+    return null;
+  }
+}
+
 export function DesignLaboratory() {
+  const router = useOptionalRouter();
   const notify = useFeedbackStore((state) => state.notify);
   const designs = useDesignStore((state) => state.designs);
   const reports = useDesignStore((state) => state.reports);
@@ -283,6 +297,23 @@ export function DesignLaboratory() {
     setPlacementMode(false);
     setPreviewTimeSeconds(0);
     setStage("objectives");
+  };
+
+  const handleOperateSaved = (): void => {
+    const target = savedCurrent;
+    if (target === null) return;
+    const config = designToConfiguration(target);
+    const simulation = useSimulationStore.getState();
+    simulation.loadWorkingScenario(config, `Operated design: ${target.name}`);
+    useInterfaceStore.getState().selectEntity(null);
+    useInterfaceStore.getState().clearAnalysisVisuals();
+    if (router !== null) router.push("/operations");
+    notify({
+      kind: "info",
+      message: `Operating saved design "${target.name}".`,
+      detail:
+        "Loaded into an isolated working scenario for Operations Control. The saved design and its reports are unchanged; operational edits never overwrite saved designs.",
+    });
   };
 
   const handleDeleteSaved = (): void => {
@@ -602,6 +633,15 @@ export function DesignLaboratory() {
             </button>
             <button type="button" onClick={handleDeleteSaved} disabled={savedCurrent === null} className="cf-btn cf-btn-danger h-8 text-[10px]">
               <Trash2 aria-hidden="true" className="h-3.5 w-3.5" /> Delete saved
+            </button>
+            <button
+              type="button"
+              onClick={handleOperateSaved}
+              disabled={savedCurrent === null}
+              className="cf-btn cf-btn-primary h-8 text-[10px] disabled:cursor-not-allowed disabled:opacity-50"
+              title="Load the saved design into Operations Control without overwriting saved data"
+            >
+              <Play aria-hidden="true" className="h-3.5 w-3.5" /> Operate saved design
             </button>
             <span className="self-center text-[9px] text-ink-faint">
               {reports.length} saved report{reports.length === 1 ? "" : "s"}

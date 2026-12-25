@@ -71,6 +71,10 @@ export function buildCatalogStats(catalog: SatelliteCatalog | null): RealWorldCa
     weather: 0,
     "scientific-research": 0,
     "space-station": 0,
+    "cataloged-debris": 0,
+    "rocket-body": 0,
+    "inactive-satellite": 0,
+    "other-object": 0,
   };
   const emptyClasses: Record<OrbitClassification, number> = {
     LEO: 0,

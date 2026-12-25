@@ -1174,8 +1174,10 @@ event models. They are not physical propagation or risk-prediction models. See
 **Known Phase 7 limitations:** simplified space-weather/interference/demand
 models; no collision probability; no routing/queueing; no separate multi-stage
 repair process; recovery is immediate effect expiry/restoration at current
-geometry/status; no event replay or timeline scrubbing; congestion density uses
-simplified spherical shells and shared-plane keys only.
+geometry/status; simulation timeline scrubbing replays the current scenario
+and recorded store events deterministically to a fixed step (no branching
+history or persisted checkpoints); congestion density uses simplified
+spherical shells and shared-plane keys only.
 
 ### 4.6 Phase 8 — Infrastructure intelligence, dependency analysis, stress testing, and recommendations (implemented, with limitations)
 
@@ -1843,6 +1845,156 @@ models, and orchestrator run in a private manager with disable/restore/reset
 actions. Events/metrics are **SIMULATED**; no result is a measurement of real
 satellite networks. Tests confirm catalog/source/saved-design/default-simulation
 state remains unchanged.
+
+### 4.10 Phase 13 — Space sustainability, conjunction screening, maneuvers, debris, and long-term model (implemented, with limitations)
+
+#### 4.10.1 Orbital objects and classification — Sourced / ASSUMED / SIMULATED
+
+`lib/sustainability/catalog/**` maps real Phase 12 records read-only to
+`OrbitalObject`; origin distinguishes `real-catalog` from `hypothetical`.
+Real categories are `active-satellite`, `inactive-satellite`, `rocket-body`,
+`cataloged-debris`, and `other-object`; hypotheticals use
+`hypothetical-satellite` and `hypothetical-fragment`. Category/status come only
+from named source metadata (CelesTrak group classification, bundled snapshot
+curation, or a user TLE-import classification assumption) and are never
+inferred from orbital elements. Optional physical properties keep `null` when
+unknown; no mass, size, area, or radar cross-section is invented. CelesTrak
+group queries are whitelisted to `active`, `debris`, `rocket-bodies`,
+`cosmos-2251-debris`, `iridium-33-debris`, and `fengyun-1c-debris`; the server
+caps group results at 300 records and marks them sampled. Source epochs,
+retrieval time, freshness, propagation/validation status, and provenance stay
+attached; cached/bundled records are never labeled live.
+
+#### 4.10.2 Regions and density — CALCULATED exploration indicators
+
+Exploration altitude regions (`OrbitalRegions.ts`): LEO = apogee altitude
+≤2,000 km; GEO belt = mean altitude 35,586–35,986 km (35,786 ± 200 km); MEO =
+remaining objects with apogee below 35,586 km; high/HEO = eccentricity ≥0.25,
+apogee−perigee >5,000 km, or mean altitude above the GEO belt; unclassified when
+geometry is unavailable. These are altitude bands, not uniform physical regimes
+or risk classes. Density = object count ÷ modeled spherical shell volume
+`(4/3)π[(R_E+h_outer)³−(R_E+h_inner)³]`, reported per million km³ for shells
+0–500, 500–1,000, 1,000–1,500, 1,500–2,000, 2,000–5,000, 5,000–10,000,
+10,000–20,000, 20,000–35,786, 35,786–35,986, and 35,986–1,000,000 km (mean
+altitude = semi-major axis − 6,371 km; beyond last shell assigned to last).
+Inclination cells are 15° wide. Counts/density use the complete filtered object
+set, not sampled 3D markers; eccentric objects count by mean-altitude shell.
+Density is not spatial flux or collision probability.
+
+#### 4.10.3 Propagation and frames — Modeled
+
+Real catalog objects reuse Phase 12 `SGP4Propagator` (`satellite.js`) with TEME→
+CONFLUX ECI conversion and the same 7/30-day age warnings/limits.
+Hypothetical objects, fragments, and post-maneuver states use elliptic
+two-body Kepler propagation in `lib/simulation/space/twoBodyKepler.ts`:
+state↔Keplerian conversion, eccentric-anomaly Newton solve (50 iterations,
+1e-14 tolerance), μ = 3.986004418×10¹⁴ m³/s², mean Earth radius 6,371 km,
+no J2/drag/SRP/third-body/relativity. Both classes are propagated at identical
+UTC Unix times in the shared ECI frame; TEME is treated as ECI without
+J2000/GCRF rotation. Propagation failure is reported and excludes the object
+from screening with warnings.
+
+#### 4.10.4 Geometric conjunction screening and closest approach — CALCULATED
+
+Pipeline (`lib/sustainability/conjunction/**`): validate request (≥2 distinct
+objects, interval ≤7 days, threshold 0–50,000 km, step 1–3,600 s, pairs/samples
+bounded); sort objects by id; propagate at start to obtain osculating radial
+intervals; broad phase keeps pairs whose `[perigee−100 km, apogee+100 km]`
+intervals overlap within the threshold plus the 100 km guard; deterministic
+canonical pairs are capped (default 500, max 2,000, truncation reported). For
+each pair, evaluate both propagators at `start + i·step` (and end); form
+Euclidean separation; find local minima in valid sample runs (including run
+endpoints); refine each with bounded golden-section search (64 iterations,
+1e-3 s) over adjacent samples; reject candidates above threshold; deduplicate
+deterministically and sort by separation/time/id. Records include event id,
+object details/epochs/freshness/validity, closest-approach time, minimum
+separation, relative speed, both ECI states and relative vectors, interval,
+threshold, step, and limitations. `operationalAssessment: false`,
+`uncertaintyAvailable: false`, `collisionProbability: null`, and
+`calculationLabel: "geometric-conjunction-screening"` are mandatory: public GP
+data has no covariance, so this is not operational conjunction assessment.
+Async screening batches pairs, yields, reports progress, and supports
+cancellation; sync/async results are identical for identical inputs.
+`computeSeparationSeries` samples propagated separation over a window around
+the event (half-span `clamp(interval/8, 300 s, 1,800 s)`, 5–501 points) and
+always includes closest approach; the chart uses calculated values only.
+
+#### 4.10.5 Avoidance maneuvers — SIMULATED / ASSUMED
+
+Simplified isolated maneuvers: impulsive RTN Δv (along-track, radial,
+cross-track, combined) applied to the propagated state at the maneuver time in
+local radial/along-track/normal unit-vector directions, or instantaneous
+osculating element adjustment (semi-major axis/eccentricity/inclination).
+Post-burn state is converted to an elliptic two-body orbit and propagated with
+the Kepler model. Validation: target in conjunction, maneuver time inside the
+screening interval and at/before original closest approach, Δv magnitude
+>0 and ≤1,000 m/s for RTN, nonzero element change for element adjustment, zero
+orthogonal components for single-axis types, wet mass 1–1,000,000 kg, Isp
+1–1,000 s, optional budget ≥0. Unsupported/invalid/sub-surface results are
+rejected safely. Evaluation compares original screening approach, same-interval
+baseline, and modified approach over the post-burn interval; original records
+remain unchanged. Propellant mass uses the rocket equation with ASSUMED wet
+mass/Isp; operational Δv budget remaining is an explicit constraint. Mission
+impact reports osculating changes and a single-snapshot geometric global
+coverage fraction before/after using the existing 30° grid, ≥10° elevation
+model (not availability or capacity). SGP4-vs-two-body differences contribute
+to miss-distance changes.
+
+#### 4.10.6 Fragmentation, debris propagation, and bounded cascade — SIMULATED
+
+`generateFragmentData` uses `createSeededRandom` (mulberry32, `seed >>> 0`). All
+fragments start at the parent propagated position at the event time with
+impulsive RTN velocity perturbations: along-track uniform `[−spread,+spread]`;
+radial/cross-track uniform `[−0.4·spread,+0.4·spread]` (breakup/collision) or
+`[−0.1·spread,+0.1·spread]` (deliberate release); spread 0–5,000 m/s, count
+1–1,000. Non-elliptic or perigee <100 km fragments are discarded and counted.
+Size classes use an illustrative deterministic distribution (15% large, 35%
+medium, 50% small); mass is null unless an explicit scenario mass is supplied.
+Fragments use two-body Kepler propagation (`two-body-kepler-state`), unique
+`frag-<event>-<index>` ids, deterministic event ids, `SIMULATED` provenance,
+and isolated hypothetical objects. `DebrisImpact` computes population/density
+changes, total/possible pair workload, and new geometric close approaches
+against base targets in a bounded window (default 6 h, 50 km, 60 s, ≤300
+fragment-target pairs). Optional cascade screens only fragment-versus-base
+encounters; secondary events occur only when modeled separation ≤ ASSUMED
+collision radius (default 50 m), bounded by max generations 1–3, max 5,000
+fragments, interval ≤7 days, and fragments per collision 1–200. No collision
+probability or fabricated chains.
+
+#### 4.10.7 Long-term sustainability and Clean Up Earth's Orbit — SIMULATED scenario accounting
+
+`runSustainabilityScenario` is an annual mean-field count model. Year 0 is the
+initial population; each year applies deployment by regional altitude
+distribution, retirement fraction (compliant fraction queued for disposal after
+whole-year delay; non-compliant becomes inactive/derelict), due disposals,
+natural decay `1/lifetimeYears` per region (capped at 1) for
+inactive/rocket-body/debris/other objects, scenario debris generation,
+then optional removal (rate × success fraction after lead time, target region,
+capped by available objects, resource cost per removal). Counts are
+weighted/floating expected values. Validated inputs include duration (whole
+years), deployment, distribution summing to 1, retirement/compliance [0,1],
+disposal delay, debris rates, lifetimes >0, removal assumptions; invalid inputs
+throw. Policies A–D are fixed illustrative presets (unrestricted growth;
+responsible deployment; active debris mitigation with LEO removal; high-density
+environment). Metric definitions and `null` semantics are explicit; modeled
+close approaches and collisions are `null` unless actual screening/cascade
+results are supplied; no composite sustainability score exists. Excluded
+processes include spatial propagation of population objects, density/count-
+derived collisions, J2/drag/solar/third-body details, interaction breakup
+chains, economics, reliability, coverage, and mission performance. Clean Up
+Earth's Orbit compares an intervention against a no-intervention baseline using
+fixed criteria: final debris reduction ≥10%, final active retention ≥45%,
+cumulative removal resource ≤60,000, and total possible object pairs reduced
+≥10%. Active removal uses the simplified expected-value model above with lead
+time and cost; no immediate disappearance. Outcomes expose tradeoffs.
+
+#### 4.10.8 Guided experiments — Action-based
+
+Experiments A–D track actual workspace actions: (A) inspect objects/categories/
+regions, filter, view density; (B) run screening, inspect conjunction, series,
+conjunction explanation; (C) evaluate maneuver, evaluate one increasing miss
+distance, save proposal, maneuver explanation; (D) edit an assumption, run
+scenario, compare policies, evaluate cleanup challenge. No arbitrary scores.
 
 ## 5. Constants reference
 

@@ -2,6 +2,8 @@
 
 import { AlertTriangle, BarChart3, Check, FlaskConical } from "lucide-react";
 import type { DesignComparisonResult, DesignComparisonRow, DesignEvaluationReport } from "@/types/design";
+import { evaluateDesignSustainability } from "@/lib/sustainability/analytics/DesignSustainability";
+import { SUSTAINABILITY_REGION_IDS, regionLabel } from "@/lib/sustainability/environment/OrbitalRegions";
 import { Badge, SectionCard, formatCost, formatNumber, formatPercent, formatScore } from "./ui";
 
 interface DesignComparisonPanelProps {
@@ -40,6 +42,20 @@ const CHART_KEYS = [
 export function DesignComparisonPanel({ result, reportA, reportB }: DesignComparisonPanelProps) {
   const nameA = result.a.name;
   const nameB = result.b.name;
+  const sustainabilityA = evaluateDesignSustainability({
+    satellites: reportA.inventory.satellites.map((satellite) => ({
+      id: satellite.id,
+      name: satellite.name,
+      semiMajorAxisMeters: satellite.semiMajorAxisKm * 1_000,
+    })),
+  }, { maxObjectsPerShell: null, maxLeoShare: null });
+  const sustainabilityB = evaluateDesignSustainability({
+    satellites: reportB.inventory.satellites.map((satellite) => ({
+      id: satellite.id,
+      name: satellite.name,
+      semiMajorAxisMeters: satellite.semiMajorAxisKm * 1_000,
+    })),
+  }, { maxObjectsPerShell: null, maxLeoShare: null });
   const chartRows = result.rows.filter((row) => (CHART_KEYS as readonly string[]).includes(row.key));
   const maxForRow = (row: DesignComparisonRow): number => {
     const values = [row.a, row.b].filter((value): value is number => value !== null && Number.isFinite(value));
@@ -147,6 +163,49 @@ export function DesignComparisonPanel({ result, reportA, reportB }: DesignCompar
             </tbody>
           </table>
         </div>
+      </SectionCard>
+
+      <SectionCard
+        title="Orbital population comparison (CALCULATED)"
+        description="Computed from each stored report's design inventory using the Space Sustainability exploration regions and altitude-shell density definition. These are design-level population counts, not conjunction or collision-risk assessments."
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[520px] border-collapse text-left text-[10px]">
+            <thead>
+              <tr className="border-b border-line text-[9px] uppercase tracking-wide text-ink-faint">
+                <th className="py-1 pr-2 font-medium">Metric</th>
+                <th className="py-1 pr-2 text-right font-medium">A · {nameA}</th>
+                <th className="py-1 pr-2 text-right font-medium">B · {nameB}</th>
+                <th className="py-1 text-right font-medium">Delta (B−A)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {SUSTAINABILITY_REGION_IDS.map((region) => (
+                <tr key={region} className="border-b border-line/50 last:border-b-0">
+                  <td className="py-1 pr-2 text-ink-muted">{regionLabel(region)} satellites</td>
+                  <td className="py-1 pr-2 text-right font-mono text-sky-200">{sustainabilityA.regionCounts[region]}</td>
+                  <td className="py-1 pr-2 text-right font-mono text-[#e9d5ff]">{sustainabilityB.regionCounts[region]}</td>
+                  <td className="py-1 text-right font-mono text-ink-faint">{sustainabilityB.regionCounts[region] - sustainabilityA.regionCounts[region]}</td>
+                </tr>
+              ))}
+              <tr className="border-b border-line/50">
+                <td className="py-1 pr-2 text-ink-muted">Densest modeled altitude shell</td>
+                <td className="py-1 pr-2 text-right font-mono text-sky-200">{sustainabilityA.maxObjectsPerShell} <span className="text-[9px] text-ink-faint">{sustainabilityA.densestShellLabel ?? "—"}</span></td>
+                <td className="py-1 pr-2 text-right font-mono text-[#e9d5ff]">{sustainabilityB.maxObjectsPerShell} <span className="text-[9px] text-ink-faint">{sustainabilityB.densestShellLabel ?? "—"}</span></td>
+                <td className="py-1 text-right font-mono text-ink-faint">{sustainabilityB.maxObjectsPerShell - sustainabilityA.maxObjectsPerShell}</td>
+              </tr>
+              <tr>
+                <td className="py-1 pr-2 text-ink-muted">LEO share</td>
+                <td className="py-1 pr-2 text-right font-mono text-sky-200">{(sustainabilityA.maxLeoShare * 100).toFixed(1)}%</td>
+                <td className="py-1 pr-2 text-right font-mono text-[#e9d5ff]">{(sustainabilityB.maxLeoShare * 100).toFixed(1)}%</td>
+                <td className="py-1 text-right font-mono text-ink-faint">{(sustainabilityB.maxLeoShare * 100 - sustainabilityA.maxLeoShare * 100).toFixed(1)} pp</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-[9px] leading-relaxed text-ink-faint">
+          LEO is the exploration region below 2,000 km mean altitude. Sharing a region or shell is an object-count concentration measure, not a collision probability. Evaluate designs with the same conditions for a like-for-like comparison, and use the Space Sustainability workspace for real-catalog density and conjunction screening.
+        </p>
       </SectionCard>
 
       <div className="grid gap-3 md:grid-cols-2">

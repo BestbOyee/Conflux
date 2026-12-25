@@ -13,8 +13,11 @@ import {
   createDemonstrationScenario,
 } from "./demonstrationConstellation";
 import {
+  GLOBAL_GROUND_NETWORK_EXPANDED_SCENARIO_ID,
+  GLOBAL_GROUND_NETWORK_EXPANDED_SCENARIO_NAME,
   GLOBAL_GROUND_NETWORK_SCENARIO_ID,
   GLOBAL_GROUND_NETWORK_SCENARIO_NAME,
+  createGlobalGroundNetworkExpandedScenario,
   createGlobalGroundNetworkScenario,
 } from "./globalGroundNetwork";
 import {
@@ -59,7 +62,9 @@ export interface ScenarioSummary {
   name: string;
 }
 
-export const DEFAULT_SCENARIO_ID = GLOBAL_GROUND_NETWORK_SCENARIO_ID;
+export const DEFAULT_SCENARIO_ID = GLOBAL_GROUND_NETWORK_EXPANDED_SCENARIO_ID;
+/** Satellite selected in the inspector before the first user click. */
+export const DEFAULT_PRESELECTED_SATELLITE_ID = "demo-sat-10";
 export const DISRUPTION_EXPERIMENT_IDS: readonly string[] = [
   MISSING_SATELLITE_EXPERIMENT_ID,
   GROUND_BLACKOUT_EXPERIMENT_ID,
@@ -70,6 +75,7 @@ export const RESILIENCE_EXPERIMENT_IDS: readonly string[] = [
 ];
 
 export const SCENARIO_SUMMARIES: readonly ScenarioSummary[] = [
+  { id: GLOBAL_GROUND_NETWORK_EXPANDED_SCENARIO_ID, name: GLOBAL_GROUND_NETWORK_EXPANDED_SCENARIO_NAME },
   { id: GLOBAL_GROUND_NETWORK_SCENARIO_ID, name: GLOBAL_GROUND_NETWORK_SCENARIO_NAME },
   { id: DEMONSTRATION_SCENARIO_ID, name: DEMONSTRATION_SCENARIO_NAME },
   { id: MISSING_SATELLITE_EXPERIMENT_ID, name: "Experiment A — The Missing Satellite" },
@@ -103,6 +109,8 @@ export function createScenarioById(
     return operations;
   }
   switch (scenarioId) {
+    case GLOBAL_GROUND_NETWORK_EXPANDED_SCENARIO_ID:
+      return createGlobalGroundNetworkExpandedScenario();
     case GLOBAL_GROUND_NETWORK_SCENARIO_ID:
       return createGlobalGroundNetworkScenario();
     case DEMONSTRATION_SCENARIO_ID:
@@ -123,6 +131,11 @@ export function createScenarioById(
 /** True when the scenario is one of the predefined disruption experiments. */
 export function isDisruptionExperiment(scenarioId: string): boolean {
   return DISRUPTION_EXPERIMENT_IDS.includes(scenarioId);
+}
+
+/** Finite scenario duration in simulated seconds, or null for open-ended sandboxes. */
+export function getScenarioDurationSimSeconds(scenario: ScenarioDefinition): number | null {
+  return scenario.advancedScenario?.durationSimSeconds ?? scenario.operationsSetup?.durationSimSeconds ?? null;
 }
 
 /** True when the scenario is one of the Phase 7 multi-stage advanced scenarios. */

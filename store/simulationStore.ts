@@ -23,7 +23,11 @@ import { SimulationOrchestrator } from "@/lib/simulation/core/SimulationOrchestr
 import { createSimulationEvent } from "@/lib/simulation/core/SimulationEvent";
 import type { SimulationEventOutcome } from "@/lib/simulation/core/SimulationEngine";
 import { createSpaceInitialState, SpaceSimulationEngine } from "@/lib/simulation/space/SpaceSimulationEngine";
-import { createScenarioById, DEFAULT_SCENARIO_ID } from "@/lib/scenarios/scenarioRegistry";
+import {
+  createScenarioById,
+  DEFAULT_SCENARIO_ID,
+  getScenarioDurationSimSeconds,
+} from "@/lib/scenarios/scenarioRegistry";
 import { createScenarioRunState } from "@/lib/simulation/environment/scenarioRun";
 import type { InfrastructureConfiguration } from "@/types/analysis";
 import type { ScenarioBuildOptions, ScenarioDefinition } from "@/types/scenarios";
@@ -57,6 +61,13 @@ export interface SimulationStore {
   setSpeed(multiplier: number): void;
   /** Advance clock and engine by exactly one fixed simulation step immediately. */
   step(): void;
+  /**
+   * Reposition the simulation at the nearest fixed step to `timeSeconds`.
+   * Pauses playback. Seeking forward steps the existing engine; seeking
+   * backward rebuilds the scenario and replays recorded user events so
+   * satellites, links, outages, and metrics match that exact timestamp.
+   */
+  seekTo(timeSeconds: number): void;
   /**
    * Feed a real-time delta to the orchestrator. Returns the number of fixed
    * steps executed by the clock and the engine.
@@ -222,6 +233,9 @@ function createScenarioRuntime(
 export const useSimulationStore = create<SimulationStore>()((set, get) => {
   let runtime = createScenarioRuntime(DEFAULT_SCENARIO_ID);
   let eventSequence = 0;
+  let userEvents: SimulationEvent[] = [];
+  /** Recorded user events already reflected in (or rejected by) the current runtime. */
+  let processedUserEventIds = new Set<string>();
   let lastUiSyncAtMs = Number.NEGATIVE_INFINITY;
 
   const nextEventId = (): string => {
@@ -245,6 +259,8 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
   const dispatch = (event: SimulationEvent): SimulationEventOutcome => {
     const outcome = runtime.orchestrator.dispatchEvent(event);
     if (outcome.accepted) {
+      userEvents.push(event);
+      processedUserEventIds.add(event.id);
       publish(true, runtime.orchestrator.getState());
     }
     return outcome;
@@ -282,6 +298,8 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
     reset() {
       const resetState = runtime.orchestrator.reset();
       eventSequence = 0;
+      userEvents = [];
+      processedUserEventIds = new Set<string>();
       publish(true, resetState);
     },
 
@@ -293,6 +311,99 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
     step() {
       const steppedState = runtime.orchestrator.stepOnce();
       publish(true, steppedState);
+    },
+
+    seekTo(timeSeconds) {
+      if (!Number.isFinite(timeSeconds)) {
+        return;
+      }
+      const fixedStep = runtime.clock.fixedStepSeconds;
+      const duration = getScenarioDurationSimSeconds(runtime.scenario);
+      const clamped = Math.max(0, duration === null ? timeSeconds : Math.min(timeSeconds, duration));
+      const targetSeconds = Math.round(clamped / fixedStep) * fixedStep;
+      const currentSeconds = runtime.clock.timeSeconds;
+      if (Math.abs(targetSeconds - currentSeconds) < fixedStep / 2) {
+        return;
+      }
+
+      // Scrubbing pauses playback and discards fractional pending time.
+      runtime.clock.rewindSteps(0);
+
+      const replayEvents = [...userEvents].sort(
+        (left, right) => left.occurredAtSimSeconds - right.occurredAtSimSeconds,
+      );
+
+      if (targetSeconds > currentSeconds) {
+        // Forward scrub: step the existing runtime and apply any recorded user
+        // events that were left in the future by an earlier backward scrub.
+        let eventIndex = 0;
+        const applyDueEvents = (): void => {
+          while (
+            eventIndex < replayEvents.length &&
+            replayEvents[eventIndex]!.occurredAtSimSeconds <= runtime.clock.timeSeconds + 1e-9
+          ) {
+            const event = replayEvents[eventIndex]!;
+            eventIndex += 1;
+            if (processedUserEventIds.has(event.id)) {
+              continue;
+            }
+            processedUserEventIds.add(event.id);
+            runtime.orchestrator.dispatchEvent(event);
+          }
+        };
+        applyDueEvents();
+        const stepCount = Math.round((targetSeconds - currentSeconds) / fixedStep);
+        for (let index = 0; index < stepCount; index += 1) {
+          const before = runtime.clock.timeSeconds;
+          runtime.orchestrator.stepOnce();
+          applyDueEvents();
+          if (runtime.clock.timeSeconds === before) {
+            break;
+          }
+        }
+        publish(true, runtime.orchestrator.getState());
+        return;
+      }
+
+      const previousSpeed = runtime.clock.speedMultiplier;
+      const rebuilt = createScenarioRuntime(runtime.scenario);
+      rebuilt.clock.setSpeed(previousSpeed);
+      const rebuiltProcessedEventIds = new Set<string>();
+      let eventIndex = 0;
+      const applyDueEvents = (): void => {
+        while (
+          eventIndex < replayEvents.length &&
+          replayEvents[eventIndex]!.occurredAtSimSeconds <= rebuilt.clock.timeSeconds + 1e-9
+        ) {
+          const event = replayEvents[eventIndex]!;
+          eventIndex += 1;
+          rebuiltProcessedEventIds.add(event.id);
+          rebuilt.orchestrator.dispatchEvent(event);
+        }
+      };
+      applyDueEvents();
+      const stepCount = Math.round(targetSeconds / fixedStep);
+      for (let index = 0; index < stepCount; index += 1) {
+        const before = rebuilt.clock.timeSeconds;
+        rebuilt.orchestrator.stepOnce();
+        applyDueEvents();
+        if (rebuilt.clock.timeSeconds === before) {
+          break;
+        }
+      }
+      rebuilt.clock.rewindSteps(0);
+      runtime = rebuilt;
+      processedUserEventIds = rebuiltProcessedEventIds;
+      lastUiSyncAtMs = nowMs();
+      const snapshot = runtime.clock.snapshot();
+      set({
+        clock: runtime.clock,
+        orchestrator: runtime.orchestrator,
+        clockState: snapshot,
+        simulationState: withClockFields(runtime.orchestrator.getState(), snapshot),
+        activeScenarioId: runtime.scenarioId,
+        activeScenario: runtime.scenario,
+      });
     },
 
     advance(realDeltaSeconds) {
@@ -317,6 +428,8 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
       }
       runtime = createScenarioRuntime(scenarioId, options);
       eventSequence = 0;
+      userEvents = [];
+      processedUserEventIds = new Set<string>();
       lastUiSyncAtMs = nowMs();
       const snapshot = runtime.clock.snapshot();
       set({
@@ -332,6 +445,8 @@ export const useSimulationStore = create<SimulationStore>()((set, get) => {
     loadWorkingScenario(config, label) {
       runtime = createScenarioRuntime(scenarioFromConfiguration(config, label));
       eventSequence = 0;
+      userEvents = [];
+      processedUserEventIds = new Set<string>();
       lastUiSyncAtMs = nowMs();
       const snapshot = runtime.clock.snapshot();
       set({

@@ -342,3 +342,17 @@ npx eslint .
 npm run build
 npm start
 ```
+
+## Phase 13 extension — orbital object groups
+
+The Real-World Space catalog infrastructure is reused by Phase 13
+(`/sustainability`). The catalog API accepts CelesTrak-only whitelisted `group`
+queries for orbital object classes: `active`, `debris`, `rocket-bodies`,
+`cosmos-2251-debris`, `iridium-33-debris`, and `fengyun-1c-debris`. Group
+responses are capped at 300 records and labeled as sampled; cached data stays
+labeled cached, and failures fall back to the bundled snapshot only when no
+cache exists. The bundled snapshot still contains only its 20 curated objects
+and no debris group. Group classification and local TLE category choices are
+assumptions/source labels, never inferred from orbital elements; unknown
+physical properties stay null. See `docs/SPACE_SUSTAINABILITY.md` for the
+Phase 13 models, limitations, and testing status.

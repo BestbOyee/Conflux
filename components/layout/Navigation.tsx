@@ -9,6 +9,7 @@ import {
   FlaskConical,
   GraduationCap,
   Globe2,
+  Leaf,
   Orbit,
   Radar,
   Satellite,
@@ -34,9 +35,10 @@ const NAV_ITEMS: readonly NavItem[] = [
   { mode: "operations", href: "/operations", label: "Operations Control", icon: RadioTower },
   { mode: "analysis", href: "/analytics", label: "Analysis", icon: ChartNoAxesCombined },
   { mode: "optimization", href: "/analytics", label: "Optimization", icon: SlidersHorizontal },
-  { mode: "intelligence", href: "/intelligence", label: "Infrastructure Intelligence", icon: Radar },
+  { mode: "intelligence", href: "/intelligence", label: "Intelligence", icon: Radar },
   { mode: "design", href: "/design", label: "Design Lab", icon: DraftingCompass },
   { mode: "real-world", href: "/real-world", label: "Real-World Space", icon: Globe2 },
+  { mode: "sustainability", href: "/sustainability", label: "Space Sustainability", icon: Leaf },
 ];
 
 interface NavigationProps {
@@ -65,6 +67,9 @@ export function Navigation({ onNavigate }: NavigationProps) {
     }
     if (item.mode === "real-world") {
       return pathname === "/real-world" || pathname.startsWith("/real-world/");
+    }
+    if (item.mode === "sustainability") {
+      return pathname === "/sustainability" || pathname.startsWith("/sustainability/");
     }
     if (item.mode === "simulation" || item.mode === "infrastructure") {
       if (pathname !== "/simulation") return false;

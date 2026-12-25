@@ -5,7 +5,7 @@
 
 export const GROUND_STATION_COLOR = "#f472b6";
 export const GROUND_STATION_SELECTED_COLOR = "#ffffff";
-export const OFFLINE_GROUND_STATION_COLOR = "#7c8798";
+export const OFFLINE_GROUND_STATION_COLOR = "#f87171";
 export const DEGRADED_GROUND_STATION_COLOR = "#fbbf24";
 
 export const SATELLITE_GROUND_LINK_COLOR = "#38bdf8";

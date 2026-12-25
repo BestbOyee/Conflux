@@ -9,7 +9,8 @@ export type WorkspaceMode =
   | "intelligence"
   | "design"
   | "operations"
-  | "real-world";
+  | "real-world"
+  | "sustainability";
 
 export type AnalyticsTabId =
   | "overview"
@@ -17,7 +18,8 @@ export type AnalyticsTabId =
   | "optimize"
   | "design"
   | "compare"
-  | "time";
+  | "time"
+  | "sustainability";
 
 export type InspectorTabId = "inspect" | "manage" | "network";
 

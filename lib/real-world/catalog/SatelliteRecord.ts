@@ -23,7 +23,10 @@ import type {
   DataQualitySummary,
   DerivedOrbitalElements,
   GpElements,
+  OperationalStatus,
   OrbitClassification,
+  OrbitalObjectCategory,
+  OrbitalPhysicalProperties,
   RealSatelliteCategory,
   RealSatelliteRecord,
   SourceProvenance,
@@ -37,7 +40,94 @@ export const REAL_WORLD_CATEGORY_LABELS: Record<RealSatelliteCategory, string> =
   weather: "Weather",
   "scientific-research": "Scientific research",
   "space-station": "Space station",
+  "cataloged-debris": "Cataloged debris",
+  "rocket-body": "Rocket body",
+  "inactive-satellite": "Inactive satellite",
+  "other-object": "Other orbital object",
 };
+
+export const ORBITAL_OBJECT_CATEGORY_LABELS: Record<OrbitalObjectCategory, string> = {
+  "active-satellite": "Active satellite",
+  "inactive-satellite": "Inactive satellite",
+  "rocket-body": "Rocket body",
+  "cataloged-debris": "Cataloged debris",
+  "other-object": "Other orbital object",
+};
+
+export const OPERATIONAL_STATUS_LABELS: Record<OperationalStatus, string> = {
+  active: "Active",
+  inactive: "Inactive / non-operational",
+  unknown: "Unknown",
+  "not-applicable": "Not applicable (not an operational satellite)",
+};
+
+/**
+ * Object classification from the catalog category and its source. Orbital
+ * elements are never used to infer operational status. Mission categories
+ * from the curated snapshot or an "active" source group are classified as
+ * active satellites with an explicit assumption note; debris and rocket
+ * bodies come from a named source/curated classification.
+ */
+export function classificationForCategory(
+  category: RealSatelliteCategory,
+  input: { dataMode?: string; classificationSource?: string },
+): {
+  objectCategory: OrbitalObjectCategory;
+  operationalStatus: OperationalStatus;
+  operationalStatusSource: string | null;
+  classificationSource: string;
+} {
+  const classificationSource = input.classificationSource ?? "curated-catalog-grouping";
+  switch (category) {
+    case "cataloged-debris":
+      return {
+        objectCategory: "cataloged-debris",
+        operationalStatus: "not-applicable",
+        operationalStatusSource: classificationSource,
+        classificationSource,
+      };
+    case "rocket-body":
+      return {
+        objectCategory: "rocket-body",
+        operationalStatus: "not-applicable",
+        operationalStatusSource: classificationSource,
+        classificationSource,
+      };
+    case "inactive-satellite":
+      return {
+        objectCategory: "inactive-satellite",
+        operationalStatus: "inactive",
+        operationalStatusSource: classificationSource,
+        classificationSource,
+      };
+    case "other-object":
+      return {
+        objectCategory: "other-object",
+        operationalStatus: "unknown",
+        operationalStatusSource: null,
+        classificationSource,
+      };
+    default:
+      return {
+        objectCategory: "active-satellite",
+        operationalStatus: input.dataMode === "imported" ? "unknown" : "active",
+        operationalStatusSource:
+          input.dataMode === "imported"
+            ? "Not provided by TLE import; object type is a user assumption."
+            : `${classificationSource} (assumed active satellite; orbit alone never establishes status)`,
+        classificationSource,
+      };
+  }
+}
+
+/** Default physical properties: unavailable unless a source supplies them. */
+export const UNAVAILABLE_PHYSICAL_PROPERTIES: OrbitalPhysicalProperties = Object.freeze({
+  estimatedMassKg: null,
+  dimensionsMeters: null,
+  crossSectionAreaM2: null,
+  radarCrossSectionM2: null,
+  sourceNote: "Physical properties are not provided by public GP orbital elements and are not estimated.",
+});
 
 export const ORBIT_CLASS_LABELS: Record<OrbitClassification, string> = {
   LEO: "LEO · low Earth orbit",
@@ -126,7 +216,17 @@ export function createRealSatelliteRecord(input: {
   category: RealSatelliteCategory;
   provenance: SourceProvenance;
   builtAtUnixSeconds: number;
+  categorySource?: RealSatelliteRecord["categorySource"];
+  classificationSource?: string;
+  objectCategory?: OrbitalObjectCategory;
+  operationalStatus?: OperationalStatus;
+  operationalStatusSource?: string | null;
+  physicalProperties?: OrbitalPhysicalProperties | null;
 }): RealSatelliteRecord {
+  const classification = classificationForCategory(input.category, {
+    dataMode: input.provenance.dataMode,
+    classificationSource: input.classificationSource,
+  });
   const derived = deriveOrbitalElements(input.elements);
   const provenance: SourceProvenance = {
     ...input.provenance,
@@ -148,13 +248,21 @@ export function createRealSatelliteRecord(input: {
     name: input.elements.objectName,
     internationalDesignator: input.elements.internationalDesignator,
     category: input.category,
-    categorySource: "curated-catalog-grouping",
+    categorySource: input.categorySource ?? "curated-catalog-grouping",
     orbitClassification: derived.orbitClassification,
     elements: input.elements,
     derived,
     source: provenance,
     freshness,
     quality,
+    objectCategory: input.objectCategory ?? classification.objectCategory,
+    operationalStatus: input.operationalStatus ?? classification.operationalStatus,
+    operationalStatusSource:
+      input.operationalStatusSource !== undefined
+        ? input.operationalStatusSource
+        : classification.operationalStatusSource,
+    classificationSource: classification.classificationSource,
+    physicalProperties: input.physicalProperties ?? { ...UNAVAILABLE_PHYSICAL_PROPERTIES },
   };
 }
 

@@ -17,6 +17,8 @@ interface PlaneGroup {
   key: string;
   orbit: OrbitalElements;
   color: string;
+  /** First satellite in this plane, selected when the orbit path is clicked. */
+  representativeSatelliteId: string;
 }
 
 /**
@@ -119,7 +121,12 @@ export function SatelliteLayer({ intelligenceReport = null }: { intelligenceRepo
 
       if (!planes.has(planeKey)) {
         const color = ORBIT_PLANE_COLORS[planes.size % ORBIT_PLANE_COLORS.length] ?? ORBIT_PLANE_COLORS[0];
-        planes.set(planeKey, { key: planeKey, orbit: satellite.orbit, color });
+        planes.set(planeKey, {
+          key: planeKey,
+          orbit: satellite.orbit,
+          color,
+          representativeSatelliteId: satellite.id,
+        });
       }
     }
 
@@ -163,6 +170,7 @@ export function SatelliteLayer({ intelligenceReport = null }: { intelligenceRepo
               orbit={plane.orbit}
               color={plane.color}
               highlighted={plane.key === selectedPlaneKey}
+              onSelect={() => handleSelect(plane.representativeSatelliteId)}
             />
           ))
         : null}

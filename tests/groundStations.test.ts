@@ -25,6 +25,7 @@ import {
   type GroundStationConfiguration,
 } from "@/lib/simulation/space/groundStations";
 import {
+  GLOBAL_GROUND_NETWORK_EXPANDED_SCENARIO_ID,
   GLOBAL_GROUND_NETWORK_SCENARIO_ID,
   GLOBAL_GROUND_NETWORK_SCENARIO_NAME,
   createGlobalGroundNetworkScenario,
@@ -295,7 +296,8 @@ describe("The Global Ground Network scenario", () => {
     expect(first.map((station) => station.id)).toEqual(second.map((station) => station.id));
 
     expect(createDemonstrationScenario().groundStations).toEqual([]);
-    expect(DEFAULT_SCENARIO_ID).toBe(GLOBAL_GROUND_NETWORK_SCENARIO_ID);
+    expect(DEFAULT_SCENARIO_ID).toBe(GLOBAL_GROUND_NETWORK_EXPANDED_SCENARIO_ID);
+    expect(createScenarioById(GLOBAL_GROUND_NETWORK_SCENARIO_ID).groundStations).toHaveLength(6);
     expect(createScenarioById(DEFAULT_SCENARIO_ID).groundStations).toHaveLength(6);
     expect(createScenarioById(DEMONSTRATION_SCENARIO_ID).groundStations).toEqual([]);
     expect(() => createScenarioById("missing")).toThrow(RangeError);

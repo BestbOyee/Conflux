@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, RotateCcw, Zap } from "lucide-react";
 import { MAX_NODE_DEMAND_MBPS } from "@/lib/simulation/shared/constants";
 import { nodeKey } from "@/lib/simulation/network/communicationGraph";
+import { pickDefaultEntitySelection } from "@/lib/simulation/selection/defaultEntity";
 import { ExplanationButton } from "@/components/education/ExplanationButton";
 import { Collapsible } from "@/components/ui/Collapsible";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -139,7 +140,14 @@ export function DisruptionPanel() {
   ): void => {
     if (outcome.accepted) {
       setFeedback({ tone: "ok", message: success });
-      notify({ kind, message: success, detail: "See Event history for direct effects and consequences." });
+      const updatedState = useSimulationStore.getState().simulationState;
+      const latestRecord = updatedState.eventHistory[updatedState.eventHistory.length - 1];
+      const consequences = latestRecord?.consequences ?? [];
+      const detail =
+        consequences.length > 0
+          ? `${consequences[0]!.description}${consequences.length > 1 ? ` (+${consequences.length - 1} more in Event history)` : ""}`
+          : "Network recalculated. See Event history and Before / after for recorded effects.";
+      notify({ kind, message: success, detail });
     } else {
       setFeedback({ tone: "error", message: `Rejected: ${outcome.reason}` });
       notify({ kind: "error", message: "Disruption event rejected.", detail: outcome.reason });
@@ -478,7 +486,14 @@ export function DisruptionPanel() {
         confirmLabel="Reset experiment"
         onConfirm={() => {
           reset();
-          selectEntity(null);
+          const simulationState = useSimulationStore.getState().simulationState;
+          selectEntity(
+            pickDefaultEntitySelection(
+              simulationState.satellites,
+              simulationState.groundStations,
+              simulationState.links,
+            ),
+          );
           clearAnalysisVisuals();
           setConfirmReset(false);
           setFeedback({ tone: "ok", message: "Experiment reset to its initial scenario state." });

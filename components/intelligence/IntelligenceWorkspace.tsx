@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils/cn";
 import type { IntelligenceWorkspaceTab } from "@/types/intelligence";
 import type { NetworkNodeRef } from "@/types/network";
 import { OverviewPanel } from "./OverviewPanel";
+import { SustainabilitySignalsSection } from "./SustainabilitySignalsSection";
 import { DependencyExplorerPanel } from "./DependencyExplorerPanel";
 import { VulnerabilityAssessmentPanel } from "./VulnerabilityAssessmentPanel";
 
@@ -199,12 +200,15 @@ export function IntelligenceWorkspace() {
         ) : (
           <div className="mt-4">
             {tab === "overview" ? (
-              <OverviewPanel
-                report={report}
-                onOpenTab={setTab}
-                onSelectNode={handleSelectNode}
-                showRecommendations
-              />
+              <>
+                <OverviewPanel
+                  report={report}
+                  onOpenTab={setTab}
+                  onSelectNode={handleSelectNode}
+                  showRecommendations
+                />
+                <SustainabilitySignalsSection />
+              </>
             ) : null}
             {tab === "dependencies" ? (
               <DependencyExplorerPanel

@@ -92,7 +92,7 @@ describe("primary navigation", () => {
     expect(useInterfaceStore.getState().workspaceMode).toBe("analysis");
     expect(useAnalyticsStore.getState().activeTab).toBe("overview");
 
-    const intelligence = screen.getByRole("link", { name: /Infrastructure Intelligence/i });
+    const intelligence = screen.getByRole("link", { name: /^Intelligence$/i });
     expect(intelligence.getAttribute("href")).toBe("/intelligence");
     fireEvent.click(intelligence);
     expect(useInterfaceStore.getState().workspaceMode).toBe("intelligence");

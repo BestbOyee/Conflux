@@ -1,6 +1,6 @@
 # CONFLUX Development Roadmap
 
-Last updated: 2026-12-24 (Phase 12 complete).
+Last updated: 2026-12-24 (Phase 13 complete).
 
 The roadmap follows the phase order defined for the project. A phase is complete
 only when its behavior is implemented, tested, documented, and runnable.
@@ -20,6 +20,8 @@ only when its behavior is implemented, tested, documented, and runnable.
 | 8 | Advanced systems intelligence, dependency analysis, predictive vulnerability assessment | **Complete** |
 | 9 | Engineering Design Laboratory, custom constellation builder, infrastructure design optimization | **Complete** |
 | 11 | Space infrastructure operations, mission planning, dynamic resource management, guided operations challenges | **Complete** |
+| 12 | Real-world space data integration, satellite tracking, pass prediction, comparison, Digital Twin | **Complete** |
+| 13 | Space sustainability, orbital debris, conjunction analysis, avoidance lab, long-term modeling | **Complete** |
 
 ## Phase 1 — Architecture and foundation (complete)
 
@@ -422,8 +424,9 @@ Completed:
   list selection offers a non-3D alternative.
 - [x] **Simulation controls and timeline:** Play/Pause, fixed 1 s step, Reset
   with confirmation, labelled speed presets with plain-language descriptions,
-  live UTC/T+ readouts, and live event markers. No timeline scrubber is shown
-  because historical state reconstruction is not supported by the engine.
+  live UTC/T+ readouts, live event markers, and a timeline scrubber that
+  recalculates positions, links, outages, metrics, and event history at the
+  target fixed step by stepping forward or replaying recorded user events.
 - [x] **Infrastructure management:** search/category/status filters, add, edit,
   disable, restore, and confirmed remove for satellites; shared validated
   `SatelliteForm` and existing `GroundStationForm`; new typed engine events
@@ -479,8 +482,9 @@ Completed:
 
 Remaining limitations (honest):
 
-- No historical state reconstruction/timeline scrubbing; event history is not a
-  replay engine (timeline shows live markers and says so).
+- Timeline scrubbing replays only the current scenario session and recorded
+  store events; it has no branching history, snapshot checkpoints, or persisted
+  replay log across page reloads.
 - Working scenario, custom designs, and optimizer results are in-memory; they do
   not persist across a full page reload.
 - Satellite/station markers are individual meshes, not instanced; very large
@@ -852,6 +856,21 @@ Completed:
 - [x] **Tests and documentation:** four new test files (17 ingestion/provenance/cache tests, 7 propagation, 8 tracking/pass, 8 twin/experiments) — 49 files, 471 tests; updated `README.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/SIMULATION_MODELS.md` §4.9, and this roadmap; added `docs/REAL_WORLD_SPACE.md`.
 - [x] **Validation:** `npx tsc --noEmit`, `npx eslint .`, `npm test`, and `npm run build` pass; headless Chrome smoke check of `/real-world` recorded in the final report (desktop-width layout only; live CelesTrak/Space-Track network access not verified in this environment).
 - Known Phase 12 limits: public orbital data has no operational status, health, capacity, power, mission priorities, or actual network links; TEME is treated as CONFLUX ECI without J2000/GCRF rotation; geodetic/coverage uses spherical Earth, not WGS-84; SGP4 accuracy degrades with element age (>7 days warned, >30 days refused); pass prediction is geometric, approximate visibility only; comparison coverage is one snapshot on a 30° grid at ≥10°; Digital Twin uses equivalent circular orbits and ASSUMED capabilities, not eccentric SGP4; live source availability depends on provider/network and credentials; category assignment and observer/station presets are assumptions; 20-object catalog is intentionally small, with scalable search/table architecture.
+
+## Phase 13 — Space Sustainability, Orbital Debris, and Conjunction Analysis (complete)
+
+- [x] **Catalog extension:** `RealSatelliteCategory`/`RealSatelliteRecord` extended with `cataloged-debris`, `rocket-body`, `inactive-satellite`, `other-object`, classification source, and optional physical fields (unknown remains null). CelesTrak-only whitelisted group queries added to the server API (active/debris/rocket-bodies and three debris clouds, capped at 300 sampled records with warning); existing cache, credentials, fallback, and freshness preserved. Classification/status is never inferred from orbital elements.
+- [x] **Space Sustainability workspace (`/sustainability`):** dominant 3D Earth with real/hypothetical object distinction, layer toggles, time controls, legend, marker-cap note, region highlighting, object inspector and two-object compare; five tabs (Orbital Environment, Conjunctions, Avoidance Laboratory, Sustainability, Experiments); route, header, and navigation mode added.
+- [x] **Orbital Environment Explorer:** documented exploration regions (LEO, MEO, GEO belt, high/HEO), filters by category/altitude/inclination/eccentricity/period/name/id, mean-altitude shell density (objects per million km³) and altitude × inclination counts from complete selected data, population summaries, and debris impact/cascade display.
+- [x] **Conjunction screening and inspector:** deterministic radial broad-phase (100 km guard, capped pairs), SGP4 reuse for real objects and two-body Kepler for hypotheticals/fragments, coarse sampling + local minima + golden-section refinement, async progress/cancel, validation and propagation-failure handling, dedup/ranking, versioned JSON report, separation-vs-time from propagated positions, relative encounter projection, and foundational/intermediate/advanced explanations. Explicitly geometric screening (`operationalAssessment: false`, `collisionProbability: null`) — no invented collision probabilities.
+- [x] **Collision Avoidance Laboratory:** isolated impulsive RTN Δv and element-adjustment maneuvers, post-burn two-body propagation, recalculated closest approach vs original/baseline on the same interval, miss-distance/relative-velocity changes, rocket-equation propellant estimate with ASSUMED mass/Isp, optional budget constraints, osculating changes, single-snapshot geometric coverage tradeoff, saved/discarded proposals, and strict catalog non-mutation.
+- [x] **Debris generation and bounded cascade:** four seeded hypothetical event types, RTN velocity perturbations, size-class distribution, optional mass, unique/deterministic ids and lineage, perigee/invalid discards, dynamic two-body propagation, isolation from real records, local population/density/pair/close-approach impact, and collision-only bounded cascade (no arbitrary chains).
+- [x] **Long-term sustainability model and Clean Up Earth's Orbit:** editable annual mean-field scenario inputs, transparent metric definitions (screening/collision metrics null unless supplied), policies A–D, component-wise comparisons with no composite score, four-criterion cleanup challenge against a no-intervention baseline with tradeoffs and explicit lead time/removal assumptions.
+- [x] **Four guided experiments:** The Crowded Orbit, The Close Approach, Avoid the Collision, The Future of Earth's Orbit — progress derived from real workspace actions and actual calculations.
+- [x] **Platform integration:** Real-World Space handoff; Digital Twin/real-object isolation; Operations Control read-only avoidance maneuver review against operational budget constraints (no auto-booking); Design Lab optional orbital sustainability check and population comparison; Infrastructure Intelligence sustainability signals with evidence; Academy explanations; Analytics Sustainability tab using shared store results.
+- [x] **Tests and documentation:** four new test files (26 tests) covering environment/classification/density, analytic conjunction reference/determinism/broad phase/report, maneuvers/catalog immutability, seeded debris/impact/cascade, scenarios/policies/cleanup/experiments, injected-fetch group ingestion, and store workflow — total 54 files, 501 tests passing. Added `docs/SPACE_SUSTAINABILITY.md`; updated `README.md`, `AGENTS.md`, `docs/ARCHITECTURE.md` §6.8, `docs/SIMULATION_MODELS.md` §4.10, `docs/DECISIONS.md`, `docs/REAL_WORLD_SPACE.md`, and this roadmap.
+- [x] **Final validation/build:** `npm run typecheck && npm run lint && npm test && npm run build` passed — 0 TypeScript errors, 0 ESLint errors/warnings, 54 test files / 501 tests passing, production build compiled with `/sustainability` prerendered. Live CelesTrak network access was not verified in this environment. No browser/visual screenshot check was run in this pass.
+- Known Phase 13 limits: public GP data has no covariance/uncertainty, so screening is geometric only with no collision probability and is not operational assessment; TEME is treated as ECI without J2000/GCRF rotation; two-body propagation omits perturbations and SGP4-vs-two-body differences affect maneuver deltas; fragmentation/size/cascade radius and resource costs are simplified ASSUMED models; long-term model is annual mean-field expected-value accounting with no spatial propagation or density-derived collisions and is not a forecast; group responses capped at 300 sampled records; bundled snapshot has no debris; 3D markers/trajectories are capped for performance while calculations use all filtered objects; live provider network availability was not verified.
 
 ## Working agreements
 

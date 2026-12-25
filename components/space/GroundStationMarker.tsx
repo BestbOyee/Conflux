@@ -77,10 +77,10 @@ export function GroundStationMarker({
     group.position.set(scenePosition.x, scenePosition.y, scenePosition.z);
   });
 
-  const color = selected
-    ? GROUND_STATION_SELECTED_COLOR
-    : offline
-      ? OFFLINE_GROUND_STATION_COLOR
+  const color = offline
+    ? OFFLINE_GROUND_STATION_COLOR
+    : selected
+      ? GROUND_STATION_SELECTED_COLOR
       : station.status === "degraded"
         ? DEGRADED_GROUND_STATION_COLOR
         : GROUND_STATION_COLOR;
@@ -91,14 +91,14 @@ export function GroundStationMarker({
       {/* Diamond marker: distinct from the spherical satellite markers. */}
       <mesh scale={scale} renderOrder={12}>
         <octahedronGeometry args={[0.021, 0]} />
-        <meshBasicMaterial color={color} transparent opacity={offline ? 0.4 : 1} toneMapped={false} />
+        <meshBasicMaterial color={color} transparent opacity={offline ? 0.8 : 1} toneMapped={false} />
       </mesh>
 
       {offline ? (
-        /* Ring-with-slash style cross mark so failed stations are not color-only. */
-        <mesh rotation={[Math.PI / 2, 0, 0]} renderOrder={13}>
-          <torusGeometry args={[0.036, 0.0022, 6, 20]} />
-          <meshBasicMaterial color={OFFLINE_GROUND_STATION_COLOR} transparent opacity={0.8} toneMapped={false} />
+        /* Failure ring so disabled stations are clear without relying on colour alone. */
+        <mesh rotation={[Math.PI / 2, 0, 0]} renderOrder={15}>
+          <torusGeometry args={[0.05, 0.003, 6, 24]} />
+          <meshBasicMaterial color={OFFLINE_GROUND_STATION_COLOR} transparent opacity={0.95} depthWrite={false} toneMapped={false} />
         </mesh>
       ) : (
         <mesh renderOrder={11}>
@@ -222,7 +222,7 @@ export function GroundStationMarker({
           setHovered(false);
         }}
       >
-        <sphereGeometry args={[0.075, 12, 12]} />
+        <sphereGeometry args={[0.1, 12, 12]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
       </mesh>
 

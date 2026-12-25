@@ -11,6 +11,7 @@ import {
   type DisruptionComparisonRow,
 } from "@/lib/simulation/failures/comparison";
 import { analyzeNodeRemovalImpact } from "@/lib/simulation/failures/impact";
+import { getGroundConnectivityHighlight } from "@/lib/simulation/network/connectivityHighlight";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import { useSimulationStore } from "@/store/simulationStore";
 
@@ -48,6 +49,54 @@ export function DisruptionAnalysis() {
     () => (baseline !== null && current !== null ? buildDisruptionComparison(baseline, current) : null),
     [baseline, current],
   );
+
+  const connectivity = useMemo(
+    () => getGroundConnectivityHighlight(satellites, groundStations, links),
+    [satellites, groundStations, links],
+  );
+  const operationalSatellites = useMemo(
+    () => satellites.filter((satellite) => satellite.status === "operational" || satellite.status === "degraded"),
+    [satellites],
+  );
+  const operationalStations = useMemo(
+    () => groundStations.filter((station) => station.status === "operational" || station.status === "degraded"),
+    [groundStations],
+  );
+  const unreachableSatellites = useMemo(
+    () => operationalSatellites.filter((satellite) => !connectivity.satelliteIds.has(satellite.id)),
+    [operationalSatellites, connectivity],
+  );
+  const reachableStationCount = useMemo(
+    () => operationalStations.filter((station) => connectivity.groundStationIds.has(station.id)).length,
+    [operationalStations, connectivity],
+  );
+  const reachableSatelliteCount = operationalSatellites.length - unreachableSatellites.length;
+
+  const beforeAfterDescription = useMemo(() => {
+    if (rows === null) {
+      return "Baseline vs current metrics and hypothetical node removal";
+    }
+    const hasChanges = rows.some((row) => row.absoluteChange !== 0);
+    if (!hasChanges) {
+      return "Baseline vs current metrics and hypothetical node removal";
+    }
+    const activeLinks = rows.find((row) => row.key === "activeLinks");
+    const groundReachable = rows.find((row) => row.key === "groundReachableSatellites");
+    const unservedDemand = rows.find((row) => row.key === "unservedDemandMbps");
+    const parts: string[] = [];
+    if (activeLinks !== undefined) {
+      parts.push(`Active links ${activeLinks.baseline}→${activeLinks.current}`);
+    }
+    if (groundReachable !== undefined) {
+      parts.push(`Ground-reachable ${groundReachable.baseline}→${groundReachable.current}`);
+    }
+    if (unservedDemand !== undefined && unservedDemand.absoluteChange !== 0) {
+      parts.push(
+        `Unserved ${formatMegabitsPerSecond(unservedDemand.baseline)}→${formatMegabitsPerSecond(unservedDemand.current)}`,
+      );
+    }
+    return parts.join(" · ");
+  }, [rows]);
 
   const selectedNodeRef = useMemo(
     () =>
@@ -90,7 +139,7 @@ export function DisruptionAnalysis() {
             Before / after
           </span>
         }
-        description="Baseline vs current metrics and hypothetical node removal"
+        description={beforeAfterDescription}
         headerRight={<ExplanationButton explanationId="baseline-performance" />}
       >
       <div>
@@ -150,6 +199,35 @@ export function DisruptionAnalysis() {
           </p>
         </>
       )}
+
+      <div className="mt-3 rounded-md border border-line/70 bg-void/30 px-2.5 py-2">
+        <h4 className={SECTION_LABEL_CLASS}>Connectivity response</h4>
+        <p className="mt-1.5 text-[10px] leading-relaxed text-ink-muted">
+          Links are recalculated automatically after each event. {reachableSatelliteCount} of{" "}
+          {operationalSatellites.length} operational satellites keep a path to an operational ground
+          station; {reachableStationCount} of {operationalStations.length} operational stations remain
+          reachable.
+        </p>
+        {unreachableSatellites.length > 0 ? (
+          <p
+            className={`mt-1.5 text-[9px] leading-relaxed ${
+              operationalSatellites.length > 0 && reachableSatelliteCount === 0 ? "text-danger" : "text-warn"
+            }`}
+          >
+            {operationalSatellites.length > 0 && reachableSatelliteCount === 0
+              ? `No alternate ground path remains — all ${operationalSatellites.length} operational satellites lost ground connectivity.`
+              : `No alternate ground path for ${unreachableSatellites.length} satellite${
+                  unreachableSatellites.length === 1 ? "" : "s"
+                }: ${unreachableSatellites
+                  .map((satellite) => satellite.name)
+                  .join(", ")}.`}
+          </p>
+        ) : operationalSatellites.length > 0 ? (
+          <p className="mt-1.5 text-[9px] leading-relaxed text-signal">
+            All operational satellites keep a ground path through the recalculated network.
+          </p>
+        ) : null}
+      </div>
 
       <div className="mt-3 border-t border-line/70 pt-2.5">
         <h4 className={SECTION_LABEL_CLASS}>Hypothetical node removal</h4>

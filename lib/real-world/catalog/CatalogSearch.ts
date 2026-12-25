@@ -47,6 +47,10 @@ export const CATEGORY_OPTIONS: ReadonlyArray<{ value: RealSatelliteCategory; lab
   { value: "weather", label: "Weather", color: "#ffb069" },
   { value: "scientific-research", label: "Scientific research", color: "#e58bff" },
   { value: "space-station", label: "Space station", color: "#f472b6" },
+  { value: "cataloged-debris", label: "Cataloged debris", color: "#fb7185" },
+  { value: "rocket-body", label: "Rocket body", color: "#f97316" },
+  { value: "inactive-satellite", label: "Inactive satellite", color: "#94a3b8" },
+  { value: "other-object", label: "Other orbital object", color: "#cbd5e1" },
 ];
 
 export const ORBIT_CLASS_OPTIONS: ReadonlyArray<{ value: OrbitClassification; label: string; color: string }> = [

@@ -48,11 +48,11 @@ export function ExplanationButton({
       className={cn(
         mode === "chip"
           ? "inline-flex cursor-pointer items-center gap-1 rounded border border-line px-1.5 py-0.5 text-[9px] font-medium text-accent-strong transition-colors hover:border-accent/45 hover:bg-accent/[0.08]"
-          : "inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full align-middle text-ink-faint transition-colors hover:bg-accent/10 hover:text-accent-strong",
+          : "inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line/70 bg-white/[0.03] align-middle text-ink-muted transition-colors hover:border-accent/45 hover:bg-accent/10 hover:text-accent-strong",
         className,
       )}
     >
-      <HelpCircle aria-hidden="true" className={mode === "chip" ? "h-3 w-3" : "h-3 w-3"} strokeWidth={2} />
+      <HelpCircle aria-hidden="true" className={mode === "chip" ? "h-3 w-3" : "h-3.5 w-3.5"} strokeWidth={2} />
       {mode === "chip" ? <span>{entry.term}</span> : null}
     </button>
   );

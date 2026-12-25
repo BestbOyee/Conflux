@@ -32,7 +32,24 @@ import { validateDigitalTwinAssumptions } from "./AssumptionRegistry";
 const DEG_TO_RAD = Math.PI / 180;
 
 function categoryForEngine(category: RealSatelliteRecord["category"]): SatelliteCategory {
-  return category === "space-station" ? "scientific-research" : category;
+  switch (category) {
+    case "space-station":
+      return "scientific-research";
+    case "communication":
+    case "navigation":
+    case "earth-observation":
+    case "weather":
+    case "scientific-research":
+      return category;
+    // Debris, rocket bodies, inactive satellites and other objects are not
+    // operational mission categories; the twin uses a neutral mission label.
+    case "cataloged-debris":
+    case "rocket-body":
+    case "inactive-satellite":
+    case "other-object":
+    default:
+      return "scientific-research";
+  }
 }
 
 function twinSatelliteId(record: RealSatelliteRecord): string {

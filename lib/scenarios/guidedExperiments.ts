@@ -469,6 +469,7 @@ export function getPrimaryTrackForScenario(scenarioId: string): GuidedExperiment
     case "experiment-resilient-constellation":
       return TRACKS_BY_ID.get("design-resilient-constellation") ?? null;
     case "global-ground-network":
+    case "global-ground-network-expanded":
       return TRACKS_BY_ID.get("global-ground-network") ?? null;
     case "advanced-solar-storm":
       return TRACKS_BY_ID.get("advanced-solar-storm") ?? null;

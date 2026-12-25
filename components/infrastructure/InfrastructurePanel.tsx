@@ -82,7 +82,9 @@ export function InfrastructurePanel() {
 
   const [pendingScenarioId, setPendingScenarioId] = useState<string | null>(null);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
-  const [lastSelectedEntityKey, setLastSelectedEntityKey] = useState<string | null>(null);
+  const [lastSelectedEntityKey, setLastSelectedEntityKey] = useState<string | null>(() =>
+    selectedEntity === null ? null : `${selectedEntity.kind}:${selectedEntity.id}`,
+  );
   const selectedEntityKey =
     selectedEntity === null ? null : `${selectedEntity.kind}:${selectedEntity.id}`;
   if (selectedEntityKey !== lastSelectedEntityKey) {
@@ -262,7 +264,7 @@ export function InfrastructurePanel() {
                     <Crosshair aria-hidden="true" className="mx-auto h-4 w-4 text-ink-faint" strokeWidth={1.5} />
                     <p className="mt-2 text-[12px] font-medium text-ink-muted">No object selected</p>
                     <p className="mx-auto mt-1 max-w-[250px] text-[10px] leading-relaxed text-ink-faint">
-                      Click a satellite, station, or link in the scene, or choose one from Manage.
+                      Click a satellite, station, link, or orbit path in the scene, or choose one from Manage.
                     </p>
                   </div>
                 ) : selectedSatellite !== undefined ? (

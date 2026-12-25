@@ -20,6 +20,9 @@ import { createDemonstrationScenario } from "./demonstrationConstellation";
 
 export const GLOBAL_GROUND_NETWORK_SCENARIO_ID = "global-ground-network";
 export const GLOBAL_GROUND_NETWORK_SCENARIO_NAME = "The Global Ground Network";
+export const GLOBAL_GROUND_NETWORK_EXPANDED_SCENARIO_ID = "global-ground-network-expanded";
+export const GLOBAL_GROUND_NETWORK_EXPANDED_SCENARIO_NAME = "Global Ground Network — Expanded";
+export const GLOBAL_GROUND_NETWORK_EXPANDED_SATELLITE_RANGE_METERS = kmToMeters(8_500);
 
 export const GLOBAL_GROUND_NETWORK_DESCRIPTION =
   "The 12-satellite AURORA constellation plus six simulated ground stations across six " +
@@ -143,5 +146,28 @@ export function createGlobalGroundNetworkScenario(): ScenarioDefinition {
       networkUpdateIntervalSeconds: 1,
     },
     investigationQuestions: [...GLOBAL_GROUND_NETWORK_QUESTIONS],
+  };
+}
+
+/**
+ * Default launch view of The Global Ground Network. It uses the same 12
+ * satellites and six stations, but gives satellites a longer inter-satellite
+ * communication range so more links are active immediately. The base scenario
+ * and every experiment or challenge built from it stay unchanged.
+ */
+export function createGlobalGroundNetworkExpandedScenario(): ScenarioDefinition {
+  const base = createGlobalGroundNetworkScenario();
+  return {
+    ...base,
+    id: GLOBAL_GROUND_NETWORK_EXPANDED_SCENARIO_ID,
+    name: GLOBAL_GROUND_NETWORK_EXPANDED_SCENARIO_NAME,
+    description:
+      "The 12-satellite AURORA constellation plus six simulated ground stations across six " +
+      "geographic regions. Satellites use an expanded 8,500 km inter-satellite range so more " +
+      "links are active at launch.",
+    satellites: base.satellites.map((satellite) => ({
+      ...satellite,
+      communicationRangeMeters: GLOBAL_GROUND_NETWORK_EXPANDED_SATELLITE_RANGE_METERS,
+    })),
   };
 }

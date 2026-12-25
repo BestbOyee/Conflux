@@ -33,6 +33,7 @@ import {
   HIDDEN_BOTTLENECK_STATION_ID,
   createHiddenBottleneckScenario,
 } from "@/lib/scenarios/advancedScenarios";
+import { GLOBAL_GROUND_NETWORK_SCENARIO_ID } from "@/lib/scenarios/globalGroundNetwork";
 import { createScenarioById, DEFAULT_SCENARIO_ID } from "@/lib/scenarios/scenarioRegistry";
 import { evaluateScenarioObjectives } from "@/lib/scenarios/scenarioEvaluation";
 import { getIntelligenceScenarioFocus, listIntelligenceFocusScenarioIds } from "@/lib/scenarios/intelligenceFocus";
@@ -336,7 +337,7 @@ describe("vulnerability assessment and topology on the known chain", () => {
   });
 
   it("reports fragmentation, disconnected components, and isolated nodes on a sparse network", () => {
-    const input = loadStoreScenario(DEFAULT_SCENARIO_ID);
+    const input = loadStoreScenario(GLOBAL_GROUND_NETWORK_SCENARIO_ID);
     const report = computeIntelligenceReport(input, { ...TEST_OPTIONS, includeRecommendations: false });
     const topology = report.topology;
     expect(topology.componentCount).toBeGreaterThan(1);
@@ -381,7 +382,7 @@ describe("stress testing isolation and supported failure propagation", () => {
   }
 
   it("supports every test kind without mutating the active state", () => {
-    const input = loadStoreScenario(DEFAULT_SCENARIO_ID);
+    const input = loadStoreScenario(GLOBAL_GROUND_NETWORK_SCENARIO_ID);
     const snapshot = JSON.parse(JSON.stringify(input)) as IntelligenceStateInput;
     const results = runAllKinds(input);
     expect(JSON.parse(JSON.stringify(input))).toEqual(snapshot);
@@ -500,7 +501,7 @@ describe("stress testing isolation and supported failure propagation", () => {
   });
 
   it("enforces batch limits, reports progress, handles cancellation, and caps combinations", () => {
-    const input = loadStoreScenario(DEFAULT_SCENARIO_ID);
+    const input = loadStoreScenario(GLOBAL_GROUND_NETWORK_SCENARIO_ID);
     const standard = createStandardStressSpecs(input);
     // 12 satellites + 6 stations + 3 active links + 6 regions with stations + 3 percentages + 2 capacity + 2 demand.
     expect(standard).toHaveLength(34);

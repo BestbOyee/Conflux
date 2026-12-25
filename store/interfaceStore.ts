@@ -10,6 +10,7 @@ import { create } from "zustand";
 import type { AnalysisHighlight, ProposedInfrastructurePreview } from "@/types/analysis";
 import type { OrbitalCongestionThresholds } from "@/types/environment";
 import type { EntitySelection } from "@/types/simulation";
+import { DEFAULT_PRESELECTED_SATELLITE_ID } from "@/lib/scenarios/scenarioRegistry";
 import {
   DEFAULT_LAYER_VISIBILITY,
   type InspectorTabId,
@@ -69,6 +70,8 @@ export interface InterfaceStore {
   activeExplanationId: string | null;
   /** Persistent "What am I looking at?" help panel visibility. */
   whatAmILookingAtOpen: boolean;
+  /** Monotonic counter; increments request a smooth camera recenter in the 3D scene. */
+  viewResetNonce: number;
   setSidebarOpen(open: boolean): void;
   toggleSidebar(): void;
   setWorkspaceMode(mode: WorkspaceMode): void;
@@ -93,13 +96,14 @@ export interface InterfaceStore {
   closeExplanation(): void;
   setWhatAmILookingAtOpen(open: boolean): void;
   toggleWhatAmILookingAt(): void;
+  requestViewReset(): void;
 }
 
 export const useInterfaceStore = create<InterfaceStore>()((set) => ({
   isSidebarOpen: false,
   workspaceMode: "simulation",
   inspectorTab: "inspect",
-  selectedEntity: null,
+  selectedEntity: { kind: "satellite", id: DEFAULT_PRESELECTED_SATELLITE_ID },
   highlightAffected: true,
   analysisHighlight: null,
   previewInfrastructure: null,
@@ -111,6 +115,7 @@ export const useInterfaceStore = create<InterfaceStore>()((set) => ({
   selectedGuidedTrackId: null,
   activeExplanationId: null,
   whatAmILookingAtOpen: false,
+  viewResetNonce: 0,
 
   setSidebarOpen(open) {
     set({ isSidebarOpen: open });
@@ -243,5 +248,9 @@ export const useInterfaceStore = create<InterfaceStore>()((set) => ({
 
   toggleWhatAmILookingAt() {
     set((state) => ({ whatAmILookingAtOpen: !state.whatAmILookingAtOpen }));
+  },
+
+  requestViewReset() {
+    set((state) => ({ viewResetNonce: state.viewResetNonce + 1 }));
   },
 }));

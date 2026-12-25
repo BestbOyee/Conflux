@@ -785,7 +785,7 @@ full reloads yet, and this is stated in the UI.
 
 ## ADR-033 — Honest feedback, onboarding, no fake scrubbing, worker progress
 
-**Date:** 2026-12-21 · **Status:** Accepted
+**Date:** 2026-12-21 · **Status:** Accepted (timeline policy amended by ADR-042)
 
 **Context:** Phase 6 requires visible feedback, first-time guidance, understandable
 optimization progress, and a timeline policy that does not mislead users.
@@ -1066,3 +1066,62 @@ orbits, coarse coverage sampling, unweighted grids, simplified relative costs
 and capacity allocation, deterministic disruption targets, and heuristic
 (non-global) optimization remain explicit limitations; saved data is
 browser-local and proposals are not persisted.
+
+---
+
+## ADR-042 — Deterministic timeline scrubbing via fixed-step replay
+
+**Date:** 2026-12-24 · **Status:** Accepted
+
+**Context:** Users need to inspect when links, outages, and scenario events
+change, not only watch them in real time. ADR-033 rejected a fake scrubber;
+the engine still does not store arbitrary historical snapshots.
+
+**Decision:** Make `SimulationTimeline` a real scrubber backed by
+`simulationStore.seekTo(timeSeconds)`. Seeking pauses playback, aligns to the
+nearest fixed step, and clamps to the scenario duration when present. Forward
+seeks step the existing orchestrator; backward seeks rebuild the scenario from
+its definition and replay recorded store events at their simulated timestamps.
+Scheduled scenario events, environmental effects, network links, metrics,
+outages, and event history are therefore recalculated at the target timestamp.
+Only accepted events dispatched through the store are recorded for replay;
+`ScenarioTimeline` remains a read-only event list.
+
+**Consequences:** Scrubbing provides honest live-session replay without
+fabricated history or new persistence. Branching history, persisted replay
+logs, and checkpoint snapshots are not supported; direct operations-engine
+interventions outside store dispatch are not replayed.
+
+---
+
+## ADR-043 — Geometric conjunction screening separated from operational collision assessment
+
+**Date:** 2026-12-24 · **Status:** Accepted
+
+**Context:** Phase 13 must identify close approaches from public orbital
+catalogs without inventing covariance, collision probability, or operational
+certification, and without creating a second SGP4 engine or mutating real
+records.
+
+**Decision:** Reuse Phase 12 `SGP4Propagator` for real objects and add an
+elliptic two-body Kepler propagator for hypothetical satellites, seeded
+fragments, and post-maneuver trajectories. Conjunction screening uses
+deterministic radial-interval broad phase with a 100 km guard, canonical capped
+pairs, identical-time sampling, local-minimum detection, and golden-section
+refinement. Records always declare geometric screening only
+(`operationalAssessment: false`, `uncertaintyAvailable: false`,
+`collisionProbability: null`). Hypotheticals, fragments, and maneuver proposals
+are isolated from catalog records and saved designs. Debris generation is
+seeded and bounded; cascades fire only on actual modeled encounters. Long-term
+sustainability is annual mean-field accounting with no composite score and
+explicitly reports screening/collision metrics as null unless actual results
+are supplied. Interval, pair, sample, fragment, generation, and coverage
+bounds prevent unbounded computations; screening yields in batches with
+progress/cancel.
+
+**Consequences:** Users get reproducible, transparent geometric analysis and
+educational maneuver/debris/scenario tradeoffs. Covariance-aware probability of
+collision, TEME→J2000/GCRF rotation, perturbation models, calibrated breakup
+models, finite-thrust transfers, and operational validation remain out of
+scope and are labeled as limitations. Live provider availability still depends
+on network/credentials and was not verified in this environment.

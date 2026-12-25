@@ -8,7 +8,9 @@ import type {
   CatalogSourceInfo,
   DataFreshnessInfo,
   GpElements,
+  OperationalStatus,
   OrbitClassification,
+  OrbitalObjectCategory,
   RealSatelliteCategory,
   RealSatelliteRecord,
   RejectedCatalogRecord,
@@ -112,6 +114,15 @@ export function buildValidatedCatalog(input: {
   rejected?: Array<{ raw: unknown; source: SourceStamp; reason: string; retrievedAtIso?: string }>;
   extraWarnings?: string[];
   transformations?: string[];
+  /** Used for source-group queries where every record shares one classification. */
+  defaultCategory?: RealSatelliteCategory;
+  categorySource?: RealSatelliteRecord["categorySource"];
+  classificationSource?: string;
+  objectCategory?: OrbitalObjectCategory;
+  operationalStatus?: OperationalStatus;
+  operationalStatusSource?: string | null;
+  /** Optional deterministic cap for large group responses; a warning is recorded. */
+  maxRecords?: number;
 }): SatelliteCatalog {
   const builtIso = new Date(input.builtAtUnixSeconds * 1_000).toISOString();
   const rejected: RejectedCatalogRecord[] = (input.rejected ?? []).map((entry) => ({
@@ -135,7 +146,7 @@ export function buildValidatedCatalog(input: {
       continue;
     }
     const norad = parsed.elements.noradCatalogId;
-    const category = input.categoryByNorad.get(norad);
+    const category = input.categoryByNorad.get(norad) ?? input.defaultCategory;
     if (category === undefined) {
       rejected.push({
         raw: parsed.raw,
@@ -163,6 +174,11 @@ export function buildValidatedCatalog(input: {
       category,
       provenance,
       builtAtUnixSeconds: input.builtAtUnixSeconds,
+      categorySource: input.categorySource ?? "curated-catalog-grouping",
+      classificationSource: input.classificationSource,
+      objectCategory: input.objectCategory,
+      operationalStatus: input.operationalStatus,
+      operationalStatusSource: input.operationalStatusSource,
     });
     records.push(record);
     warnings.push(...parsed.warnings.map((warning) => `${record.name}: ${warning}`));
@@ -170,9 +186,18 @@ export function buildValidatedCatalog(input: {
 
   const deduplicated = deduplicateRecords(records);
   warnings.push(...deduplicated.warnings);
+  let finalRecords = deduplicated.records;
+  let sampledFromCount: number | null = null;
+  if (input.maxRecords !== undefined && finalRecords.length > input.maxRecords) {
+    sampledFromCount = finalRecords.length;
+    finalRecords = finalRecords.slice(0, input.maxRecords);
+    warnings.push(
+      `Source returned ${sampledFromCount} valid records; CONFLUX kept the first ${input.maxRecords} for this workspace. This is a sampled dataset, not the complete catalog.`,
+    );
+  }
 
   const freshness: DataFreshnessInfo =
-    deduplicated.records.length === 0
+    finalRecords.length === 0
       ? {
           status: "unavailable",
           elementAgeSeconds: Number.POSITIVE_INFINITY,
@@ -184,7 +209,7 @@ export function buildValidatedCatalog(input: {
       : evaluateDataFreshness({
           // Conservative dataset freshness: the oldest element epoch governs so
           // newer records cannot make stale records look current.
-          sourceEpochUnixSeconds: Math.min(...deduplicated.records.map((record) => record.elements.epochUnixSeconds)),
+          sourceEpochUnixSeconds: Math.min(...finalRecords.map((record) => record.elements.epochUnixSeconds)),
           retrievedAtUnixSeconds: input.retrievedAtUnixSeconds,
           atUnixSeconds: input.builtAtUnixSeconds,
           dataMode: input.dataMode,
@@ -200,7 +225,7 @@ export function buildValidatedCatalog(input: {
     dataMode: input.dataMode,
     source: input.source,
     freshness,
-    records: deduplicated.records,
+    records: finalRecords,
     rejected,
     warnings: [...new Set(warnings)],
     duplicatesRemoved: deduplicated.duplicatesRemoved,

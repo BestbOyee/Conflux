@@ -9,6 +9,7 @@ import {
   FlaskConical,
   GitBranch,
   GitCompareArrows,
+  Leaf,
   SlidersHorizontal,
   Wrench,
 } from "lucide-react";
@@ -49,12 +50,17 @@ const ComparisonPanel = dynamic(() => import("./ComparisonPanel").then((mod) => 
 const TimeSeriesPanel = dynamic(() => import("./TimeSeriesPanel").then((mod) => mod.TimeSeriesPanel), {
   loading: () => <PanelLoading label="time series" />,
 });
+const SustainabilityAnalyticsPanel = dynamic(
+  () => import("./SustainabilityPanel").then((mod) => mod.SustainabilityAnalyticsPanel),
+  { loading: () => <PanelLoading label="sustainability analytics" /> },
+);
 
 const TABS: { id: AnalyticsTabId; label: string; icon: typeof ChartNoAxesCombined; group: "analysis" | "optimization" }[] = [
   { id: "overview", label: "Overview", icon: ChartNoAxesCombined, group: "analysis" },
   { id: "bottlenecks", label: "Bottlenecks", icon: GitBranch, group: "analysis" },
   { id: "compare", label: "Compare", icon: GitCompareArrows, group: "analysis" },
   { id: "time", label: "Time series", icon: Activity, group: "analysis" },
+  { id: "sustainability", label: "Sustainability", icon: Leaf, group: "analysis" },
   { id: "optimize", label: "Optimize", icon: SlidersHorizontal, group: "optimization" },
   { id: "design", label: "My design", icon: Wrench, group: "optimization" },
 ];
@@ -362,6 +368,7 @@ export function ResilienceWorkspace() {
               coverage={coverageOptions}
             />
           ) : null}
+          {displayedTab === "sustainability" ? <SustainabilityAnalyticsPanel /> : null}
         </div>
       </div>
     </div>

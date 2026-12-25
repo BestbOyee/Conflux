@@ -12,9 +12,13 @@
 
 import type {
   CatalogDataMode,
+  CatalogGroupId,
   CatalogLoadResult,
   CatalogSourceInfo,
+  OperationalStatus,
+  OrbitalObjectCategory,
   RealSatelliteCategory,
+  RealSatelliteRecord,
   RealWorldDataSourceId,
   SatelliteCatalog,
 } from "@/types/realWorld";
@@ -29,6 +33,59 @@ import { parseTleText } from "./TLEParser";
 
 export const CATALOG_CACHE_TTL_SECONDS = 2 * 3_600;
 
+export interface GroupClassificationOverride {
+  category: RealSatelliteCategory;
+  objectCategory: OrbitalObjectCategory;
+  operationalStatus: OperationalStatus;
+  categorySource: RealSatelliteRecord["categorySource"];
+  classificationSource: string;
+}
+
+export const CELESTRAK_GROUP_CLASSIFICATIONS: Record<CatalogGroupId, GroupClassificationOverride> = {
+  active: {
+    category: "other-object",
+    objectCategory: "active-satellite",
+    operationalStatus: "active",
+    categorySource: "source-group-classification",
+    classificationSource: "CelesTrak GP group 'active' (source classification, not independently verified)",
+  },
+  debris: {
+    category: "cataloged-debris",
+    objectCategory: "cataloged-debris",
+    operationalStatus: "not-applicable",
+    categorySource: "source-group-classification",
+    classificationSource: "CelesTrak GP group 'debris'",
+  },
+  "rocket-bodies": {
+    category: "rocket-body",
+    objectCategory: "rocket-body",
+    operationalStatus: "not-applicable",
+    categorySource: "source-group-classification",
+    classificationSource: "CelesTrak GP group 'rocket-bodies'",
+  },
+  "cosmos-2251-debris": {
+    category: "cataloged-debris",
+    objectCategory: "cataloged-debris",
+    operationalStatus: "not-applicable",
+    categorySource: "source-group-classification",
+    classificationSource: "CelesTrak GP group 'cosmos-2251-debris'",
+  },
+  "iridium-33-debris": {
+    category: "cataloged-debris",
+    objectCategory: "cataloged-debris",
+    operationalStatus: "not-applicable",
+    categorySource: "source-group-classification",
+    classificationSource: "CelesTrak GP group 'iridium-33-debris'",
+  },
+  "fengyun-1c-debris": {
+    category: "cataloged-debris",
+    objectCategory: "cataloged-debris",
+    operationalStatus: "not-applicable",
+    categorySource: "source-group-classification",
+    classificationSource: "CelesTrak GP group 'fengyun-1c-debris'",
+  },
+};
+
 export interface LoadCatalogOptions {
   sourceId?: Extract<RealWorldDataSourceId, "celestrak" | "spacetrack" | "bundled-snapshot">;
   fetchImpl?: RealWorldFetch;
@@ -37,6 +94,12 @@ export interface LoadCatalogOptions {
   nowUnixSeconds?: number;
   timeoutMs?: number;
   noradIds?: readonly number[];
+  /** Optional CelesTrak group query. Requires sourceId celestrak. */
+  group?: CatalogGroupId;
+  /** Classification applied to every record returned by a group query. */
+  groupClassification?: GroupClassificationOverride;
+  /** Optional deterministic cap on records kept from a large response. */
+  maxRecords?: number;
   spaceTrackCredentials?: { username: string; password: string };
   /** Test-only category map override. Defaults to the curated catalog map. */
   categoryByNorad?: ReadonlyMap<number, RealSatelliteCategory>;
@@ -49,6 +112,8 @@ function buildCatalogFromRaw(
     categoryByNorad: ReadonlyMap<number, RealSatelliteCategory>;
     dataMode: CatalogDataMode;
     catalogId: string;
+    groupClassification?: GroupClassificationOverride;
+    maxRecords?: number;
   },
 ): SatelliteCatalog {
   return buildValidatedCatalog({
@@ -58,6 +123,13 @@ function buildCatalogFromRaw(
     retrievedAtUnixSeconds: result.retrievedAtUnixSeconds,
     builtAtUnixSeconds: options.nowUnixSeconds,
     categoryByNorad: options.categoryByNorad,
+    defaultCategory: options.groupClassification?.category,
+    categorySource: options.groupClassification?.categorySource,
+    classificationSource: options.groupClassification?.classificationSource,
+    objectCategory: options.groupClassification?.objectCategory,
+    operationalStatus: options.groupClassification?.operationalStatus,
+    operationalStatusSource: options.groupClassification?.classificationSource ?? null,
+    maxRecords: options.maxRecords,
     parsedRecords: result.records.map((record) => ({
       elements: record.elements,
       raw: record.raw,
@@ -114,6 +186,14 @@ export async function loadRealWorldCatalog(options: LoadCatalogOptions = {}): Pr
   const categoryByNorad = options.categoryByNorad ?? CATEGORY_BY_NORAD;
   const cache = options.cache;
   const errors: string[] = [];
+  const groupClassification =
+    options.groupClassification ?? (options.group ? CELESTRAK_GROUP_CLASSIFICATIONS[options.group] : undefined);
+  const catalogIdFor = (): string =>
+    sourceId === "spacetrack"
+      ? "spacetrack-gp-catalog"
+      : options.group
+        ? `celestrak-group-${options.group}`
+        : "celestrak-gp-catalog";
 
   if (sourceId === "bundled-snapshot") {
     const adapter = createDataSourceAdapter("bundled-snapshot");
@@ -136,7 +216,9 @@ export async function loadRealWorldCatalog(options: LoadCatalogOptions = {}): Pr
 
   const cachedEnvelope = cache?.read() ?? null;
   const cachedCatalog =
-    cachedEnvelope !== null && cachedEnvelope.catalog.source.id === sourceId
+    cachedEnvelope !== null &&
+    cachedEnvelope.catalog.source.id === sourceId &&
+    cachedEnvelope.catalog.catalogId === catalogIdFor()
       ? cachedEnvelope.catalog
       : null;
   const cacheAgeSeconds =
@@ -158,6 +240,7 @@ export async function loadRealWorldCatalog(options: LoadCatalogOptions = {}): Pr
 
   const adapter = createDataSourceAdapter(sourceId, {
     noradIds: options.noradIds,
+    group: options.group,
     spaceTrackCredentials: options.spaceTrackCredentials,
   });
   if (adapter === null || !isNetworkDataSource(sourceId)) {
@@ -176,7 +259,9 @@ export async function loadRealWorldCatalog(options: LoadCatalogOptions = {}): Pr
       nowUnixSeconds,
       categoryByNorad,
       dataMode: "fresh",
-      catalogId: sourceId === "spacetrack" ? "spacetrack-gp-catalog" : "celestrak-gp-catalog",
+      catalogId: catalogIdFor(),
+      groupClassification,
+      maxRecords: options.maxRecords,
     });
     if (catalog.records.length > 0) cache?.write(catalog, nowUnixSeconds);
     return {
@@ -220,7 +305,9 @@ export async function loadRealWorldCatalog(options: LoadCatalogOptions = {}): Pr
     message:
       sourceId === "spacetrack"
         ? "Live Space-Track data is unavailable (credentials may be missing or unauthorized, or the network failed). Showing the bundled offline CelesTrak snapshot retrieved 2026-12-24. This is not live data."
-        : "Live CelesTrak data is unavailable from this environment. Showing the bundled offline CelesTrak snapshot retrieved 2026-12-24. This is not live data.",
+        : options.group
+          ? `Live CelesTrak group "${options.group}" is unavailable from this environment. Showing the bundled offline CelesTrak satellite snapshot retrieved 2026-12-24 instead; it does not contain the requested group. This is not live data.`
+          : "Live CelesTrak data is unavailable from this environment. Showing the bundled offline CelesTrak snapshot retrieved 2026-12-24. This is not live data.",
     errors,
   };
 }
@@ -265,6 +352,7 @@ export function loadCatalogFromTleImport(input: {
     retrievedAtUnixSeconds,
     builtAtUnixSeconds: nowUnixSeconds,
     categoryByNorad,
+    categorySource: "user-import-assumption",
     parsedRecords: parsed.records.map((record) => ({
       elements: record.elements,
       raw: record.raw,

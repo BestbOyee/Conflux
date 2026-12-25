@@ -186,7 +186,7 @@ export function CommunicationLink({
       hit.visible = true;
       hit.position.copy(midpoint);
       hit.quaternion.copy(mesh.quaternion);
-      hit.scale.set(Math.max(0.022, radius * 5), length, Math.max(0.022, radius * 5));
+      hit.scale.set(Math.max(0.04, radius * 5), length, Math.max(0.04, radius * 5));
     }
   });
 

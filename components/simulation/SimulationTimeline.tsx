@@ -2,12 +2,15 @@
 
 import { useMemo } from "react";
 import { useSimulationStore } from "@/store/simulationStore";
+import { getScenarioDurationSimSeconds } from "@/lib/scenarios/scenarioRegistry";
 import { formatElapsedSeconds, formatTimelineValue } from "@/lib/format/time";
 import type { SimulationEventSource } from "@/types/simulation";
 import { cn } from "@/lib/utils/cn";
 
 const TICK_SEGMENTS = 5;
 const MIN_SPAN_SECONDS = 60;
+/** Open-ended sandboxes expose at least a five-minute scrub range. */
+const MIN_SCRUB_HORIZON_SECONDS = 300;
 
 const TICK_INTERVALS_SECONDS = [
   5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800,
@@ -24,33 +27,44 @@ const MARKER_COLORS: Record<SimulationEventSource, string> = {
  * Pick a readable tick interval and window end for the elapsed time.
  * The window always shows T+0 at the left and rescales as time grows.
  */
-export function computeTimelineScale(elapsedSeconds: number): {
+export function computeTimelineScale(horizonSeconds: number): {
   intervalSeconds: number;
   endSeconds: number;
 } {
-  const span = Math.max(elapsedSeconds, MIN_SPAN_SECONDS);
+  const span = Math.max(horizonSeconds, MIN_SPAN_SECONDS);
   let intervalSeconds: number = TICK_INTERVALS_SECONDS[TICK_INTERVALS_SECONDS.length - 1] ?? 2_592_000;
   for (const candidate of TICK_INTERVALS_SECONDS) {
-    if (span / candidate <= TICK_SEGMENTS - 0.5) {
+    if (span / candidate <= TICK_SEGMENTS) {
       intervalSeconds = candidate;
       break;
     }
   }
-  return { intervalSeconds, endSeconds: intervalSeconds * TICK_SEGMENTS };
+  const segmentCount = Math.max(1, Math.ceil(span / intervalSeconds - 1e-9));
+  return { intervalSeconds, endSeconds: intervalSeconds * segmentCount };
 }
 
 /**
- * Compact live session timeline from T+0 to the current simulation time.
- * Event markers are informational; historical scrubbing is not supported.
+ * Compact live session timeline with event markers and a scrubber.
+ * Scrubbing seeks the simulation clock and engine to the nearest fixed step;
+ * links, outages, positions, metrics, and history update at that timestamp.
  */
 export function SimulationTimeline() {
   const timeSeconds = useSimulationStore((state) => state.clockState.timeSeconds);
+  const fixedStepSeconds = useSimulationStore((state) => state.clockState.fixedStepSeconds);
+  const activeScenario = useSimulationStore((state) => state.activeScenario);
   const eventHistory = useSimulationStore((state) => state.simulationState.eventHistory);
+  const seekTo = useSimulationStore((state) => state.seekTo);
 
-  const { intervalSeconds, endSeconds } = useMemo(() => computeTimelineScale(timeSeconds), [timeSeconds]);
+  const scenarioDuration = getScenarioDurationSimSeconds(activeScenario);
+  const horizonSeconds = Math.max(MIN_SCRUB_HORIZON_SECONDS, scenarioDuration ?? 0, timeSeconds);
+  const { intervalSeconds, endSeconds } = useMemo(
+    () => computeTimelineScale(horizonSeconds),
+    [horizonSeconds],
+  );
+  const segmentCount = Math.max(1, Math.round(endSeconds / intervalSeconds));
   const ticks = useMemo(
-    () => Array.from({ length: TICK_SEGMENTS + 1 }, (_, index) => index * intervalSeconds),
-    [intervalSeconds],
+    () => Array.from({ length: segmentCount + 1 }, (_, index) => index * intervalSeconds),
+    [intervalSeconds, segmentCount],
   );
 
   const playheadPercent = Math.min(100, Math.max(0, (timeSeconds / endSeconds) * 100));
@@ -82,11 +96,7 @@ export function SimulationTimeline() {
         </span>
       </div>
 
-      <div
-        role="img"
-        aria-label={`Live timeline at ${formatElapsedSeconds(timeSeconds)} with ${markers.length} recorded event markers. Events apply once at their simulation time; earlier states are not reconstructed.`}
-        className="relative mt-1.5 h-7 select-none"
-      >
+      <div className="relative mt-1.5 h-7 select-none rounded-sm focus-within:ring-1 focus-within:ring-accent/70 focus-within:ring-offset-2 focus-within:ring-offset-abyss">
         <div aria-hidden="true" className="absolute inset-x-0 top-2 h-px bg-line" />
 
         {ticks.map((tick, index) => (
@@ -94,19 +104,19 @@ export function SimulationTimeline() {
             key={tick}
             aria-hidden="true"
             className="absolute top-0 h-full"
-            style={{ left: `${(index / TICK_SEGMENTS) * 100}%` }}
+            style={{ left: `${(index / segmentCount) * 100}%` }}
           >
             <span
               className={cn(
                 "absolute top-[5px] h-2 w-px bg-line-strong",
-                index === TICK_SEGMENTS && "-translate-x-full",
+                index === segmentCount && "-translate-x-full",
               )}
             />
             <span
               className={cn(
                 "absolute top-4 whitespace-nowrap font-mono text-[9px] leading-none tabular-nums text-ink-faint",
                 index % 2 === 0 ? "inline" : "hidden sm:inline",
-                index === TICK_SEGMENTS
+                index === segmentCount
                   ? "-translate-x-full"
                   : index === 0
                     ? "translate-x-0"
@@ -130,11 +140,24 @@ export function SimulationTimeline() {
 
         <div
           aria-hidden="true"
-          className="absolute top-1 h-3 w-px bg-accent transition-[left] duration-100 ease-linear motion-reduce:transition-none"
+          className="absolute top-1 h-3 w-px bg-accent"
           style={{ left: `${playheadPercent}%` }}
         >
           <span className="absolute -left-[2.5px] -top-0.5 h-1.5 w-1.5 rotate-45 rounded-[1px] bg-accent" />
         </div>
+
+        <input
+          type="range"
+          min={0}
+          max={endSeconds}
+          step={fixedStepSeconds}
+          value={Math.min(timeSeconds, endSeconds)}
+          onChange={(event) => seekTo(Number(event.currentTarget.value))}
+          aria-label="Scrub simulation timeline"
+          aria-valuetext={`T plus ${formatElapsedSeconds(timeSeconds)}`}
+          title="Drag or use arrow keys to scrub simulation time"
+          className="absolute inset-0 z-10 h-full w-full cursor-ew-resize appearance-none bg-transparent opacity-0"
+        />
       </div>
     </div>
   );

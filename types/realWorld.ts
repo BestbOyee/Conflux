@@ -18,7 +18,43 @@ export type RealSatelliteCategory =
   | "earth-observation"
   | "weather"
   | "scientific-research"
-  | "space-station";
+  | "space-station"
+  | "cataloged-debris"
+  | "rocket-body"
+  | "inactive-satellite"
+  | "other-object";
+
+/**
+ * Phase 13 orbital object classification. Classification comes from a curated
+ * grouping or a named source group, never from orbital elements alone.
+ */
+export type OrbitalObjectCategory =
+  | "active-satellite"
+  | "inactive-satellite"
+  | "rocket-body"
+  | "cataloged-debris"
+  | "other-object";
+
+export type OperationalStatus = "active" | "inactive" | "unknown" | "not-applicable";
+
+/** Physical properties are optional; null means the source did not provide them. */
+export interface OrbitalPhysicalProperties {
+  estimatedMassKg: number | null;
+  dimensionsMeters: string | null;
+  crossSectionAreaM2: number | null;
+  radarCrossSectionM2: number | null;
+  /** Where the values came from, or which fields are unavailable. */
+  sourceNote: string;
+}
+
+/** Named CelesTrak GP group queries that return object classifications. */
+export type CatalogGroupId =
+  | "active"
+  | "debris"
+  | "rocket-bodies"
+  | "cosmos-2251-debris"
+  | "iridium-33-debris"
+  | "fengyun-1c-debris";
 
 export type OrbitClassification = "LEO" | "MEO" | "GEO" | "HEO" | "UNKNOWN";
 
@@ -149,7 +185,7 @@ export interface RealSatelliteRecord {
   name: string;
   internationalDesignator: string | null;
   category: RealSatelliteCategory;
-  categorySource: "curated-catalog-grouping";
+  categorySource: "curated-catalog-grouping" | "source-group-classification" | "user-import-assumption";
   orbitClassification: OrbitClassification;
   elements: GpElements;
   derived: DerivedOrbitalElements;
@@ -157,6 +193,12 @@ export interface RealSatelliteRecord {
   /** Freshness at catalog build time. UI recomputes freshness at display time. */
   freshness: DataFreshnessInfo;
   quality: DataQualitySummary;
+  /** Phase 13 classification. Never inferred from orbital elements. */
+  objectCategory?: OrbitalObjectCategory;
+  operationalStatus?: OperationalStatus;
+  operationalStatusSource?: string | null;
+  classificationSource?: string;
+  physicalProperties?: OrbitalPhysicalProperties | null;
 }
 
 export interface RejectedCatalogRecord {

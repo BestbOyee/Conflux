@@ -313,7 +313,7 @@ export const EXPLANATIONS: readonly TutorialExplanation[] = [
     whyItMatters:
       "Engineering problems usually combine several interacting disruptions. Multi-stage scenarios let you observe how effects compound and how interventions change outcomes.",
     inConflux:
-      "Scenarios are registered in the scenario registry and reuse the existing engine, event system, power/network/demand models, and metrics. Events fire by simulated time or dependency; identical initial conditions and event sequences give deterministic results. Objectives are transparent threshold comparisons, not arbitrary success scores. Timeline history is event-based because the engine does not reconstruct past states for scrubbing.",
+      "Scenarios are registered in the scenario registry and reuse the existing engine, event system, power/network/demand models, and metrics. Events fire by simulated time or dependency; identical initial conditions and event sequences give deterministic results. Objectives are transparent threshold comparisons, not arbitrary success scores. Use the simulation timeline to scrub to any fixed step; the engine steps forward or replays the scenario with recorded user events to recalculate positions, links, outages, metrics, and event history at that timestamp.",
     example:
       "A scenario can start normally, introduce a demand surge, degrade links, disable a station, and then let you restore infrastructure and compare performance.",
     relatedIds: ["resilience", "bottlenecks", "redundancy"],
@@ -626,6 +626,146 @@ export const EXPLANATIONS: readonly TutorialExplanation[] = [
       "Taking one station offline may be safe if other visible stations cover its connected satellites, but simultaneous windows at several stations can isolate demand.",
     relatedIds: ["operations-control", "resource-allocation"],
   },
+  {
+    id: "orbital-object-classification",
+    term: "Orbital object classification",
+    category: "orbit",
+    definition:
+      "Orbital object classification groups cataloged objects as active satellites, inactive satellites, rocket bodies, cataloged debris or other objects.",
+    whyItMatters:
+      "Different object types have different roles, lifetimes and operational status. Misclassifying debris as an active satellite would distort population and congestion analysis.",
+    inConflux:
+      "Classification comes from the named source group (for example a CelesTrak group query) or a curated catalog grouping. Orbital elements are never used to infer operational status. Hypothetical objects and simulated fragments are separate categories that are never mixed into real catalog records.",
+    example:
+      "A CelesTrak rocket-bodies group query labels its records as rocket bodies; the same orbital elements without that source grouping would not justify calling an object a rocket body.",
+    relatedIds: ["orbital-population", "orbital-debris", "orbital-altitude"],
+  },
+  {
+    id: "orbital-population",
+    term: "Orbital population",
+    category: "measurement",
+    definition:
+      "Orbital population is the count of objects in a chosen orbital region or dataset, grouped by object category or orbital parameters.",
+    whyItMatters:
+      "Population patterns show where infrastructure and debris are concentrated, but a large object count does not by itself measure collision risk.",
+    inConflux:
+      "Population summaries are CALCULATED from the currently loaded real catalog objects, hypothetical objects and simulated fragments. If a source group is sampled or capped, CONFLUX displays that limitation and never presents sample counts as a complete census of Earth orbit.",
+    example:
+      "The Orbital Environment tab shows region and category counts for the loaded objects, and states whether the loaded dataset is a sampled subset.",
+    relatedIds: ["orbital-density", "orbital-object-classification", "orbital-debris"],
+  },
+  {
+    id: "orbital-density",
+    term: "Orbital density (modeled)",
+    category: "measurement",
+    definition:
+      "CONFLUX orbital density is the number of loaded objects with a usable orbit in a defined mean-altitude shell divided by the shell's modeled spherical volume.",
+    whyItMatters:
+      "Density makes congestion patterns visible across altitude and inclination bands. Because the measure is an object count per shell volume, it is a transparent bookkeeping quantity, not spatial flux or collision probability.",
+    inConflux:
+      "Density uses fixed 50:50 altitude shells, 15° inclination bands and 10° × 15° cells. Every count and definition is shown with the loaded dataset and any sampling limitation. Missing orbital geometry is excluded and counted explicitly.",
+    example:
+      "Ten objects in a shell of one billion km³ is 0.01 objects per million km³. The number is an educational measure, not an operational collision-risk indicator.",
+    relatedIds: ["orbital-population", "orbital-altitude", "orbital-debris"],
+  },
+  {
+    id: "orbital-debris",
+    term: "Orbital debris",
+    category: "orbit",
+    definition:
+      "Orbital debris means non-functional artificial objects or fragments in orbit, including derelict satellites, spent rocket bodies and breakup fragments.",
+    whyItMatters:
+      "Debris remains in orbit for years to centuries depending on altitude and can damage operating spacecraft. It also changes the long-term environment future missions depend on.",
+    inConflux:
+      "Real cataloged debris is loaded only from reliable source groups such as CelesTrak debris queries; physical dimensions and mass are shown as unavailable unless a reliable source supplies them. Hypothetical debris events and cascade fragments are generated deterministically by a seeded model and are clearly labeled SIMULATED, never historical events.",
+    example:
+      "A simulated breakup in LEO creates fragments on varied elliptical orbits; some have perigee low enough to re-enter and are discarded with that fact recorded in the event.",
+    relatedIds: ["orbital-object-classification", "debris-mitigation", "long-term-orbital-sustainability"],
+  },
+  {
+    id: "conjunction-screening",
+    term: "Conjunction screening",
+    category: "method",
+    definition:
+      "A conjunction is a predicted close approach between two orbital objects within a chosen time interval and distance threshold. It is not a collision.",
+    whyItMatters:
+      "Screening identifies pairs worth attention so analysts can examine encounter geometry. A geometric close approach alone cannot tell you the probability of collision without covariance and uncertainty information.",
+    inConflux:
+      "CONFLUX selects candidate pairs using conservative radial-interval broad-phase filtering, propagates both objects at consistent times (SGP4 for real catalog objects, two-body Kepler for hypothetical objects and fragments), finds local separation minima by coarse sampling, refines each minimum with golden-section search, and reports miss distance and relative velocity. Results are labeled geometric conjunction screening only, with no collision probability and no operational assessment.",
+    example:
+      "Two objects passing within 8 km at 11 km/s in the screened interval are a modeled close approach; without covariance data CONFLUX does not calculate a collision probability for them.",
+    relatedIds: ["miss-distance", "relative-velocity", "orbital-maneuver"],
+  },
+  {
+    id: "relative-velocity",
+    term: "Relative velocity",
+    category: "orbit",
+    definition:
+      "Relative velocity is the vector difference between two objects' velocities at the same time; its magnitude is the relative speed.",
+    whyItMatters:
+      "A small miss distance at high relative speed means the objects pass quickly, and even tiny objects carry substantial kinetic energy at orbital speeds. Relative velocity also describes how the encounter geometry evolves.",
+    inConflux:
+      "At every sampled or refined closest-approach time, CONFLUX propagates both objects to that exact time and computes relative velocity in the common ECI frame. The value is a CALCULATED geometric quantity.",
+    example:
+      "Two satellites in similar LEO orbits may have a relative speed of a few hundred m/s, while a head-on or high-crossing-angle encounter can exceed 10 km/s.",
+    relatedIds: ["conjunction-screening", "miss-distance"],
+  },
+  {
+    id: "miss-distance",
+    term: "Miss distance",
+    category: "measurement",
+    definition:
+      "Miss distance is the minimum modeled distance between the centers of two objects at their closest approach within the screened interval.",
+    whyItMatters:
+      "It summarizes how close two trajectories come in the chosen model. It is a geometric result that depends on element age, propagation model, coordinate-frame assumptions and sampling resolution.",
+    inConflux:
+      "CONFLUX reports the refined minimum separation in meters and kilometers, together with data freshness and propagation validity. The screening threshold is a search bound, not a safety standard, and public GP data lacks covariance for a probability estimate.",
+    example:
+      "A calculated miss distance of 2.4 km means the modeled center separation reached 2.4 km; it does not mean the real objects are certain to pass 2.4 km apart or to collide.",
+    relatedIds: ["conjunction-screening", "relative-velocity"],
+  },
+  {
+    id: "orbital-maneuver",
+    term: "Collision avoidance maneuver (modeled)",
+    category: "method",
+    definition:
+      "An avoidance maneuver is a planned velocity change or orbital-element adjustment intended to alter an object's future trajectory and increase its modeled separation from another object.",
+    whyItMatters:
+      "Maneuvers can reduce close-approach distance but consume propellant, change orbital timing and coverage, and require time and operational approval. Avoidance planning is an engineering tradeoff, not a simple button.",
+    inConflux:
+      "The Collision Avoidance Laboratory applies a simplified impulsive change in the RTN frame (or small element adjustments) to the propagated state, then propagates the resulting orbit with a two-body model and recalculates closest approach over the same comparison interval. Resource use is an ASSUMED propellant estimate using user mass and specific impulse. Catalog records and saved designs are never modified; this is not operational maneuver planning.",
+    example:
+      "A small along-track Δv shortly before closest approach changes the orbital period and shifts the object's timing, which may increase the modeled miss distance at a propellant cost.",
+    relatedIds: ["conjunction-screening", "miss-distance", "engineering-tradeoffs"],
+  },
+  {
+    id: "debris-mitigation",
+    term: "Debris mitigation",
+    category: "design",
+    definition:
+      "Debris mitigation covers actions intended to limit new debris and reduce existing debris risk: responsible deployment, reliable end-of-life disposal, retirement practices and active debris removal.",
+    whyItMatters:
+      "Mitigation involves tradeoffs between debris reduction, active infrastructure, resource use and time. No single intervention removes all tradeoffs.",
+    inConflux:
+      "The Clean Up Earth's Orbit challenge evaluates mitigation strategies inside an isolated annual population accounting model with a clearly labeled hypothetical baseline. Active removal is modeled with capacity, lead time, success fraction and relative resource cost rather than making debris disappear instantly. Criteria and results are transparent model outputs, not policy requirements.",
+    example:
+      "Improving disposal compliance lowers derelict accumulation after the disposal delay; active removal can reduce modeled debris faster but consumes relative resource units and has a mission lead time.",
+    relatedIds: ["orbital-debris", "long-term-orbital-sustainability", "orbital-maneuver"],
+  },
+  {
+    id: "long-term-orbital-sustainability",
+    term: "Long-term orbital sustainability",
+    category: "method",
+    definition:
+      "Long-term orbital sustainability analysis explores how deployment, retirement, disposal, debris generation and removal assumptions shape the modeled orbital population over years or decades.",
+    whyItMatters:
+      "Today's infrastructure decisions can affect the orbital environment available to future missions. Simplified models help compare assumptions but are not forecasts of the real future.",
+    inConflux:
+      "CONFLUX uses a deterministic annual mean-field accounting model with region counts. It includes deployment, retirement, idealized disposal with delay, natural decay from lifetime assumptions, scenario-input debris generation and optional removal with lead time and resource cost. It excludes orbital propagation, collision feedback, drag details and many physical processes; its included/excluded lists and metric definitions are shown with every run.",
+    example:
+      "Four policy presets over the same 20-year hypothetical baseline can be compared component by component; CONFLUX does not produce a single universal sustainability score.",
+    relatedIds: ["debris-mitigation", "orbital-population", "orbital-debris"],
+  },
 ];
 
 export const INTERFACE_EXPLANATIONS: readonly InterfaceExplanation[] = [
@@ -633,7 +773,7 @@ export const INTERFACE_EXPLANATIONS: readonly InterfaceExplanation[] = [
     id: "viewport",
     label: "3D Earth viewport",
     whatItIs: "The interactive 3D scene showing Earth, satellites, orbits, stations, and links.",
-    whatItDoes: "Drag to orbit the camera; scroll or pinch to zoom; click a node or link to select it.",
+    whatItDoes: "Drag to orbit the camera; scroll or pinch to zoom; click a node, link, or orbit path to select it. Use the reset camera view button next to ? to smoothly re-center the globe.",
     whyItMatters: "It makes orbital motion and network geometry visible instead of abstract.",
     simulationEffect:
       "Moving the camera changes only the view, never the simulation. Node positions, orbit rings, and links come from the live engine state.",
@@ -654,11 +794,11 @@ export const INTERFACE_EXPLANATIONS: readonly InterfaceExplanation[] = [
   {
     id: "timeline",
     label: "Simulation timeline",
-    whatItIs: "A live status strip showing simulated elapsed time and event markers.",
-    whatItDoes: "Shows when events occurred during the run and whether the clock is running.",
-    whyItMatters: "It links events to the simulation time at which they happened.",
+    whatItIs: "A live scrubber showing simulated elapsed time, a playhead, and event markers.",
+    whatItDoes: "Shows when events occurred during the run. Drag it, or focus it and use the arrow keys, to reposition the simulation at another fixed step.",
+    whyItMatters: "It links events to the simulation time at which they happened and lets you inspect the network at any timestamp in the scenario.",
     simulationEffect:
-      "It is a readout only. History cannot be scrubbed or replayed because the engine does not reconstruct past states.",
+      "Scrubbing pauses playback and recalculates the state at the target timestamp: orbital positions, visible links, outages, metrics, and event history. Forward scrubs step the engine; backward scrubs rebuild the scenario and replay recorded user events. Scheduled scenario events fire on their scheduled steps.",
     terminology: ["simulated time", "event history"],
     conceptIds: ["baseline-performance"],
   },
@@ -687,7 +827,7 @@ export const INTERFACE_EXPLANATIONS: readonly InterfaceExplanation[] = [
   {
     id: "context-tab-inspect",
     label: "Inspect tab",
-    whatItIs: "The tab that shows the selected satellite, ground station, or link and the disruption workflow.",
+    whatItIs: "The tab that shows the selected satellite, ground station, link, or orbit-path satellite and the disruption workflow.",
     whatItDoes: "Displays live details, lets you disable or enable infrastructure, and shows event history and before/after analysis.",
     whyItMatters: "It connects an object's live state to the actions that change it.",
     simulationEffect:

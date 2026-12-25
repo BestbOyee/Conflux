@@ -313,10 +313,54 @@ export function SimulationViewport() {
         ) : null}
 
         <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-3 sm:inset-x-4 sm:bottom-4">
-          <span className="rounded border border-line/70 bg-void/65 px-2.5 py-1.5 text-[10px] text-ink-faint backdrop-blur-sm">
-            <span className="sm:hidden">Drag to orbit · Pinch to zoom · Tap to select</span>
-            <span className="hidden sm:inline">Drag to orbit · Scroll to zoom · Click a node or link to inspect</span>
-          </span>
+          <div className="flex min-w-0 flex-col items-start gap-1.5">
+            <div
+              aria-label="Core scene legend"
+              className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-line/70 bg-void/70 px-2.5 py-1.5 text-[10px] leading-none text-ink-muted backdrop-blur-sm"
+            >
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: SATELLITE_CATEGORY_COLORS.communication }}
+                />
+                Satellite
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 shrink-0 rotate-45"
+                  style={{ backgroundColor: GROUND_STATION_COLOR }}
+                />
+                Ground station
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span aria-hidden="true" className="flex shrink-0 items-center gap-0.5">
+                  <span
+                    className="h-[2px] w-2 rounded-full"
+                    style={{ backgroundColor: SATELLITE_GROUND_LINK_COLOR }}
+                  />
+                  <span
+                    className="h-[2px] w-2 rounded-full"
+                    style={{ backgroundColor: INTER_SATELLITE_LINK_COLOR }}
+                  />
+                </span>
+                Healthy links
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-[2px] w-3 shrink-0 rounded-full"
+                  style={{ backgroundColor: FAILED_LINK_COLOR }}
+                />
+                Failure / outage
+              </span>
+            </div>
+            <span className="rounded border border-line/70 bg-void/65 px-2.5 py-1.5 text-[10px] text-ink-faint backdrop-blur-sm">
+              <span className="sm:hidden">Drag to orbit · Pinch to zoom · Tap to select</span>
+              <span className="hidden sm:inline">Drag to orbit · Scroll to zoom · Click a node, link, or orbit path to inspect</span>
+            </span>
+          </div>
         </div>
       </div>
     </div>

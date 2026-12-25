@@ -141,12 +141,12 @@ conditions; runtime network fields are always rebuilt by the engine.
 | Module | Responsibility |
 | --- | --- |
 | `demonstrationConstellation.ts` | Builds the seeded 12-satellite, 3-plane demonstration constellation (`createDemonstrationScenario`) from pure orbital definitions. The three planes differ in altitude (700/1,200/1,800 km), inclination (98°/53°/28.5°), RAAN (15°/75°/135°), and category (earth observation/communication/weather). Clearly labeled as a demonstration, not one of the predefined experiments. |
-| `globalGroundNetwork.ts` | "The Global Ground Network": the 12-satellite constellation plus six simulated stations (Boulder, Atacama, Svalbard, Nairobi, Tokyo, Alice Springs), inter-satellite links enabled, 1 s network rebuild interval, and investigation prompts. |
+| `globalGroundNetwork.ts` | "The Global Ground Network": the 12-satellite constellation plus six simulated stations (Boulder, Atacama, Svalbard, Nairobi, Tokyo, Alice Springs), inter-satellite links enabled, 1 s network rebuild interval, and investigation prompts. Also builds the default launch variant "Global Ground Network — Expanded" (same assets, 8,500 km satellite communication range, 15 active links at launch) without changing the base scenario. |
 | `disruptionExperiments.ts` | Three registered experiments built on the Global Ground Network and event system: A — The Missing Satellite, B — The Ground Network Blackout, C — The Capacity Crisis (400 Mbps station capacity, 200 Mbps initial demand on initially linked satellites). Includes objective, completion criteria, concepts, and investigation prompts. |
 | `resilienceExperiment.ts` | Registered Experiment D — Design a Resilient Constellation baseline and evaluation metadata. |
 | `advancedScenarios.ts` | Four Phase 7 data-driven scenarios: The Solar Storm, The Global Communications Crisis, The Congested Orbit (configurable orbital population, validated options), The Compound Failure. Each defines identity, assumptions, initial overrides, scheduled entries/dependencies, objectives, failure condition, completion duration, hints, and congestion config where applicable. |
 | `scenarioEvaluation.ts` | Transparent objective evaluation against existing metrics/congestion indicators with plain-language criteria; completion results (initial/final, major disruptions, extremes, unserved demand, disconnected infrastructure, recovery, bottlenecks, interventions separately); incremental phase comparison with explicit non-equivalence caveat; equivalent-condition configuration comparison reusing Phase 5. |
-| `scenarioRegistry.ts` | `SCENARIO_SUMMARIES` (including experiments and Phase 7 scenarios), `DEFAULT_SCENARIO_ID` (Global Ground Network), `DISRUPTION_EXPERIMENT_IDS`, `ADVANCED_SCENARIO_IDS`, `isDisruptionExperiment`, `isAdvancedScenario`, and `createScenarioById(id, options)` returning fresh definitions (validating advanced build options). |
+| `scenarioRegistry.ts` | `SCENARIO_SUMMARIES` (including experiments and Phase 7 scenarios), `DEFAULT_SCENARIO_ID` (Global Ground Network — Expanded), `DEFAULT_PRESELECTED_SATELLITE_ID` (`demo-sat-10`), `DISRUPTION_EXPERIMENT_IDS`, `ADVANCED_SCENARIO_IDS`, `isDisruptionExperiment`, `isAdvancedScenario`, and `createScenarioById(id, options)` returning fresh definitions (validating advanced build options). |
 | `guidedExperiments.ts` | Twelve named guided tracks mapped onto the existing registered scenarios (including four Phase 7 scenarios) with learning objective, instructions, indicators, completion criteria, and explanation; includes primary-track lookup for the simulation ribbon. |
 | `experimentProgress.ts` | Deterministic live progress for simulate-and-observe Experiments A–C derived only from event history and current metrics; advanced scenario progress derives from real objective evaluation plus completion; baseline/working scenarios report no steps. |
 
@@ -164,8 +164,8 @@ conditions; runtime network fields are always rebuilt by the engine.
 
 | Store | Responsibility |
 | --- | --- |
-| `simulationStore.ts` | Owns the active scenario runtime: one `SimulationClock`, `SimulationOrchestrator`, and `SpaceSimulationEngine`. Defaults to The Global Ground Network; `loadScenario(id, options?)` rebuilds from `createScenarioById` with scenario initial demand/failed links/initial battery overrides and advanced `scenarioRun` metadata, resetting the event sequence without mutating registry baselines. `loadWorkingScenario(config, name)` builds an isolated in-memory `working-scenario` from an optimizer/design configuration; `reset()` restores that working configuration, while switching scenarios discards it. Actions cover transport, satellite CRUD (`addSatellite`, `updateSatellite`, `removeSatellite`), orbit/station management, and disruptions with deterministic `evt-0001` ids. No physics, visibility, failure, or graph logic. |
-| `interfaceStore.ts` | Workspace mode, inspector tab, selection (`selectedEntity` for satellite/ground station/communication link), latest-event `highlightAffected`, fourteen-layer `layerVisibility` with save/load/reset preferences (`conflux:layer-preferences:v1`), onboarding open/dismissed state (`conflux:onboarding-dismissed:v1`), selected guided track, congestion threshold overrides (`congestionThresholds`), and mobile drawer state. No simulation state. |
+| `simulationStore.ts` | Owns the active scenario runtime: one `SimulationClock`, `SimulationOrchestrator`, and `SpaceSimulationEngine`. Defaults to Global Ground Network — Expanded; `loadScenario(id, options?)` rebuilds from `createScenarioById` with scenario initial demand/failed links/initial battery overrides and advanced `scenarioRun` metadata, resetting the event sequence without mutating registry baselines. `loadWorkingScenario(config, name)` builds an isolated in-memory `working-scenario` from an optimizer/design configuration; `reset()` restores that working configuration, while switching scenarios discards it. Actions cover transport, satellite CRUD (`addSatellite`, `updateSatellite`, `removeSatellite`), orbit/station management, and disruptions with deterministic `evt-0001` ids. No physics, visibility, failure, or graph logic. |
+| `interfaceStore.ts` | Workspace mode, inspector tab, selection (`selectedEntity` for satellite/ground station/communication link, initially AURORA-10 at launch), latest-event `highlightAffected`, fourteen-layer `layerVisibility` with save/load/reset preferences (`conflux:layer-preferences:v1`), onboarding open/dismissed state (`conflux:onboarding-dismissed:v1`), selected guided track, congestion threshold overrides (`congestionThresholds`), and mobile drawer state. No simulation state. |
 | `feedbackStore.ts` | Bounded queue of concise success/info/warning/error toasts with deterministic incrementing ids and dismiss/clear actions. |
 | `scenarioStore.ts` | `activeScenarioId`, `savedScenarios`, and persistence actions delegated to `scenarioStorage`. |
 
@@ -186,7 +186,8 @@ conditions; runtime network fields are always rebuilt by the engine.
 - **simulation/** — `SimulationWorkspace` (responsive layout),
   `SimulationViewport` (client-only dynamic `EarthScene` + overlay legend),
   `SimulationControls` (start/pause, step, reset, speed presets),
-  `SimulationTimeline` (auto-rescaling T+ ruler with playhead),
+  `SimulationTimeline` (auto-rescaling T+ scrubber with event markers and playhead),
+  `SatelliteLayer`/`OrbitalPath` (generous click targets for satellites, stations, links, and orbit paths),
   `SimulationStatus` (state, simulated UTC, elapsed time, step count).
 - **scenarios/** — `ScenarioPanel` (advanced scenario briefing, live objectives,
   active effects, intervention shortcuts, timeline, congestion controls, results
@@ -543,8 +544,10 @@ over the existing stores, engine events, and analytics modules.
   apply a selected best-found configuration to a separate working scenario.
 - `ResilienceWorkspace` lazy-loads Optimization, Design, Comparison, and Time
   Series panels with `next/dynamic`.
-- The timeline shows live event markers only; no scrubber is provided because
-  the engine has no historical state reconstruction.
+- The simulation timeline shows live event markers and is a real scrubber.
+  Seeking pauses playback, steps forward or rebuilds and replays the scenario
+  plus recorded user events to the nearest fixed step, and recalculates
+  positions, links, outages, metrics, and event history at that timestamp.
 
 ## 6.2 Phase 6 extension — CONFLUX Academy
 
@@ -678,9 +681,10 @@ TutorialOverlay / AcademyCatalog / ExplanationDialog ◄──────┘
   temporary/permanent/recovery/overloaded link styling, degraded coverage
   patches, disconnected-component markers, and congested shells are derived from
   model state, not scripted effects.
-- Timeline shows scenario start, scheduled entries, active disruptions,
-  recoveries, user interventions, and completion from `scenarioRun` and
-  `eventHistory`, with an explicit note that scrubbing is not supported.
+- `ScenarioTimeline` shows scenario start, scheduled entries, active
+  disruptions, recoveries, user interventions, and completion from
+  `scenarioRun` and `eventHistory`; it is a read-only event list. Historical
+  seeking is handled by the live `SimulationTimeline` scrubber and `seekTo`.
 
 ### Tests
 
@@ -1102,6 +1106,113 @@ application falls back to labeled cache/bundled data. Details are in
   circular-orbit conversion, Digital Twin engine/isolation/reset/actions,
   experiment progress and intro.
 
+## 6.8 Phase 13 — Space Sustainability, orbital debris, and conjunction analysis
+
+Phase 13 adds a dedicated `/sustainability` workspace and pure analytical modules
+under `lib/sustainability/**` with contracts in `types/sustainability.ts`. It
+reuses Phase 12 ingestion/API/provenance and the single `SGP4Propagator` for
+real catalog objects, and adds an elliptic two-body Kepler propagator
+(`lib/simulation/space/twoBodyKepler.ts`) for hypothetical satellites, seeded
+fragments, and post-maneuver trajectories; no second SGP4 exists.
+
+- **Catalog extension:** `RealSatelliteCategory`/`RealSatelliteRecord` add
+  `cataloged-debris`, `rocket-body`, `inactive-satellite`, and `other-object`
+  with classification source and optional physical fields (unknown stays
+  `null`). `lib/sustainability/catalog/**` maps real records immutably to
+  `OrbitalObject` and keeps hypothetical/fragment objects isolated in a
+  registry. `app/api/real-world/catalog/route.ts` accepts CelesTrak-only
+  whitelisted groups (active/debris/rocket-bodies and three debris clouds),
+  caps responses at 300 sampled records with a warning, and keeps the 2 h
+  per-source cache and labeled fallback. TLE-import classification is an
+  explicit user assumption. Source status is never inferred from elements.
+- **Environment:** `lib/sustainability/environment/**` defines documented
+  altitude exploration regions (LEO ≤2,000 km apogee, GEO belt ±200 km around
+  35,786 km mean altitude, MEO below GEO, high/HEO for eccentric or above-GEO
+  geometry), mean-altitude shell density (objects per million km³ using
+  spherical-Earth shell volume), altitude × inclination counts, filters
+  (name/id/category/altitude/inclination/eccentricity/period), and population
+  summaries. Density is not flux or collision risk; sampled catalogs are
+  labeled.
+- **Conjunction screening:** `lib/sustainability/conjunction/**` implements a
+  deterministic pipeline independent of React: radial-interval broad phase with
+  a 100 km guard, canonical pair ordering and caps (default 500, max 2,000),
+  sample-step bounds (≤7-day interval, default 60 s, ≤200,000 samples/pair),
+  local minima in valid sample runs, golden-section refinement over adjacent
+  samples, deduplication, deterministic sorting, progress/cancel batches, and a
+  versioned JSON report. Real objects use SGP4, hypotheticals use two-body
+  Kepler, both evaluated at identical UTC times in the common ECI frame.
+  Records carry `operationalAssessment: false`, `uncertaintyAvailable: false`,
+  `collisionProbability: null`, and
+  `calculationLabel: "geometric-conjunction-screening"`. A shared separation
+  series samples propagated positions for the inspector chart.
+- **Avoidance lab:** `lib/sustainability/avoidance/**` validates isolated
+  maneuvers (impulsive RTN Δv or element adjustment), propagates the modified
+  two-body state after the burn, and compares original screening closest
+  approach, same-interval baseline, and modified closest approach on a common
+  time span. Propellant uses the rocket equation with user ASSUMED wet mass/Isp;
+  coverage reuses the existing 30° / ≥10° single-snapshot grid; original records
+  are never changed (`catalogModified: false`); saved proposals are session-only.
+- **Debris lab:** `lib/sustainability/debris/**` generates seeded fragments
+  (mulberry32 via `createSeededRandom`) at the parent state with impulsive RTN
+  velocity spreads, discards non-elliptic/perigee-below-100 km fragments, and
+  propagates fragments with two-body Kepler. Reports cover local population,
+  density, pair workload, and new geometric close approaches; cascades trigger
+  only on actual modeled fragment-base encounters within bounded generations,
+  fragment counts, intervals, and ASSUMED collision radius.
+- **Long-term model and challenge:** `lib/sustainability/sustainability/**`
+  runs deterministic annual mean-field accounting of deployment, retirement,
+  disposal compliance/delay, natural decay, scenario debris generation, and
+  optional removal with lead time/success/cost. Policies A–D are fixed
+  illustrative presets; comparisons are component-by-component with no
+  composite score. Clean Up Earth's Orbit evaluates four documented criteria
+  (debris reduction ≥10%, active retention ≥45%, resource ≤60,000, screening
+  workload reduction ≥10%) against a no-intervention baseline and exposes
+  tradeoffs. Screening/collision metrics remain `null` unless actual results
+  are supplied.
+- **Workspace and integration:** `store/sustainabilityStore.ts` owns loaded
+  real catalog snapshots, isolated hypotheticals/fragments, filters/layers,
+  async screening job/progress/cancel, inspector series, maneuver proposals,
+  scenario/policy runs, challenge result, and experiment activity.
+  `components/sustainability/**` renders the 3D scene and five tabs.
+  `DesignReportView` adds an optional orbital sustainability check from the
+  design inventory; `DesignComparisonPanel` adds population comparison;
+  `IntelligenceWorkspace` adds a sustainability signals section;
+  `OperationsWorkspace` Resources adds a read-only avoidance maneuver review
+  against budget constraints without auto-booking; `ResilienceWorkspace`
+  Analysis adds a Sustainability tab reading shared store results. Academy
+  explanations were extended with orbital sustainability concepts.
+- **Guided experiments:** four action-progress tracks in
+  `lib/sustainability/experiments/sustainabilityExperiments.ts` use actual
+  screening, separation series, maneuver, scenario, policy comparison, and
+  cleanup calculations.
+
+Known Phase 13 limits: no covariance/uncertainty or collision probability;
+geometric screening only; TEME treated as ECI without J2000/GCRF rotation;
+two-body propagation omits perturbations; SGP4 vs two-body differences affect
+maneuver deltas; fragmentation, physical properties, cascade radius, and cost
+assumptions are simplified/ASSUMED; long-term counts are mean-field expected
+values, not forecasts; group catalogs are capped at 300 sampled records; live
+network access was not verified. Details are in
+`docs/SPACE_SUSTAINABILITY.md` and `docs/SIMULATION_MODELS.md` §4.10.
+
+### Tests (Phase 13)
+
+- `tests/sustainabilityEnvironment.test.ts` — classification/regions, catalog
+  categories and immutability, registry/filtering, population and density from
+  selected objects including missing-data handling.
+- `tests/sustainabilityConjunctionManeuver.test.ts` — analytical close-approach
+  reference, deterministic/async/cancel screening, validation and invalid
+  propagation handling, broad-phase filtering, separation series, report,
+  maneuver RTN/element evaluation, catalog non-mutation, unsupported rejects.
+- `tests/sustainabilityDebrisModel.test.ts` — seeded deterministic fragments,
+  unique ids/lineage/isolation, propagation, impact and bounded cascade,
+  scenario validation/determinism, policy differences, cleanup criteria and
+  tradeoffs, experiment progress.
+- `tests/sustainabilityIntegration.test.ts` — injected-fetch group retrieval,
+  cap/cache immutability, and full store workflow including screening,
+  inspection, maneuver proposals, scenarios, challenge, experiments, debris,
+  and real-catalog isolation.
+
 ## 7. Performance strategy
 
 - High-frequency clock reads happen inside the R3F render loop without React
@@ -1242,12 +1353,13 @@ application falls back to labeled cache/bundled data. Details are in
 | `/` | Redirect | Forwards to `/simulation` |
 | `/simulation` | Active | Primary 3D workspace with Earth, satellites, ground stations, active/failed links, controls, timeline, inspectors, disruption controls/history/analysis, network metrics, station management, scenario selector |
 | `/experiments` | Active | Compact experiment catalog: title, one-sentence description, learning objective, difficulty, start action, live progress; configuration, steps, and results behind disclosures; mobile track selector |
-| `/analytics` | Active | Analysis/Optimization workspace switch. Analysis shows Overview, Bottlenecks, Compare, and Time series; Optimization shows Optimize and My design. Detailed settings and charts use disclosures; 3D highlight/preview links return to `/simulation` |
+| `/analytics` | Active | Analysis/Optimization workspace switch. Analysis shows Overview, Bottlenecks, Compare, Time series, and Sustainability; Optimization shows Optimize and My design. Detailed settings and charts use disclosures; 3D highlight/preview links return to `/simulation` |
 | `/intelligence` | Active | Infrastructure Intelligence workspace: Overview, Dependency Explorer, Vulnerability Assessment, Stress Testing, and optional Network Topology with evidence, propagation chains, tested/untested recommendations, and optional 3D layer handoff |
 | `/design` | Active | Engineering Design Laboratory: five stages for objectives/constraints, satellites and ground stations (with map/globe placement), orbits and network settings, isolated evaluation/disruptions/optimization, and reports/comparison/challenges, with a 3D design preview, browser-persisted designs/reports, and "Operate saved design" handoff to Operations Control |
 | `/operations` | Active | Operations Control: shared 3D viewport, six-metric overview, simulated-time controls, and panels for missions, schedule/timeline, assets, maintenance, communication resources, decision support, operational analytics, and guided challenges, plus the Operations Control tutorial |
 | `/real-world` | Active | Real-World Space: shared Earth 3D scene with SGP4-propagated real satellite markers/orbits and camera follow, catalog search/filter/sort, inspector, provenance/freshness/source panel, pass prediction (chart/sky path/timeline), orbital analytics, saved/custom comparison, isolated Digital Twin Mode, four guided experiments and six-step intro |
-| `/api/real-world/catalog` | Active | Server-only catalog API with source whitelist, per-source 2 h memory cache, optional server-side Space-Track credentials, `no-store`, and labeled cached/bundled fallback |
+| `/sustainability` | Active | Space Sustainability: dominant 3D Earth with real/hypothetical objects, layers/time controls/legend/region bands, object inspector/compare, environment/density/debris analysis, geometric conjunction screening with progress/cancel and JSON report, conjunction inspector with relative encounter projection/separation series/foundations, isolated Collision Avoidance Laboratory, seeded debris impact/cascade, long-term scenarios A–D and Clean Up Earth's Orbit challenge, four guided experiments |
+| `/api/real-world/catalog` | Active | Server-only catalog API with source whitelist, per-source 2 h memory cache, optional server-side Space-Track credentials, `no-store`, and labeled cached/bundled fallback; CelesTrak-only whitelisted group queries capped at 300 sampled records with warning |
 | `/academy` | Active | CONFLUX Academy catalog: five core guided missions plus the Operations Control tutorial, saved progress, resume/replay, linked registered scenarios, concept chips, reset progress |
 
 The shell is responsive: desktop shows a fixed 224 px sidebar, dominant

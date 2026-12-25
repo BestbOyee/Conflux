@@ -81,10 +81,10 @@ export function Satellite({
     group.position.set(scenePosition.x, scenePosition.y, scenePosition.z);
   });
 
-  const coreColor = selected
-    ? "#ffffff"
-    : offline
-      ? OFFLINE_SATELLITE_COLOR
+  const coreColor = offline
+    ? OFFLINE_SATELLITE_COLOR
+    : selected
+      ? "#ffffff"
       : satellite.status === "degraded"
         ? DEGRADED_SATELLITE_COLOR
         : color;
@@ -92,11 +92,19 @@ export function Satellite({
 
   return (
     <group ref={groupRef} name={`satellite-${satellite.id}`}>
-      {/* Core marker. Disabled satellites stay visible but dimmed. */}
+      {/* Core marker. Disabled satellites stay visible in failure red. */}
       <mesh scale={coreScale} renderOrder={12}>
         <sphereGeometry args={[0.014, 16, 16]} />
-        <meshBasicMaterial color={coreColor} transparent opacity={offline ? 0.45 : 1} toneMapped={false} />
+        <meshBasicMaterial color={coreColor} transparent opacity={offline ? 0.8 : 1} toneMapped={false} />
       </mesh>
+
+      {offline ? (
+        /* Failure ring makes disabled satellites clear without relying on colour alone. */
+        <mesh rotation={[Math.PI / 2, 0, 0]} renderOrder={15}>
+          <torusGeometry args={[0.058, 0.0034, 6, 28]} />
+          <meshBasicMaterial color={OFFLINE_SATELLITE_COLOR} transparent opacity={0.95} depthWrite={false} toneMapped={false} />
+        </mesh>
+      ) : null}
 
       {/* Soft additive glow so small markers remain visible over the Earth. */}
       {offline ? null : (
@@ -241,7 +249,7 @@ export function Satellite({
           setHovered(false);
         }}
       >
-        <sphereGeometry args={[0.075, 12, 12]} />
+        <sphereGeometry args={[0.1, 12, 12]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
       </mesh>
 

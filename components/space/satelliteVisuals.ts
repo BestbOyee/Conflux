@@ -29,8 +29,8 @@ export const SATELLITE_CATEGORY_LABELS: Record<SatelliteCategory, string> = {
   "scientific-research": "Scientific research",
 };
 
-/** Colour used for a disabled (offline) satellite. */
-export const OFFLINE_SATELLITE_COLOR = "#7c8798";
+/** Colour used for a disabled (offline) satellite. Matches failure red. */
+export const OFFLINE_SATELLITE_COLOR = "#f87171";
 
 /** Colour used for a degraded satellite. */
 export const DEGRADED_SATELLITE_COLOR = "#fbbf24";

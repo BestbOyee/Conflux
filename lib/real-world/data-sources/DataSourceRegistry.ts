@@ -3,7 +3,7 @@
  * Client code uses only the metadata; server code creates adapters.
  */
 
-import type { CatalogSourceInfo, RealWorldDataSourceId } from "@/types/realWorld";
+import type { CatalogGroupId, CatalogSourceInfo, RealWorldDataSourceId } from "@/types/realWorld";
 import type { DataSourceAdapter } from "./DataSourceAdapter";
 import { CelesTrakAdapter, CELESTRAK_SOURCE_INFO } from "./CelesTrakAdapter";
 import { SpaceTrackAdapter, SPACETRACK_SOURCE_INFO } from "./SpaceTrackAdapter";
@@ -30,6 +30,7 @@ export const DATA_SOURCE_INFO: Record<RealWorldDataSourceId, CatalogSourceInfo> 
 
 export interface AdapterFactoryOptions {
   noradIds?: readonly number[];
+  group?: CatalogGroupId;
   spaceTrackCredentials?: { username: string; password: string };
 }
 
@@ -39,7 +40,7 @@ export function createDataSourceAdapter(
 ): DataSourceAdapter | null {
   switch (sourceId) {
     case "celestrak":
-      return new CelesTrakAdapter({ noradIds: options.noradIds });
+      return new CelesTrakAdapter({ noradIds: options.noradIds, group: options.group });
     case "spacetrack":
       return new SpaceTrackAdapter({ noradIds: options.noradIds });
     case "bundled-snapshot":

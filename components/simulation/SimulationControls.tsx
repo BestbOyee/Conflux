@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Pause, Play, RotateCcw, StepForward } from "lucide-react";
 import { SIMULATION_SPEED_OPTIONS } from "@/lib/simulation/shared/constants";
+import { pickDefaultEntitySelection } from "@/lib/simulation/selection/defaultEntity";
 import { formatSpeedDescription, formatSpeedMultiplier } from "@/lib/format/time";
 import { cn } from "@/lib/utils/cn";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -49,7 +50,14 @@ export function SimulationControls() {
 
   const handleReset = (): void => {
     reset();
-    selectEntity(null);
+    const simulationState = useSimulationStore.getState().simulationState;
+    selectEntity(
+      pickDefaultEntitySelection(
+        simulationState.satellites,
+        simulationState.groundStations,
+        simulationState.links,
+      ),
+    );
     clearAnalysisVisuals();
     setConfirmReset(false);
     notify({

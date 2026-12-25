@@ -69,7 +69,7 @@ export const TUTORIAL_MISSIONS: readonly TutorialMission[] = [
         title: "Control simulation time",
         instruction: "Change the time rate with the presets under the scene. Try 10× or 60×.",
         detail:
-          "Orbital motion is driven by simulated time. Time rate changes how fast the clock runs, not the physics. Events apply once at their simulation time, and history cannot be scrubbed.",
+          "Orbital motion is driven by simulated time. Time rate changes how fast the clock runs, not the physics. Events apply once at their simulation time, and the timeline can scrub to recalculate the network at another simulated time.",
         target: {
           selectors: ["[data-tutorial-id='simulation-controls']"],
           label: "Simulation controls",

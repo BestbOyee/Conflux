@@ -7,6 +7,7 @@
 import type { ParseResultRecord } from "@/types/internal/realWorld/ParseResult";
 import type {
   CatalogDataMode,
+  CatalogGroupId,
   CatalogSourceInfo,
   RealWorldDataSourceId,
   SourceStamp,
@@ -20,6 +21,8 @@ export interface DataSourceFetchOptions {
   timeoutMs?: number;
   /** Optional curated catalog ids (tests or future expansion). */
   noradIds?: readonly number[];
+  /** Optional named CelesTrak group query (debris, rocket bodies, active). */
+  group?: CatalogGroupId;
   /** Server-side only Space-Track credentials. Never log or serialize these. */
   spaceTrackCredentials?: {
     username: string;

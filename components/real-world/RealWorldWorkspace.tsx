@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import {
   ChartNoAxesCombined,
   FlaskConical,
@@ -153,6 +154,13 @@ function DataOverviewOverlay() {
           <RefreshCcw aria-hidden="true" className="h-3 w-3" />
           Refresh data
         </button>
+        <Link
+          href="/sustainability"
+          className={smallButtonClass()}
+          title="Open Space Sustainability with this real catalog handoff"
+        >
+          Space Sustainability →
+        </Link>
         <span className="self-center text-[8px] text-ink-faint">
           REAL DATA elements · CALCULATED positions &amp; metrics
         </span>

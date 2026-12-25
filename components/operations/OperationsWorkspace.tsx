@@ -36,6 +36,7 @@ import { ChallengesPanel } from "./ChallengesPanel";
 import { MaintenancePanel } from "./MaintenancePanel";
 import { MissionPanel } from "./MissionPanel";
 import { ResourcesPanel } from "./ResourcesPanel";
+import { AvoidanceManeuverReview } from "./AvoidanceManeuverReview";
 import { SchedulePanel } from "./SchedulePanel";
 import { SupportPanel } from "./SupportPanel";
 import { InlineNotice, SectionCard, StatusBadge, simClock, simDuration } from "./ui";
@@ -415,7 +416,14 @@ export function OperationsWorkspace() {
                 initialTarget={maintenanceRequest}
               />
             ) : null}
-            {activeTab === "resources" ? <ResourcesPanel /> : null}
+            {activeTab === "resources" ? (
+              <>
+                <ResourcesPanel />
+                <div className="mt-3">
+                  <AvoidanceManeuverReview />
+                </div>
+              </>
+            ) : null}
             {activeTab === "support" ? <SupportPanel /> : null}
             {activeTab === "analytics" ? <AnalyticsPanel /> : null}
             {activeTab === "challenges" ? <ChallengesPanel /> : null}

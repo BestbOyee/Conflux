@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { useSimulationClockDriver } from "@/hooks/useSimulationClock";
+import { pickDefaultEntitySelection } from "@/lib/simulation/selection/defaultEntity";
 import { useInterfaceStore } from "@/store/interfaceStore";
+import { useSimulationStore } from "@/store/simulationStore";
 import { ExplanationDialog } from "@/components/education/ExplanationDialog";
 import { WhatAmILookingAt } from "@/components/education/WhatAmILookingAt";
 import { OnboardingDialog } from "@/components/onboarding/OnboardingDialog";
@@ -27,10 +29,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const applySavedLayerPreferences = useInterfaceStore(
     (state) => state.applySavedLayerPreferences,
   );
+  const activeScenarioId = useSimulationStore((state) => state.activeScenarioId);
+  const lastScenarioIdRef = useRef(activeScenarioId);
 
   useEffect(() => {
     applySavedLayerPreferences();
   }, [applySavedLayerPreferences]);
+
+  // Clean teardown on scenario change: old highlights and selections must not
+  // leak into the new scenario. Pick a fresh default connected to the new state.
+  useEffect(() => {
+    if (lastScenarioIdRef.current === activeScenarioId) {
+      return;
+    }
+    lastScenarioIdRef.current = activeScenarioId;
+    const simulationState = useSimulationStore.getState().simulationState;
+    const iface = useInterfaceStore.getState();
+    iface.clearAnalysisVisuals();
+    iface.selectEntity(
+      pickDefaultEntitySelection(
+        simulationState.satellites,
+        simulationState.groundStations,
+        simulationState.links,
+      ),
+    );
+  }, [activeScenarioId]);
 
   useEffect(() => {
     if (!isSidebarOpen) {

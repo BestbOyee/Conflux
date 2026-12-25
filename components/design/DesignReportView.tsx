@@ -1,16 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   BarChart3,
   CheckCircle2,
   Circle,
   FileText,
+  Leaf,
   Save,
   ShieldAlert,
   Wrench,
 } from "lucide-react";
+import {
+  DEFAULT_DESIGN_SUSTAINABILITY_LIMITS,
+  evaluateDesignSustainability,
+} from "@/lib/sustainability/analytics/DesignSustainability";
+import { SUSTAINABILITY_REGION_IDS, regionLabel } from "@/lib/sustainability/environment/OrbitalRegions";
 import type {
   DesignDisruptionMetrics,
   DesignDisruptionResult,
@@ -156,6 +163,30 @@ export function DesignReportView({
     report.disruptions.find((entry) => entry.id === selectedDisruptionId) ??
     report.disruptions[0] ??
     null;
+  const [sustainConstraintsEnabled, setSustainConstraintsEnabled] = useState(false);
+  const [maxShellInput, setMaxShellInput] = useState(String(DEFAULT_DESIGN_SUSTAINABILITY_LIMITS.maxObjectsPerShell));
+  const [maxLeoInput, setMaxLeoInput] = useState(String(Math.round(DEFAULT_DESIGN_SUSTAINABILITY_LIMITS.maxLeoShare * 100)));
+  const sustainability = useMemo(() => {
+    const maxShellParsed = Number(maxShellInput);
+    const maxLeoParsed = Number(maxLeoInput);
+    const validMaxShell = Number.isFinite(maxShellParsed) && maxShellParsed >= 0;
+    const validMaxLeo = Number.isFinite(maxLeoParsed) && maxLeoParsed >= 0 && maxLeoParsed <= 100;
+    return evaluateDesignSustainability(
+      {
+        satellites: report.inventory.satellites.map((satellite) => ({
+          id: satellite.id,
+          name: satellite.name,
+          semiMajorAxisMeters: satellite.semiMajorAxisKm * 1_000,
+        })),
+      },
+      sustainConstraintsEnabled
+        ? {
+            maxObjectsPerShell: validMaxShell ? Math.round(maxShellParsed) : DEFAULT_DESIGN_SUSTAINABILITY_LIMITS.maxObjectsPerShell,
+            maxLeoShare: validMaxLeo ? maxLeoParsed / 100 : DEFAULT_DESIGN_SUSTAINABILITY_LIMITS.maxLeoShare,
+          }
+        : { maxObjectsPerShell: null, maxLeoShare: null },
+    );
+  }, [report.inventory.satellites, sustainConstraintsEnabled, maxShellInput, maxLeoInput]);
 
   return (
     <div className="space-y-3" data-explain-id="design-report">
@@ -618,6 +649,122 @@ export function DesignReportView({
             </ul>
           )}
         </div>
+      </SectionCard>
+
+      <SectionCard
+        title="Orbital sustainability check (optional design objective)"
+        description="CALCULATED from this report's saved design inventory using the same exploration regions, altitude shells and density definitions as Space Sustainability. This check never changes the report's objective score or saved design."
+        actions={
+          <Link href="/sustainability" className="cf-btn h-7 text-[10px]">
+            <Leaf aria-hidden="true" className="h-3 w-3" /> Open Space Sustainability
+          </Link>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-1.5">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line/70 bg-panel-inset px-2 py-1.5 text-[10px] text-ink-muted">
+            <input
+              type="checkbox"
+              checked={sustainConstraintsEnabled}
+              onChange={(event) => setSustainConstraintsEnabled(event.target.checked)}
+              className="h-3 w-3 accent-sky-400"
+            />
+            Apply optional sustainability constraints to this check
+          </label>
+          <label className="inline-flex items-center gap-1 text-[9px] text-ink-faint">
+            Max objects per shell
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={maxShellInput}
+              disabled={!sustainConstraintsEnabled}
+              onChange={(event) => setMaxShellInput(event.target.value)}
+              className="cf-input h-7 w-16 font-mono text-[10px]"
+              aria-label="Maximum design objects per altitude shell"
+            />
+          </label>
+          <label className="inline-flex items-center gap-1 text-[9px] text-ink-faint">
+            Max LEO share (%)
+            <input
+              type="number"
+              min={0}
+              max={100}
+              step={1}
+              value={maxLeoInput}
+              disabled={!sustainConstraintsEnabled}
+              onChange={(event) => setMaxLeoInput(event.target.value)}
+              className="cf-input h-7 w-16 font-mono text-[10px]"
+              aria-label="Maximum percentage of design satellites in LEO"
+            />
+          </label>
+          <Badge tone={sustainConstraintsEnabled ? (sustainability.constraintsMet ? "good" : "warn") : "neutral"}>
+            {sustainConstraintsEnabled
+              ? sustainability.constraintsMet
+                ? "Optional constraints met"
+                : "Optional constraints not met"
+              : "Constraints disabled · check only"}
+          </Badge>
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+          <Metric label="Design satellites checked" value={String(sustainability.satelliteCount)} />
+          <Metric label="LEO share" value={`${(sustainability.maxLeoShare * 100).toFixed(1)}%`} hint="Exploration region below 2,000 km mean altitude" />
+          <Metric label="Objects in densest shell" value={String(sustainability.maxObjectsPerShell)} hint={sustainability.densestShellLabel ?? "No satellites"} />
+          <Metric
+            label="Peak modeled shell density"
+            value={`${Math.max(...sustainability.altitudeShells.map((shell) => shell.objectsPerMillionKm3), 0).toExponential(2)}`}
+            hint="Design objects per million km³ (mean-altitude shell volume)"
+          />
+        </div>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[560px] border-collapse text-left text-[10px]">
+            <thead>
+              <tr className="border-b border-line text-[9px] uppercase tracking-wide text-ink-faint">
+                <th className="py-1 pr-2 font-medium">Region or shell</th>
+                <th className="py-1 pr-2 text-right font-medium">Design satellites</th>
+                <th className="py-1 pr-2 text-right font-medium">Share / density</th>
+                <th className="py-1 text-right font-medium">Definition</th>
+              </tr>
+            </thead>
+            <tbody>
+              {SUSTAINABILITY_REGION_IDS.map((region) => (
+                <tr key={region} className="border-b border-line/50 last:border-b-0">
+                  <td className="py-1 pr-2 text-ink-muted">{regionLabel(region)}</td>
+                  <td className="py-1 pr-2 text-right font-mono text-ink">{sustainability.regionCounts[region]}</td>
+                  <td className="py-1 pr-2 text-right font-mono text-ink-muted">{(sustainability.regionShares[region] * 100).toFixed(1)}%</td>
+                  <td className="py-1 text-right text-[9px] text-ink-faint">Exploration altitude region; not a risk class</td>
+                </tr>
+              ))}
+              {sustainability.altitudeShells.filter((shell) => shell.count > 0).map((shell) => (
+                <tr key={shell.label} className="border-b border-line/50 last:border-b-0">
+                  <td className="py-1 pr-2 text-ink-muted">{shell.label}</td>
+                  <td className="py-1 pr-2 text-right font-mono text-ink">{shell.count}</td>
+                  <td className="py-1 pr-2 text-right font-mono text-ink-muted">{shell.objectsPerMillionKm3.toExponential(2)} / 10⁶ km³</td>
+                  <td className="py-1 text-right text-[9px] text-ink-faint">Mean-altitude shell volume</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {sustainConstraintsEnabled && !sustainability.constraintsMet ? (
+          <div className="mt-2 rounded border border-warn/35 bg-warn/[0.06] px-2.5 py-2 text-[9px] text-warn">
+            {sustainability.constraints
+              .filter((constraint) => !constraint.met)
+              .map((constraint) => `${constraint.label}: ${constraint.value.toFixed(0)} ${constraint.unit} exceeds limit ${constraint.limit.toFixed(0)} ${constraint.unit}.`)
+              .join(" ")}
+          </div>
+        ) : null}
+        {sustainability.findings.length > 0 ? (
+          <ul className="mt-2 space-y-1">
+            {sustainability.findings.map((finding) => (
+              <li key={finding.id} className="rounded border border-line/60 bg-panel-inset px-2 py-1.5 text-[9px] leading-relaxed text-ink-muted">
+                <span className="font-medium text-ink">{finding.title}.</span> {finding.evidence.join(" ")} <span className="text-ink-faint">{finding.recommendation}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <ul className="mt-2 list-inside list-disc space-y-0.5 text-[9px] leading-relaxed text-ink-faint">
+          {sustainability.limitations.map((entry) => <li key={entry}>{entry}</li>)}
+        </ul>
       </SectionCard>
 
       <SectionCard title="Report limitations" description="Model scope and interpretation cautions; these limits are part of the stored report." explainId="design-report-limitations">

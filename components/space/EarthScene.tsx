@@ -1,9 +1,10 @@
 "use client";
 
-import { Suspense, useRef } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { OrbitControls, Preload } from "@react-three/drei";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useIntelligenceReport } from "@/hooks/useIntelligenceReport";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import { CommunicationLinkLayer } from "./CommunicationLinkLayer";
@@ -36,8 +37,80 @@ const INTELLIGENCE_OVERLAY_OPTIONS = {
   dependencySampleStepDeg: 30,
 } as const;
 
+/** Camera bounds keep the globe in view and prevent zooming inside the Earth mesh. */
+const SCENE_MIN_DISTANCE = 1.75;
+const SCENE_MAX_DISTANCE = 8;
+const CAMERA_RESET_DURATION_MS = 480;
+const HOME_CAMERA_POSITION = new THREE.Vector3(...SCENE_CAMERA_POSITION);
+const HOME_CAMERA_TARGET = new THREE.Vector3(0, 0, 0);
+
+/**
+ * Smoothly re-centers the camera on request. Interpolates spherical direction
+ * and radius around the Earth so the camera never cuts through the globe.
+ */
+function CameraResetRig({
+  resetNonce,
+  controlsRef,
+}: {
+  resetNonce: number;
+  controlsRef: React.RefObject<OrbitControlsImpl | null>;
+}) {
+  const camera = useThree((state) => state.camera);
+  const lastNonceRef = useRef(resetNonce);
+  const animationRef = useRef<{
+    startedAtMs: number;
+    fromSpherical: THREE.Spherical;
+    fromTarget: THREE.Vector3;
+  } | null>(null);
+
+  useEffect(() => {
+    if (resetNonce === lastNonceRef.current) {
+      return;
+    }
+    lastNonceRef.current = resetNonce;
+    const controls = controlsRef.current;
+    animationRef.current = {
+      startedAtMs: performance.now(),
+      fromSpherical: new THREE.Spherical().setFromVector3(camera.position.clone()),
+      fromTarget: controls === null ? HOME_CAMERA_TARGET.clone() : controls.target.clone(),
+    };
+  }, [camera, controlsRef, resetNonce]);
+
+  useFrame(() => {
+    const animation = animationRef.current;
+    const controls = controlsRef.current;
+    if (animation === null || controls === null) {
+      return;
+    }
+    const progress = Math.min(
+      1,
+      Math.max(0, (performance.now() - animation.startedAtMs) / CAMERA_RESET_DURATION_MS),
+    );
+    const eased = progress < 0.5 ? 2 * progress * progress : 1 - (-2 * progress + 2) ** 2 / 2;
+    const toSpherical = new THREE.Spherical().setFromVector3(HOME_CAMERA_POSITION);
+    let thetaDelta = toSpherical.theta - animation.fromSpherical.theta;
+    while (thetaDelta > Math.PI) thetaDelta -= Math.PI * 2;
+    while (thetaDelta < -Math.PI) thetaDelta += Math.PI * 2;
+    const spherical = new THREE.Spherical(
+      THREE.MathUtils.lerp(animation.fromSpherical.radius, toSpherical.radius, eased),
+      THREE.MathUtils.lerp(animation.fromSpherical.phi, toSpherical.phi, eased),
+      animation.fromSpherical.theta + thetaDelta * eased,
+    );
+    camera.position.setFromSpherical(spherical);
+    controls.target.lerpVectors(animation.fromTarget, HOME_CAMERA_TARGET, eased);
+    controls.update();
+    if (progress >= 1) {
+      animationRef.current = null;
+    }
+  });
+
+  return null;
+}
+
 export default function EarthScene() {
   const selectEntity = useInterfaceStore((state) => state.selectEntity);
+  const viewResetNonce = useInterfaceStore((state) => state.viewResetNonce);
+  const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
   const intelligenceOverlayEnabled = useInterfaceStore(
     (state) =>
@@ -73,7 +146,7 @@ export default function EarthScene() {
         selectEntity(null);
       }}
       role="img"
-      aria-label="Interactive 3D view of Earth, satellites, ground stations, active and failed communication links in an inertial reference frame, including optional network connectivity, geographic coverage, analytical highlights, and proposed infrastructure previews. Drag to orbit, scroll or pinch to zoom, and select a satellite, ground station, or link."
+      aria-label="Interactive 3D view of Earth, satellites, ground stations, active and failed communication links in an inertial reference frame, including optional network connectivity, geographic coverage, analytical highlights, and proposed infrastructure previews. Drag to orbit, scroll or pinch to zoom, and select a satellite, ground station, link, or orbit path."
     >
       <color attach="background" args={["#03060c"]} />
       <SpaceEnvironment />
@@ -92,15 +165,17 @@ export default function EarthScene() {
       <PreviewInfrastructureLayer />
 
       <OrbitControls
+        ref={controlsRef}
         makeDefault
         enableDamping
-        dampingFactor={0.08}
+        dampingFactor={0.1}
         enablePan={false}
         rotateSpeed={0.55}
         zoomSpeed={0.7}
-        minDistance={1.3}
-        maxDistance={12}
+        minDistance={SCENE_MIN_DISTANCE}
+        maxDistance={SCENE_MAX_DISTANCE}
       />
+      <CameraResetRig resetNonce={viewResetNonce} controlsRef={controlsRef} />
       <Preload all />
     </Canvas>
   );

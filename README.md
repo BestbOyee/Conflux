@@ -12,7 +12,7 @@ failures, coverage, and resilience.
 The platform is built as a real simulation application, not an animated mockup.
 Every value shown to a user must come from a documented computational model.
 
-## Current status — Phase 12 (Real-World Space Data Integration, Satellite Tracking, and Digital Twin Simulation)
+## Current status — Phase 13 (Space Sustainability, Orbital Debris, and Conjunction Analysis)
 
 Phases 1–9 are complete: architecture/clock/Earth view, orbital mechanics,
 ground stations/visibility/dynamic network, typed disruptions/cascades with
@@ -49,7 +49,41 @@ falls back to labeled cached data or the labeled bundled snapshot. See
 `docs/SIMULATION_MODELS.md` §4.9, `docs/ARCHITECTURE.md` §6.7, and
 `docs/DEVELOPMENT_ROADMAP.md`.
 
+Phase 13 adds **Space Sustainability** at `/sustainability`: an interactive 3D
+orbital-environment workspace with five sections — Orbital Environment,
+Conjunctions, Avoidance Laboratory, Sustainability, and Experiments. It extends
+the Phase 12 catalog with active/inactive satellites, rocket bodies, cataloged
+debris, and other objects (classification only from named sources, never
+inferred from elements), adds documented regions and object-count density
+analysis, deterministic geometric conjunction screening with SGP4 reuse and a
+two-body Kepler extension for hypotheticals/fragments, a detailed conjunction
+inspector with propagated separation-over-time and three explanation levels, an
+isolated Collision Avoidance Laboratory with impulsive RTN Δv and element
+adjustment maneuvers, seeded hypothetical debris and bounded collision-only
+cascades, a transparent annual sustainability accounting model with policies
+A–D, the **Clean Up Earth's Orbit** challenge, four guided experiments, and
+integration with Real-World Space, Digital Twin, Operations Control, Design Lab,
+Infrastructure Intelligence, Analytics, and Academy. Public GP data lacks
+covariance, so results are explicitly geometric screening, never collision
+probability or operational assessment. See
+[`docs/SPACE_SUSTAINABILITY.md`](docs/SPACE_SUSTAINABILITY.md).
+
 ### Working now
+
+- **Space Sustainability (`/sustainability`)**: dominant 3D Earth with real
+  catalog objects, hypothetical objects and simulated fragments, layer toggles,
+  region highlight, time playback, and object inspector/compare; documented
+  exploration regions and mean-altitude shell density; deterministic broad-phase
+  geometric conjunction screening with progress/cancel and JSON report;
+  conjunction inspector with relative encounter projection, separation-vs-time
+  chart, and foundational/intermediate/advanced explanations; isolated avoidance
+  laboratory with RTN Δv and element adjustment, recalculated closest approach,
+  resource/mission tradeoffs and saved proposals; seeded debris generation,
+  propagation, impact and bounded cascade; long-term population model with
+  policies A–D and transparent metrics; Clean Up Earth's Orbit challenge; four
+  guided experiments; and links into Real-World Space, Design Lab, Operations
+  Control, Intelligence, Analytics and Academy. See
+  [`docs/SPACE_SUSTAINABILITY.md`](docs/SPACE_SUSTAINABILITY.md).
 
 - **Real-World Space (`/real-world`)**: public orbital catalog pipeline
   (CelesTrak GP adapters, optional server-only Space-Track credentials, bundled
@@ -69,10 +103,10 @@ falls back to labeled cached data or the labeled bundled snapshot. See
   tokens in `app/globals.css`; shared `.cf-panel`, `.cf-input`, `.cf-btn*`,
   `.cf-badge*`, and section-label primitives; status badges use labels, symbols,
   and color together.
-- **Nine workspace modes**: Simulation, Infrastructure, Experiments, Analysis,
-  Optimization, Infrastructure Intelligence, Design Lab, Operations Control, and
-  Real-World Space use one application shell and shared state instead of duplicate
-  pages. On desktop a compact
+- **Ten workspace modes**: Simulation, Infrastructure, Experiments, Analysis,
+  Optimization, Infrastructure Intelligence, Design Lab, Operations Control,
+  Real-World Space, and Space Sustainability use one application shell and
+  shared state instead of duplicate pages. On desktop a compact
   sidebar, simplified header, dominant viewport, compact control dock, and
   336 px contextual panel share one screen. Analysis and Optimization share
   `/analytics` with a workspace switch and show only the active group's tabs.
@@ -149,9 +183,10 @@ falls back to labeled cached data or the labeled bundled snapshot. See
 - **Clarified time controls:** labelled Play/Pause, fixed 1 s step, Reset with
   confirmation, speed presets with plain-language descriptions in tooltips and
   accessible labels (for example `60× = 1 simulated minute per second`), live
-  UTC/T+ readouts, and timeline event markers. History is not stored for
-  reconstruction, so there is no fake timeline scrubber; the UI states this
-  boundary.
+  UTC/T+ readouts, timeline event markers, and a scrubber that seeks to any
+  fixed step and recalculates satellite positions, active links, outages,
+  metrics, and event history at that timestamp (forward steps the engine;
+  backward replays the scenario plus recorded user events).
 - **Engine-backed satellite management:** search, category and status filters,
   add, edit (orbit, capacity, range, power), disable, restore, and confirmed
   remove all dispatch typed engine events (`SATELLITE_ADDED`,
@@ -274,8 +309,10 @@ falls back to labeled cached data or the labeled bundled snapshot. See
   event; invalid values show an inline error and leave state unchanged.
 - **The Global Ground Network scenario**: the 12-satellite AURORA constellation
   (3 planes) plus 6 regional stations with satellite-to-ground and
-  inter-satellite links enabled, and investigation prompts. The original
-  Demonstration Constellation remains selectable.
+  inter-satellite links enabled, and investigation prompts. The default launch
+  variant **Global Ground Network — Expanded** uses the same assets with a
+  longer inter-satellite range and 15 active links at launch. The original
+  Global Ground Network and Demonstration Constellation remain selectable.
 - **Satellite inspection, orbit editing, and events**: click a satellite or
   pick one from the list. The inspector shows live orbital state, network
   connectivity (visible stations, active links, connected satellites, status),
@@ -344,9 +381,10 @@ falls back to labeled cached data or the labeled bundled snapshot. See
 ### Not implemented yet (by design)
 
 - Elliptical orbit propagation (Kepler equation) and orbital perturbations.
-- Event replay engine, timeline scrubbing/history reconstruction, and automatic
-  in-run recovery policies beyond scenario effect expiry. Scenario timelines show
-  event history honestly, not a fake scrubber.
+- Branching history, persisted replay logs, or snapshot checkpoints beyond the
+  live session's deterministic fixed-step replay scrubber, and automatic in-run
+  recovery policies beyond scenario effect expiry. `ScenarioTimeline` remains a
+  read-only event list, not a scrubber.
 - Physical space-weather propagation, RF interference propagation, and collision
   probability / conjunction assessment. Phase 7 space weather and interference
   are simplified engineering approximations; orbital congestion is a density
@@ -421,11 +459,12 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 | `/simulation` | Primary workspace: 3D Earth, nineteen visualization layers, satellites, ground stations, active/failed links, simulation controls, timeline, Inspect/Manage/Network context panel, satellite and station management, disruption workflow, event history, scenario selector, and the advanced Scenario panel |
 | `/operations` | Operations Control: dominant 3D viewport, six-metric overview, and tabs for missions, schedule/timeline, assets, maintenance, communication resources, decision support, operational analytics, and guided operations challenges |
 | `/real-world` | Real-World Space: satellite catalog with SGP4 propagation, 3D tracking and orbit paths, provenance/freshness, observer pass prediction, orbital analytics, design comparison, Digital Twin Mode, four guided experiments, and a first-time introduction |
-| `/api/real-world/catalog` | Server-only catalog endpoint (`source=celestrak\|spacetrack\|bundled-snapshot`, `refresh=1` optional); keeps credentials server-side and returns provenance/freshness/fallback state |
+| `/sustainability` | Space Sustainability: 3D orbital environment with real and clearly labeled hypothetical objects, object inspector/compare, region/density analysis, geometric conjunction screening and inspector, isolated Collision Avoidance Laboratory, seeded debris lab, long-term sustainability scenarios/policies, Clean Up Earth's Orbit challenge, and four guided experiments |
+| `/api/real-world/catalog` | Server-only catalog endpoint (`source=celestrak\|spacetrack\|bundled-snapshot`, `refresh=1` optional, CelesTrak-only `group=` whitelist for active/debris/rocket-bodies and three debris clouds capped at 300 sampled records); keeps credentials server-side and returns provenance/freshness/fallback state |
 | `/design` | Engineering Design Laboratory: five stages for objectives/constraints, satellites and ground stations (including globe/map placement), orbits/network settings, isolated evaluation/disruptions/optimization, and reports/comparison/challenges, with a 3D design preview and "Operate saved design" handoff |
 | `/intelligence` | Infrastructure Intelligence workspace: Overview, Dependency Explorer, Vulnerability Assessment, Stress Testing, optional Network Topology, scenario investigation prompts, and 3D intelligence layer handoff |
 | `/experiments` | Compact experiment catalog: thirteen guided tracks built on the existing scenario registry with title, description, learning objective, difficulty, start action, live progress, and expandable configuration/instructions/results |
-| `/analytics` | Analysis and optimization workspace with a workspace switch: Analysis shows Overview, Bottlenecks, Compare, Time Series; Optimization shows Optimize and My Design |
+| `/analytics` | Analysis and optimization workspace with a workspace switch: Analysis shows Overview, Bottlenecks, Compare, Time Series, Sustainability; Optimization shows Optimize and My Design |
 | `/academy` | CONFLUX Academy: five core interactive guided missions plus the Operations Control tutorial using the real simulation and registered scenarios, saved progress, resume/replay, concept explanations, and reset progress |
 
 ### Try it
@@ -433,9 +472,11 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 1. Open `/simulation`. The first visit shows a non-blocking welcome guide with
    three paths: **Start CONFLUX Academy**, **Open a sample experiment** (The
    Missing Satellite), or **Explore the simulation independently**. The default
-   scenario is **The Global Ground Network**: 12 satellites on three colored
-   orbital rings, six pink ground-station diamonds, and active cyan
-   satellite-ground / amber inter-satellite links. Use the header **What am I
+   scenario is **Global Ground Network — Expanded**: 12 satellites on three
+   colored orbital rings, six pink ground-station diamonds, and 15 active cyan
+   satellite-ground / amber inter-satellite links at launch. AURORA-10 is
+   preselected in the inspector, and a compact core legend sits at the
+   bottom-left of the scene. Use the header **What am I
    looking at?** button at any time for contextual explanations and inspect mode.
    Open `/academy` to start, resume, replay, or reset the five guided missions.
 2. Open **Layers** in the viewport to toggle the fourteen visualization layers.
@@ -797,7 +838,41 @@ npm test
 | `tests/realWorldTracking.test.ts` | ENU elevation/azimuth/range, thresholds and validation, SGP4 look-angle consistency, pass rise/set bisection and max elevation, cadence stability, polar no-pass geometry, expired-data notes and playback clock |
 | `tests/realWorldTwinExperiments.test.ts` | Analytics distributions/groups, geometric comparison with saved and custom designs, equivalent-circular conversion, Digital Twin assumptions/engine/isolation/reset/actions, experiment progress and six-step intro |
 
-Current result: **49 files, 471 tests, all passing.**
+**Space Sustainability (Phase 13)**
+
+- Real catalog records keep their Phase 12 SGP4 positions and provenance;
+  hypothetical satellites, generated fragments, and post-maneuver trajectories
+  use an elliptic two-body Kepler propagator (no second SGP4). Operational
+  status and category come only from named sources or explicit user-import
+  classification assumptions; missing physical properties stay null.
+- Orbital regions are exploration altitude bands: LEO (apogee ≤2,000 km), GEO
+  belt (35,586–35,986 km mean altitude), MEO below the GEO belt, high/HEO for
+  eccentric or above-GEO geometry. Density is object count per modeled
+  mean-altitude shell volume (objects per million km³), not spatial flux or
+  collision risk.
+- Conjunction screening is geometric only: radial broad-phase intervals with a
+  100 km guard, deterministic pairs capped at 500 by default (2,000 max),
+  coarse sampling (60 s default), local-minimum detection, and golden-section
+  refinement over adjacent samples; it reports miss distance and relative
+  velocity in ECI meters and never calculates collision probability. No
+  covariance exists in public GP data; records declare
+  `operationalAssessment: false` and `collisionProbability: null`.
+- Avoidance maneuvers are isolated impulsive RTN Δv or element adjustments
+  propagated with the two-body model after the burn; the original record is
+  never modified. Propellant mass uses the rocket equation with ASSUMED wet
+  mass/Isp. Coverage is a single-snapshot 30° grid at ≥10° using the existing
+  coverage model, not availability.
+- Debris events are deterministic seeded fragmentation scenarios using RTN
+  velocity perturbations, two-body propagation, and perigee/reentry/invalid
+  discards; cascades trigger only on actual modeled fragment-base encounters
+  within a bounded collision radius/generations/fragment caps. Long-term
+  sustainability is an annual mean-field accounting model of deployment,
+  retirement, disposal delay, natural decay, scenario debris generation and
+  optional removal; it excludes spatial propagation, density-derived collisions
+  and mission dynamics and produces no composite score. See
+  [`docs/SPACE_SUSTAINABILITY.md`](docs/SPACE_SUSTAINABILITY.md).
+
+Current result: **54 files, 501 tests, all passing.**
 
 ## Documentation
 
@@ -814,6 +889,11 @@ Current result: **49 files, 471 tests, all passing.**
   sources, ingestion/caching/freshness, SGP4 and reference validation,
   coordinates, pass prediction, comparison, Digital Twin assumptions/isolation,
   labels, limitations, and commands.
+- [`docs/SPACE_SUSTAINABILITY.md`](docs/SPACE_SUSTAINABILITY.md) — Phase 13
+  object classification/data sources, regions/density, conjunction screening
+  and closest-approach methodology, frames, maneuver model, fragmentation,
+  long-term model, Clean Up Earth's Orbit challenge, integration, tests, and
+  limitations.
 - [`docs/SCENARIOS.md`](docs/SCENARIOS.md) — Phase 7/8 scenario reference (including The Hidden Bottleneck),
   disruption-model assumptions/limitations, objectives/results, and how to add
   registered scenarios.
@@ -840,11 +920,10 @@ prefix. No paid API or external runtime asset host is required.
 
 ## Next development phase
 
-With Phase 12 complete, the next priorities are deterministic history/replay
-support for timeline scrubbing, live-source integration testing and provider
-health/rate-limit handling, TEME→J2000/GCRF and WGS-84 refinements, optional
-eccentric SGP4 motion in Digital Twin simulations, large-catalog
-pagination/virtualization and GPU instancing, richer operational models
-(delta-v maneuvering, maintenance condition, queues/routing), and wider
-browser/accessibility checks. See
+With Phase 13 complete, suggested next priorities (Phase 14) are persisted
+catalog snapshots/workspace scenarios with provenance, reusable covariance-aware
+conjunction research datasets for teaching while clearly separating them from
+real operational feeds, Web Worker offloading for large conjunction screens,
+richer 3D density/region overlays and large-catalog pagination/virtualization,
+and broader automated accessibility/browser checks. See
 [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).

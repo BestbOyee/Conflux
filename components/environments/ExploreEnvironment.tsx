@@ -10,8 +10,6 @@ import { useInterfaceStore } from "@/store/interfaceStore";
 import {
   ACADEMY_VIEWS,
   EXPLORE_SECTIONS,
-  parseAcademyView,
-  parseExploreSection,
   replaceQueryParamSafe,
   type AcademyViewId,
   type ExploreSectionId,
@@ -146,14 +144,4 @@ export function ExploreEnvironment({
   );
 }
 
-export function parseExploreSectionParam(
-  value: string | string[] | undefined,
-): ExploreSectionId {
-  const raw = Array.isArray(value) ? value[0] : value;
-  return parseExploreSection(raw) ?? "real-world";
-}
-
-export function parseAcademyViewParam(value: string | string[] | undefined): AcademyViewId {
-  const raw = Array.isArray(value) ? value[0] : value;
-  return parseAcademyView(raw) ?? "academy";
-}
+export { parseAcademyViewParam, parseExploreSectionParam } from "@/lib/navigation/environments";

@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { ExploreEnvironment } from "@/components/environments/ExploreEnvironment";
 import {
-  ExploreEnvironment,
   parseAcademyViewParam,
   parseExploreSectionParam,
-} from "@/components/environments/ExploreEnvironment";
+} from "@/lib/navigation/environments";
 
 export const metadata: Metadata = {
   title: "Explore",

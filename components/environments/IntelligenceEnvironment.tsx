@@ -8,7 +8,6 @@ import { AutonomyWorkspace } from "@/components/autonomy/AutonomyWorkspace";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import {
   INTELLIGENCE_SECTIONS,
-  parseIntelligenceSection,
   replaceQueryParamSafe,
   type IntelligenceSectionId,
 } from "@/lib/navigation/environmentUi";
@@ -77,9 +76,4 @@ export function IntelligenceEnvironment({
   );
 }
 
-export function parseIntelligenceSectionParam(
-  value: string | string[] | undefined,
-): IntelligenceSectionId {
-  const raw = Array.isArray(value) ? value[0] : value;
-  return parseIntelligenceSection(raw) ?? "analysis";
-}
+export { parseIntelligenceSectionParam } from "@/lib/navigation/environments";

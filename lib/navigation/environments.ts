@@ -223,6 +223,33 @@ export function parseAcademyView(value: unknown): AcademyViewId | null {
   return value === "academy" || value === "experiments" ? value : null;
 }
 
+/** Server-safe parsers for page search params (first value wins, with environment default). */
+export function parseEngineeringToolParam(
+  value: string | string[] | undefined,
+): EngineeringToolId {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return parseEngineeringTool(raw) ?? "designer";
+}
+
+export function parseIntelligenceSectionParam(
+  value: string | string[] | undefined,
+): IntelligenceSectionId {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return parseIntelligenceSection(raw) ?? "analysis";
+}
+
+export function parseExploreSectionParam(
+  value: string | string[] | undefined,
+): ExploreSectionId {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return parseExploreSection(raw) ?? "real-world";
+}
+
+export function parseAcademyViewParam(value: string | string[] | undefined): AcademyViewId {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return parseAcademyView(raw) ?? "academy";
+}
+
 /**
  * Resolve the active primary environment for a pathname. Legacy routes map to
  * their owning environment. `/analytics` is shared: optimization mode belongs

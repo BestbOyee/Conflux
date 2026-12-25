@@ -9,7 +9,6 @@ import { useAnalyticsStore } from "@/store/analyticsStore";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import {
   ENGINEERING_TOOLS,
-  parseEngineeringTool,
   replaceQueryParamSafe,
   type EngineeringToolId,
 } from "@/lib/navigation/environmentUi";
@@ -80,7 +79,4 @@ export function EngineeringEnvironment({
   );
 }
 
-export function parseEngineeringToolParam(value: string | string[] | undefined): EngineeringToolId {
-  const raw = Array.isArray(value) ? value[0] : value;
-  return parseEngineeringTool(raw) ?? "designer";
-}
+export { parseEngineeringToolParam } from "@/lib/navigation/environments";

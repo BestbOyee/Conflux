@@ -1,9 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import {
-  EngineeringEnvironment,
-  parseEngineeringToolParam,
-} from "@/components/environments/EngineeringEnvironment";
+import { EngineeringEnvironment } from "@/components/environments/EngineeringEnvironment";
+import { parseEngineeringToolParam } from "@/lib/navigation/environments";
 
 export const metadata: Metadata = {
   title: "Engineering",

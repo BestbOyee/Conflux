@@ -215,7 +215,7 @@ export function OverviewPanel({
               {performanceRatio.ratio === null ? "—" : performanceRatio.ratio.toFixed(3)}
             </span>
             <span className="text-ink-faint">
-              ({formatMbps(currentQ)} / {formatMbps(baselineQ)})
+              {formatMbps(currentQ)} ÷ {formatMbps(baselineQ)}
             </span>
             {performanceRatio.ratio === null ? (
               <span className="text-warn">Baseline Q is zero.</span>

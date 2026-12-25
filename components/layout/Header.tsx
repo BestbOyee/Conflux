@@ -17,6 +17,7 @@ const ROUTE_TITLES: Record<string, { title: string; shortTitle: string }> = {
   "/operations": { title: "Operations Control", shortTitle: "Operations" },
   "/real-world": { title: "Real-World Space", shortTitle: "Real-World" },
   "/sustainability": { title: "Space Sustainability", shortTitle: "Sustainability" },
+  "/autonomy": { title: "Autonomous Systems", shortTitle: "Autonomy" },
   "/academy": { title: "CONFLUX Academy", shortTitle: "Academy" },
 };
 

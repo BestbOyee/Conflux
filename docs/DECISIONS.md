@@ -250,9 +250,9 @@ timestep sensitivity and drift; the element model already carries eccentricity
 and argument of periapsis.
 
 **Decision:** Implement circular two-body propagation analytically in
-`lib/simulation/space/orbitalMechanics.ts`: `n = sqrt(μ/r³)`, `T = 2π/n`,
-`v = sqrt(μ/r)`, argument of latitude `u = argumentOfPeriapsis + M0 + nΔt`,
-rotated by `Rx(i)` then `Rz(RAAN)`. Position and velocity are pure functions of
+`lib/simulation/space/orbitalMechanics.ts`: `n = √μ ÷ √r³`, `T = 2π ÷ n`,
+`v = √μ ÷ √r`, argument of latitude `u = argumentOfPeriapsis + M₀ + nΔt`,
+rotated by inclination about +X then by RAAN about +Z. Position and velocity are pure functions of
 absolute simulated Unix time. Only `eccentricity === 0` is accepted; elliptical
 orbits throw `RangeError` with a clear message. `propagateOrbit` is the single
 entry point so a Kepler solver can be added later without changing callers.
@@ -412,7 +412,7 @@ obstruction, minimum elevation, and range in a documented precedence
 (`invalid-position`, offline statuses, `below-horizon`, `earth-obstructed`,
 `below-minimum-elevation`, `out-of-range`, `visible`). Earth obstruction finds
 the closest point of the station-satellite or satellite-satellite segment to
-Earth's center and blocks when it is below `R_E − 1 mm`; tangency is clear.
+Earth's center and blocks when it is below R − 1 mm; tangency is clear.
 Range is limited by the smaller endpoint range. Inter-satellite links use the
 same ECI positions and obstruction function.
 
@@ -440,7 +440,7 @@ step), and immediately after every accepted satellite/orbit/ground-station event
 `computeNetwork` evaluates all satellite-ground pairs (and optionally all
 satellite-satellite pairs), creates links only for status `visible`, and builds
 a `CommunicationGraph` over every satellite and station node (offline nodes stay
-isolated). Capacity is `min(endpoint capacities)`; fixed offered demand (120 Mbps
+isolated). Capacity is the smaller endpoint capacity; fixed offered demand (120 Mbps
 sat-ground, 30 Mbps inter-sat) is allocated in link-id order subject to link and
 remaining node capacity; utilization is allocated/capacity. Latency is one-way
 speed-of-light propagation. Metrics include totals/operational counts, links by
@@ -552,12 +552,12 @@ claiming detailed spacecraft engineering or real telecommunications routing.
 
 **Decision:** Each satellite carries capacity, current Wh, consumption and
 generation Watts, and a threshold. Available satellites change energy by
-`(generation − consumption) × dt / 3600` clamped to `[0, capacity]`; offline
+`ΔE = net power rate × dt ÷ 3,600`, clamped between 0 and capacity; offline
 satellites do not drain or generate. Strictly falling below the threshold queues
 automatic `POWER_DEPLETED` (status offline, battery 0). Manual power changes
 below/above threshold queue depletion/restoration. Demand is expressed in Mbps:
 explicit node overrides (or scenario initial demand map) take precedence over
-default link demand via `max(explicit endpoint demand)`, with explicit 0
+default link demand via the largest explicit endpoint demand, with explicit 0
 respected. Links allocate locally in deterministic link-id order subject to link
 and endpoint remaining capacity. Unserved demand, overloaded links/nodes, and
 remaining capacity are reported; overload never auto-fails infrastructure.
@@ -614,10 +614,11 @@ for missing measurements.
 geographic coverage as separate normalized dimensions in pure modules. Missing
 or zero-denominator metrics are `null`; if any score component is missing, or
 weights are invalid, the composite score is `null`/“Not measurable” rather than
-zero. Score `R = 100(w_a A + w_c C + w_g G + w_b B)` uses 0.25 neutral default
-weights; weights are validated (finite, non-negative, sum 1 ± 1e-6) and scaled
-proportionally in the UI. Baseline-relative performance `P = Q_after /
-Q_baseline` with `Q = allocated demand Mbps` is reported separately and returns
+zero. Score `R = 100 × Σ wᵢxᵢ`, where xᵢ are availability, connectivity,
+coverage, and demand served, uses 0.25 neutral default weights; weights are
+validated (finite, non-negative, sum 1 ± 1e-6) and scaled proportionally in the
+UI. Baseline-relative performance `P = served demand after ÷ baseline served
+demand`, where served demand is allocated demand in Mbps, is reported separately and returns
 `null` for zero baseline. Geographic coverage uses a deterministic lat/lon sample
 grid (default 15°, explicit minimum elevation, spherical line-of-sight via the
 existing visibility geometry) and reports geometric, operational, and
@@ -1125,3 +1126,41 @@ collision, TEME→J2000/GCRF rotation, perturbation models, calibrated breakup
 models, finite-thrust transfers, and operational validation remain out of
 scope and are labeled as limitations. Live provider availability still depends
 on network/credentials and was not verified in this environment.
+
+
+---
+
+## ADR-044 — Deterministic multi-agent runtime with centralized authorization and isolated comparisons
+
+**Date:** 2026-12-24 · **Status:** Accepted
+
+**Context:** Phase 14 needs autonomous agents that monitor real simulation
+state, coordinate over modeled links, respect shared resources and constraints,
+and teach decision transparency without creating a second simulation, bypassing
+authorization, or claiming real spacecraft autonomy or machine learning.
+
+**Decision:** Put pure deterministic agent logic in `lib/agents/**` with contracts
+in `types/agents.ts`; the runtime executes only through an `AgentCommandPort`
+that dispatches existing typed events/operations controls. Use six specialized
+agent types with fixed capabilities, validated lifecycle transitions, candidate
+generation from actual observations, four policies including utility scoring
+`U = w₁P + w₂R + w₃C − w₄K`, and full decision records. Centralize action risk,
+autonomy Levels 1–4, approvals, restricted-action non-execution, pause/disable/
+override auditing, and human controls. Use deterministic BFS routing over active
+modeled links with capacity reservation, hop delay, duplicate rejection, and
+delivery-time revalidation. Resolve concurrent proposals centrally by priority,
+risk, agent id, target key, and decision id with exclusive target reservation
+per cycle for non-low-risk actions. Keep policy adaptation bounded,
+deterministic, logged, reversible, and incapable of changing capabilities or
+approval rules. Run policy/strategy/design comparisons in fresh isolated engines
+with identical initial state and event sequence, leaving active simulation,
+catalog records, and saved designs untouched. Use readable Unicode formula
+notation without underscores, parentheses, or brackets.
+
+**Consequences:** Users can inspect honest deterministic decisions,
+coordination, authorization, and comparisons while existing engine/operations
+behavior remains authoritative. Comparisons are short educational scenarios, not
+exhaustive optimizations; routing is message-level capacity reservation, not a
+full network flow or RF model; simulated agents are explicitly not real
+spacecraft autonomy. Browser visual review and live external network retrieval
+were not verified in this environment.

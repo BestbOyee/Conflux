@@ -22,7 +22,7 @@
  *        + 0.20 * allocatedDemandLossFraction
  *        + 0.15 * bridgeIndicator
  *
- * Every term is normalized to [0, 1]. Missing/undefined fractions are 0 with an
+ * Every term is normalized from 0 to 1. Missing/undefined fractions are 0 with an
  * explanation in the entry. The removal consequences are computed by removing
  * the node or failing the link in an isolated network recalculation, never in
  * the active simulation.
@@ -512,9 +512,9 @@ export function assessCriticalInfrastructure(
     singlePointOfFailureNodeKeys,
     singlePointOfFailureLinkIds,
     formula:
-      "Node criticality = 0.35×removalConsequence + 0.15×normalizedBetweenness + 0.15×normalizedDependents + 0.10×normalizedDegree + 0.10×normalizedServiceImportance + 0.15×lackOfAlternatives. removalConsequence = 0.40×groundAccessLoss + 0.25×largestComponentLoss + 0.20×demandThroughputLoss + 0.15×articulationIndicator. Link criticality = 0.40×groundAccessLoss + 0.25×largestComponentLoss + 0.20×demandThroughputLoss + 0.15×bridgeIndicator. All components are in [0,1]; nodes with no measurable base have 0 for that component.",
+      "Node criticality = 0.35 × removalConsequence + 0.15 × normalizedBetweenness + 0.15 × normalizedDependents + 0.10 × normalizedDegree + 0.10 × normalizedServiceImportance + 0.15 × lackOfAlternatives. removalConsequence = 0.40 × groundAccessLoss + 0.25 × largestComponentLoss + 0.20 × demandThroughputLoss + 0.15 × articulationIndicator. Link criticality = 0.40 × groundAccessLoss + 0.25 × largestComponentLoss + 0.20 × demandThroughputLoss + 0.15 × bridgeIndicator. All components range from 0 to 1; nodes with no measurable base have 0 for that component.",
     normalization:
-      "Degree is divided by N−1. Brandes betweenness (undirected, raw) is divided by (N−1)(N−2)/2 for N>2. Dependents are divided by N−1. Service importance is divided by the largest service-point count among present nodes. Removal-loss fractions use the baseline total as denominator and are clamped to [0,1]. N is the number of present nodes (satellites + ground stations).",
+      "Degree is divided by N − 1. Brandes betweenness, undirected and raw, is divided by the number of unordered node pairs, which is half of N − 1 × N − 2, for N greater than 2. Dependents are divided by N − 1. Service importance is divided by the largest service-point count among present nodes. Removal-loss fractions use the baseline total as denominator and are clamped between 0 and 1. N is the number of present nodes: satellites plus ground stations.",
     limitations:
       "Scores are rankings from the simplified CONFLUX model at one simulated instant, not real-world engineering importance. Removal is evaluated on the current active-link graph with visibility recomputed at the same time; it does not model cascading power loss, repair time, or future orbital motion. A structural articulation point can have zero score contribution if removing it removes no operational ground access. Weights are transparent but chosen for this model, not empirically calibrated.",
   };

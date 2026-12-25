@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { Pause, Play, RotateCcw, Satellite, StepForward } from "lucide-react";
 import {
   DIGITAL_TWIN_ASSUMPTION_DEFINITIONS,
@@ -106,9 +107,14 @@ export function DigitalTwinPanel() {
             title="Digital Twin · isolated simulation"
             subtitle={`${twinSnapshot.name} · ${twinSnapshot.satellites.length} real-geometry satellite(s) · ${twinSnapshot.groundStationIds.length} hypothetical station(s)`}
             right={
-              <button type="button" onClick={() => setEditOpen((current) => !current)} className={smallButtonClass()}>
-                {editOpen ? "Hide setup" : "Edit setup"}
-              </button>
+              <div className="flex flex-wrap items-center gap-1">
+                <Link href="/autonomy" className={smallButtonClass()} title="Open isolated multi-agent experiment in Autonomous Systems">
+                  Agents →
+                </Link>
+                <button type="button" onClick={() => setEditOpen((current) => !current)} className={smallButtonClass()}>
+                  {editOpen ? "Hide setup" : "Edit setup"}
+                </button>
+              </div>
             }
           >
             {(() => {

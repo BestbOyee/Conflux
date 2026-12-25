@@ -109,9 +109,10 @@ Density is a transparent **object count per modeled mean-altitude shell
 volume**:
 
 - Mean orbital altitude = `semiMajorAxis − 6,371 km`.
-- Shell volume = `(4/3)π[(R_E + h_outer)³ − (R_E + h_inner)³]`, with
-  `R_E = 6,371 km`.
-- Density = objects in shell ÷ (shell volume / 10⁶), reported as objects per
+- Shell volume = 4π × outer radius³ ÷ 3 − 4π × inner radius³ ÷ 3, where outer
+  radius = R + outer altitude, inner radius = R + inner altitude, and
+  R = 6,371 km.
+- Density = objects in shell ÷ shell volume × 10⁶, reported as objects per
   million km³.
 - Altitude shells: 0–500, 500–1,000, 1,000–1,500, 1,500–2,000, 2,000–5,000,
   5,000–10,000, 10,000–20,000, 20,000–35,786, GEO belt 35,786–35,986, and
@@ -248,7 +249,7 @@ Two simplified maneuver definitions are supported for an isolated evaluation:
    `combined-rtn`): at the maneuver time, the object's current state is
    propagated, local orthonormal radial/along-track/normal unit vectors are
    computed, and the velocity is changed by
-   `Δv = Δv_R·r̂ + Δv_T·t̂ + Δv_N·n̂`. The post-burn Cartesian state is converted
+   Δv = Δv<sub>R</sub>r̂ + Δv<sub>T</sub>t̂ + Δv<sub>N</sub>n̂. The post-burn Cartesian state is converted
    to an elliptic two-body orbit and propagated with the two-body Kepler model.
 2. **Element adjustment**: at the maneuver time, the osculating semi-major
    axis/eccentricity/inclination are changed instantaneously and converted back
@@ -304,9 +305,10 @@ DebrisPropagation,DebrisRegistry,DebrisCascade,DebrisImpact}.ts`.
 - All fragments start at the parent position at the event time. Each receives
   an impulsive velocity perturbation in the parent's local RTN frame using
   seeded `createSeededRandom` (mulberry32, `seed >>> 0`):
-  - along-track uniform in `[−spread, +spread]`;
-  - radial and cross-track uniform in `[−0.4·spread, +0.4·spread]` for
-    breakups/collisions, and `[−0.1·spread, +0.1·spread]` for deliberate release.
+  - along-track uniform between −spread and +spread;
+  - radial and cross-track uniform between −0.4 × spread and +0.4 × spread for
+    breakups and collisions, and between −0.1 × spread and +0.1 × spread for
+    deliberate release.
 - Fragments whose two-body orbit is not elliptic or whose perigee is below
   100 km (modeled reentry threshold) are discarded and counted.
 - Size class is an illustrative deterministic distribution (15% large, 35%
@@ -377,7 +379,7 @@ simulated year. Counts are weighted/floating expected values, not integers.
 Editable variables: duration (whole years, within validated bounds), starting
 population baseline (loaded catalog counts or labeled hypothetical baseline),
 deployment per year, altitude distribution (must sum to 1), annual retirement
-fraction [0,1], disposal compliance [0,1], disposal delay (whole years),
+fraction from 0 to 1, disposal compliance from 0 to 1, disposal delay in whole years,
 debris fragments/year and debris-generating events/year, region natural
 lifetimes (>0), active removal enabled/rate/lead time (whole years)/success
 fraction/resource cost per object/target region, and notes. Invalid inputs are

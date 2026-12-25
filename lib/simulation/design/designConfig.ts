@@ -202,17 +202,17 @@ export const DESIGN_OBJECTIVE_DESCRIPTIONS: Record<EngineeringDesign["objectives
 
 export const DESIGN_OBJECTIVE_FORMULAS: Record<EngineeringDesign["objectives"]["primary"], string> = {
   coverage:
-    "coverage = mean over evaluation times and target regions of the selected coverage definition fraction (0–1).",
+    "coverage = mean over evaluation times and target regions of the selected coverage definition fraction from 0 to 1.",
   connectivity:
     "connectivity = 0.5 × groundConnectedSatelliteFraction + 0.5 × largestComponentFraction, averaged over evaluation times.",
   resilience:
-    "resilience = mean post-disruption composite resilience score / 100 over selected disruptions and evaluation sample(s); baseline average resilience / 100 when no disruption is selected.",
+    "resilience = mean post-disruption composite resilience score ÷ 100 over selected disruptions and evaluation samples; baseline average resilience ÷ 100 when no disruption is selected.",
   capacity:
-    "capacity = mean servedDemandFraction = allocated demand / offered demand over evaluation times.",
+    "capacity = mean servedDemandFraction = allocated demand ÷ offered demand over evaluation times.",
   "cost-efficiency":
-    "costEfficiency = max(0, 1 − total simulated cost / total budget).",
+    "costEfficiency = 1 − total simulated cost ÷ total budget, floored at 0.",
   balanced:
-    "balanced = Σ normalizedWeight_i × objectiveValue_i over coverage, connectivity, resilience, capacity, and costEfficiency. Weights are normalized from the user's non-negative importance values and sum to 1.",
+    "balanced = Σ wᵢ × objectiveValueᵢ over coverage, connectivity, resilience, capacity, and costEfficiency. Weights wᵢ are normalized from the user's non-negative importance values and sum to 1.",
 };
 
 export const DESIGN_DISRUPTION_OPTIONS: readonly {
@@ -243,12 +243,12 @@ export const DESIGN_DISRUPTION_OPTIONS: readonly {
   {
     id: "capacity-surge",
     label: "Capacity surge / demand increase",
-    description: "Applies a temporary network-wide demand surge (×2 offered demand + 100 Mbps) through the engine demand model.",
+    description: "Applies a temporary network-wide demand surge of ×2 offered demand plus 100 Mbps through the engine demand model.",
   },
   {
     id: "space-weather",
     label: "Simplified space weather",
-    description: "Applies a temporary space-weather effect (×0.3 generation, ×1.5 consumption, ×0.6 communication capacity, degraded availability).",
+    description: "Applies a temporary space-weather effect with ×0.3 generation, ×1.5 consumption, ×0.6 communication capacity, and degraded availability.",
   },
   {
     id: "compound-failure",

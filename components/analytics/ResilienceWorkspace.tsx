@@ -4,6 +4,7 @@ import { useCallback, useMemo } from "react";
 import dynamic from "next/dynamic";
 import {
   Activity,
+  Bot,
   ChartNoAxesCombined,
   CircleHelp,
   FlaskConical,
@@ -54,6 +55,10 @@ const SustainabilityAnalyticsPanel = dynamic(
   () => import("./SustainabilityPanel").then((mod) => mod.SustainabilityAnalyticsPanel),
   { loading: () => <PanelLoading label="sustainability analytics" /> },
 );
+const AutonomyAnalyticsPanel = dynamic(
+  () => import("./AutonomyAnalyticsPanel").then((mod) => mod.AutonomyAnalyticsPanel),
+  { loading: () => <PanelLoading label="autonomy analytics" /> },
+);
 
 const TABS: { id: AnalyticsTabId; label: string; icon: typeof ChartNoAxesCombined; group: "analysis" | "optimization" }[] = [
   { id: "overview", label: "Overview", icon: ChartNoAxesCombined, group: "analysis" },
@@ -61,6 +66,7 @@ const TABS: { id: AnalyticsTabId; label: string; icon: typeof ChartNoAxesCombine
   { id: "compare", label: "Compare", icon: GitCompareArrows, group: "analysis" },
   { id: "time", label: "Time series", icon: Activity, group: "analysis" },
   { id: "sustainability", label: "Sustainability", icon: Leaf, group: "analysis" },
+  { id: "autonomy", label: "Autonomy", icon: Bot, group: "analysis" },
   { id: "optimize", label: "Optimize", icon: SlidersHorizontal, group: "optimization" },
   { id: "design", label: "My design", icon: Wrench, group: "optimization" },
 ];
@@ -369,6 +375,7 @@ export function ResilienceWorkspace() {
             />
           ) : null}
           {displayedTab === "sustainability" ? <SustainabilityAnalyticsPanel /> : null}
+          {displayedTab === "autonomy" ? <AutonomyAnalyticsPanel /> : null}
         </div>
       </div>
     </div>

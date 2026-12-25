@@ -48,7 +48,7 @@ const DEG_TO_RAD = Math.PI / 180;
 /**
  * Greenwich Mean Sidereal Time in radians ([0, 2*pi)) for a Unix time.
  *
- * Formula: GMST_deg = 280.46061837 + 360.98564736629 * d,
+ * Formula: GMST degrees = 280.46061837 + 360.98564736629 × d,
  * where d is the number of 86,400-second days since J2000.0.
  */
 export function gmstRadFromUnixSeconds(unixSeconds: number): number {

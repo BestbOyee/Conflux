@@ -115,7 +115,7 @@ conditions; runtime network fields are always rebuilt by the engine.
 | Module | Responsibility |
 | --- | --- |
 | `communicationGraph.ts` | `CommunicationGraph` with node/edge add/remove, lookup, neighbors, degree, connected components (BFS), reachability, reachable ground stations / satellites, connectivity check, and latency-weighted Dijkstra shortest path. Kind-qualified `nodeKey`. No React/Three/Zustand. |
-| `capacity.ts` | Simplified local demand allocation: explicit per-node demand overrides or default link demand, `offered = max(endpoint explicit demand)`, allocation in deterministic link-id order within link and endpoint capacity, utilization, remaining capacity, unserved demand. |
+| `capacity.ts` | Simplified local demand allocation: explicit per-node demand overrides or default link demand, offered demand equal to the largest explicit endpoint demand, allocation in deterministic link-id order within link and endpoint capacity, utilization, remaining capacity, unserved demand. |
 | `networkModel.ts` | `computeNetwork`: evaluates all satellite-ground pairs (and optional inter-satellite pairs), respects persisted `failedLinkIds`, creates active/failed link records, refreshes station visible/link lists, allocates demand, computes network metrics including unserved/overloaded counts. Also graph creation and satellite connectivity summary. |
 
 ### Environmental effects and scenario runtime (`lib/simulation/environment/`)
@@ -382,7 +382,9 @@ and never throw. A future database adapter only needs to implement
 - Internal positions use meters, seconds, radians, and Unix UTC seconds.
 - ECI is the inertial frame. ECEF = `Rz(-GMST) · ECI`.
 - Scene coordinates are ECI mapped to Three.js Y-up:
-  `(x, y, z)_scene = (x, z, -y)_ECI × sceneEarthRadius / 6,371,000`.
+  x<sub>scene</sub> = x<sub>ECI</sub> × sceneEarthRadius ÷ 6,371,000,
+  y<sub>scene</sub> = z<sub>ECI</sub> × sceneEarthRadius ÷ 6,371,000, and
+  z<sub>scene</sub> = −y<sub>ECI</sub> × sceneEarthRadius ÷ 6,371,000.
 - The Earth group's local axes equal ECEF at GMST = 0. It rotates by `+GMST`
   about scene +Y so local +X (longitude 0) lands where `geodeticToEci` →
   `eciToScene` puts it. A unit test verifies this consistency.
@@ -1213,11 +1215,123 @@ network access was not verified. Details are in
   inspection, maneuver proposals, scenarios, challenge, experiments, debris,
   and real-catalog isolation.
 
+## 6.9 Phase 14 — Autonomous Space Systems and multi-agent coordination
+
+### Boundary and data flow
+
+Pure agent logic lives in `lib/agents/**` with contracts in `types/agents.ts`;
+no module in that tree imports React, Next.js, Zustand, or Three.js. The
+`store/autonomyStore.ts` owns runtime instances and command ports. The active
+port dispatches typed events through the existing simulation store/engine and
+operations store; isolated comparison and Design Lab ports use fresh
+`SpaceSimulationEngine` instances; Digital Twin uses the existing isolated twin
+state/clock. No satellite or ground-station model is duplicated, and every
+accepted operational action changes state through the existing simulation.
+
+```text
+SimulationStore / OperationsStore / RealWorldStore (Digital Twin) / SustainabilityStore
+        │  actual simulation state
+        ▼
+AgentRuntime.tick
+  ObservationService ──► StateEstimator ──► candidate generation + validation
+        │                                         │
+        │                                   DecisionEngine + policy selection
+        │                                         │
+        │                             centralized authorization / approval
+        │                                         │
+        │                       ConflictResolver + MessageRouter reservations
+        │                                         │
+        └────────────── AgentCommandPort ◄── approved action execution
+                                  │
+                                  ▼
+                    existing engine events / operations controls
+```
+
+### Runtime, policies, and execution
+
+`AgentRuntime` runs at the configured simulated-time decision interval, default
+5 s, with a 20 s action cooldown and 2 s message hop delay. It generates
+candidates from observed state only, validates capabilities, budgets, targets,
+operations-layer availability, and constraints, then selects with rule-based,
+priority-based, utility-based `U = w₁P + w₂R + w₃C − w₄K`, or cooperative
+policies. Every decision records trigger, observations used, candidates and
+scores, feasibility, constraints, selection reason, expected result, actual
+result, authorization, execution event id, and conflict outcome. Utility
+explanations show the actual weight × score arithmetic.
+
+### Communication, tasks, and coordination
+
+Messages are typed records routed by deterministic breadth-first search over
+active modeled links. Satellite/station agents anchor to their assigned node;
+global agents use a virtual control node connected only to operational ground
+stations. Routing reserves required capacity on every path link, adds link
+latency and hop delay, ignores duplicate ids, and revalidates routes at delivery
+time. Failed/disconnected messages release reservations and are recorded.
+
+`TaskManager` validates task transitions and completion/failure from actual
+state; `TaskDependencies` rejects self/cyclic dependencies and reports blockers;
+`TaskScheduler` assigns only reachable, unpaused, capable, nonfailed agents,
+using workload and type affinity. `ConflictResolver` orders proposed actions by
+priority, risk, agent id, target key, and decision id; non-low-risk actions
+reserve exclusive target keys per cycle and conflicting later proposals are
+deferred with reasons.
+
+### Authorization, human oversight, and adaptation
+
+`ActionAuthorization` centrally maps action metadata and autonomy Levels 1–4 to
+blocked, allowed, or approval-required outcomes. Restricted actions always
+require approval and unsupported restricted execution never occurs. Approvals,
+rejections, overrides, pause/resume, autonomy disable, approval-rule changes,
+and adaptation resets are audited in the runtime snapshot. Policy adaptation
+moves weights and risk tolerance by bounded deterministic steps from recorded
+outcomes, logs each change, preserves capabilities/approval rules, and can be
+reset; it is not machine learning.
+
+### Comparison and evaluation
+
+`PolicyComparison` creates fresh isolated engines for each configuration using
+the same scenario, initial simulation state, event sequence, demand baseline,
+and duration. `DesignAutonomy` builds an isolated scenario from an engineering
+draft and compares monitoring-only vs configured autonomy without mutating the
+draft. Metrics derive from actual tasks, decisions, messages, audit entries,
+and runtime durations. `autonomyExperiments.ts` evaluates four experiments and
+the eight-step tutorial from real activity and snapshot state.
+
+### Workspace and integrations
+
+`AutonomyWorkspace` provides five areas: Agent Network, Agent Configuration,
+Mission Coordination, Decision Analysis, and Autonomy Laboratory. The existing
+3D Earth hosts `AgentOverlayLayer` (actual agent rings, message/coordination
+lines, selected/alert labels). `AutonomyRuntimeTicker` drives simulated-time
+cycles. Integrations add an Autonomy tab to Operations Control and Analytics, an
+Autonomy subtab to Design Lab, and links/notices in Digital Twin, Sustainability,
+Intelligence, and Academy. Agent warnings remain distinct from analytical
+findings and never claim certified collision avoidance or real spacecraft
+autonomy.
+
+### Tests (Phase 14)
+
+- `tests/agentsCore.test.ts` — lifecycle validation, fixed capabilities,
+  deterministic catalog, utility formula/explanation, authorization rules,
+  identical-condition decisions, constraints, bounded/reversible adaptation,
+  task dependency/completion validation, policy/strategy comparison isolation,
+  experiment/tutorial evaluation, and Design Lab non-mutation.
+- `tests/agentsCoordination.test.ts` — actual-link routing, capacity, duplicates,
+  delay, disconnection, delivery revalidation, capability-only task assignment,
+  deterministic conflict arbitration, approval execution, rejection, override,
+  pause/disable prevention, and modeled disruption recovery.
+- `tests/agentsStoreIntegration.test.ts` — active simulation initialization,
+  operations activation, saved-design storage preservation, agent creation,
+  policy updates, simulation start, and activity tracking.
+
 ## 7. Performance strategy
 
 - High-frequency clock reads happen inside the R3F render loop without React
   state updates.
 - React text readouts receive snapshots at 10 Hz; actions publish immediately.
+- Agent decision cycles run on simulated-time intervals, not render frames;
+  active snapshots are published on meaningful changes and comparisons run only
+  on explicit user actions in isolated engines.
 - Narrow Zustand selectors prevent unrelated components from re-rendering (for
   example, the infrastructure panel does not subscribe to `clockState`).
 - The Earth scene uses a dynamic import, a single 128×128 sphere for the surface,
@@ -1358,6 +1472,7 @@ network access was not verified. Details are in
 | `/design` | Active | Engineering Design Laboratory: five stages for objectives/constraints, satellites and ground stations (with map/globe placement), orbits and network settings, isolated evaluation/disruptions/optimization, and reports/comparison/challenges, with a 3D design preview, browser-persisted designs/reports, and "Operate saved design" handoff to Operations Control |
 | `/operations` | Active | Operations Control: shared 3D viewport, six-metric overview, simulated-time controls, and panels for missions, schedule/timeline, assets, maintenance, communication resources, decision support, operational analytics, and guided challenges, plus the Operations Control tutorial |
 | `/real-world` | Active | Real-World Space: shared Earth 3D scene with SGP4-propagated real satellite markers/orbits and camera follow, catalog search/filter/sort, inspector, provenance/freshness/source panel, pass prediction (chart/sky path/timeline), orbital analytics, saved/custom comparison, isolated Digital Twin Mode, four guided experiments and six-step intro |
+| `/autonomy` | Active | Autonomous Systems: shared 3D Earth with actual agent rings/message lines, compact runtime overview, Agent Network, Agent Configuration, Mission Coordination, Decision Analysis, and Autonomy Laboratory; inspector, approvals, audit, policy comparisons, experiments, tutorial |
 | `/sustainability` | Active | Space Sustainability: dominant 3D Earth with real/hypothetical objects, layers/time controls/legend/region bands, object inspector/compare, environment/density/debris analysis, geometric conjunction screening with progress/cancel and JSON report, conjunction inspector with relative encounter projection/separation series/foundations, isolated Collision Avoidance Laboratory, seeded debris impact/cascade, long-term scenarios A–D and Clean Up Earth's Orbit challenge, four guided experiments |
 | `/api/real-world/catalog` | Active | Server-only catalog API with source whitelist, per-source 2 h memory cache, optional server-side Space-Track credentials, `no-store`, and labeled cached/bundled fallback; CelesTrak-only whitelisted group queries capped at 300 sampled records with warning |
 | `/academy` | Active | CONFLUX Academy catalog: five core guided missions plus the Operations Control tutorial, saved progress, resume/replay, linked registered scenarios, concept chips, reset progress |

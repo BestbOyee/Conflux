@@ -42,7 +42,7 @@ export const INCLINATION_BIN_SPECS: ReadonlyArray<{ label: string; min: number; 
   },
 );
 
-/** Mean orbital altitude from semi-major axis: a − R_E (meters). CALCULATED. */
+/** Mean orbital altitude from semi-major axis: a − R, in meters. CALCULATED. */
 export function meanAltitudeMetersForRecord(record: RealSatelliteRecord): number {
   return record.derived.semiMajorAxisMeters - EARTH_MEAN_RADIUS_METERS;
 }

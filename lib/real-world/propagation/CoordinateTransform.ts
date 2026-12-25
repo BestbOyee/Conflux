@@ -37,11 +37,11 @@ export const FRAME_DOCUMENTATION = {
   conflusEci:
     "CONFLUX ECI meters: SGP4 TEME vector × 1000, passed through unchanged. True TEME-to-J2000 precession/nutation/frame-bias corrections are not applied (approximately 0.4° difference in 2026).",
   ecef:
-    "CONFLUX ECEF meters: r_ECEF = Rz(-GMST82) · r_ECI using the existing gmstRadFromUnixSeconds formula; polar motion, UT1−UTC and precession/nutation are neglected.",
+    "CONFLUX ECEF meters: ECI vector rotated about +Z by −GMST82 using the existing gmstRadFromUnixSeconds formula; polar motion, UT1−UTC and precession/nutation are neglected.",
   geodetic:
     "Spherical geodetic latitude/longitude on Earth mean radius 6,371,000 m; altitude above the sphere. Not WGS-84 ellipsoidal height.",
   scene:
-    "Three.js Y-up scene via the existing eciToScene mapping: (x, y, z)_scene = (x, z, −y)_ECI × sceneEarthRadius / 6,371,000.",
+    "Three.js Y-up scene via the existing eciToScene mapping: ECI x, z, −y map to scene x, y, z, scaled by sceneEarthRadius ÷ 6,371,000.",
 } as const;
 
 const RAD_TO_DEG = 180 / Math.PI;

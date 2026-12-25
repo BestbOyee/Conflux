@@ -202,7 +202,7 @@ export function DependencyExplorerPanel({
               ) : null}
             </dl>
             <div>
-              <div className="cf-section-label">Composite components (each in [0, 1])</div>
+              <div className="cf-section-label">Composite components, each from 0 to 1</div>
               <dl className="mt-1 rounded-md border border-line/70 bg-void/30 px-3 py-2">
                 <MeasureRow label="Removal consequence (weight 0.35)" value={`${criticalEntry.components.removalConsequence.toFixed(3)}`} />
                 <MeasureRow label="Normalized betweenness (weight 0.15)" value={`${criticalEntry.components.betweenness.toFixed(3)}`} />

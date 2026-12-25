@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Bot,
   CalendarClock,
   ChartNoAxesCombined,
   FlaskConical,
@@ -37,6 +38,7 @@ import { MaintenancePanel } from "./MaintenancePanel";
 import { MissionPanel } from "./MissionPanel";
 import { ResourcesPanel } from "./ResourcesPanel";
 import { AvoidanceManeuverReview } from "./AvoidanceManeuverReview";
+import { AutonomyOperationsPanel } from "./AutonomyOperationsPanel";
 import { SchedulePanel } from "./SchedulePanel";
 import { SupportPanel } from "./SupportPanel";
 import { InlineNotice, SectionCard, StatusBadge, simClock, simDuration } from "./ui";
@@ -49,7 +51,8 @@ type OperationsTabId =
   | "resources"
   | "support"
   | "analytics"
-  | "challenges";
+  | "challenges"
+  | "autonomy";
 
 const TABS: readonly { id: OperationsTabId; label: string; shortLabel: string; icon: LucideIcon }[] = [
   { id: "missions", label: "Missions", shortLabel: "Missions", icon: Target },
@@ -60,6 +63,7 @@ const TABS: readonly { id: OperationsTabId; label: string; shortLabel: string; i
   { id: "support", label: "Decision Support", shortLabel: "Support", icon: ShieldAlert },
   { id: "analytics", label: "Operational Analytics", shortLabel: "Analytics", icon: ChartNoAxesCombined },
   { id: "challenges", label: "Operations Challenges", shortLabel: "Challenges", icon: FlaskConical },
+  { id: "autonomy", label: "Autonomous Operations", shortLabel: "Autonomy", icon: Bot },
 ];
 
 function OperationsTimeControls() {
@@ -427,6 +431,7 @@ export function OperationsWorkspace() {
             {activeTab === "support" ? <SupportPanel /> : null}
             {activeTab === "analytics" ? <AnalyticsPanel /> : null}
             {activeTab === "challenges" ? <ChallengesPanel /> : null}
+            {activeTab === "autonomy" ? <AutonomyOperationsPanel /> : null}
           </div>
         </aside>
       </div>

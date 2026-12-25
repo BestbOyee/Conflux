@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowLeftRight, FileText, GitCompareArrows, Play, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Bot, FileText, GitCompareArrows, Play, Trash2 } from "lucide-react";
 import { compareDesignReports } from "@/lib/simulation/design/designComparison";
 import type { DesignEvaluationReport, SavedDesignReport } from "@/types/design";
 import { DesignComparisonPanel } from "./DesignComparisonPanel";
+import { DesignAutonomyPanel } from "./DesignAutonomyPanel";
 import { DesignReportView } from "./DesignReportView";
 import { Badge, SectionCard } from "./ui";
 import { cn } from "@/lib/utils/cn";
@@ -19,7 +20,7 @@ interface EvaluateCompareStageProps {
   onRemoveSavedReport: (id: string) => void;
 }
 
-type SubTab = "report" | "compare" | "saved";
+type SubTab = "report" | "compare" | "saved" | "autonomy";
 
 function reportOptionLabel(entry: SavedDesignReport): string {
   const when = entry.createdAtIso.replace("T", " ").slice(0, 16);
@@ -65,6 +66,7 @@ export function EvaluateCompareStage({
     { id: "report", label: "Evaluation report", icon: FileText, ...(report !== null ? { badge: reportIsCurrent ? "ready" : "stale" } : {}) },
     { id: "compare", label: "Compare reports", icon: GitCompareArrows, ...(savedReports.length > 0 ? { badge: String(savedReports.length) } : {}) },
     { id: "saved", label: "Saved reports", icon: ArrowLeftRight, ...(savedReports.length > 0 ? { badge: String(savedReports.length) } : {}) },
+    { id: "autonomy", label: "Autonomy", icon: Bot },
   ];
 
   return (
@@ -124,6 +126,8 @@ export function EvaluateCompareStage({
           />
         )
       ) : null}
+
+      {tab === "autonomy" ? <DesignAutonomyPanel /> : null}
 
       {tab === "saved" ? (
         <SectionCard

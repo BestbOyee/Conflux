@@ -36,12 +36,12 @@ Status labels used below:
 
 | Frame | Definition | Units |
 | --- | --- | --- |
-| Geodetic (spherical) | Latitude in [−π/2, π/2] (positive north), longitude (positive east), altitude above a sphere | rad, m |
+| Geodetic (spherical) | Latitude satisfying −π/2 ≤ latitude ≤ π/2 (positive north), longitude (positive east), altitude above a sphere | rad, m |
 | ECEF | Earth-centered, Earth-fixed, right-handed. +X at lat 0°, lon 0°; +Y at lat 0°, lon 90°E; +Z through north pole | m |
 | ECI | Earth-centered inertial, right-handed, same axes as ECEF at GMST = 0 | m |
-| Scene | Three.js right-handed Y-up rendering frame. ECI axes mapped: `(x, y, z)_scene = (x, z, −y)_ECI × sceneEarthRadius / R_E` | scene units |
+| Scene | Three.js right-handed Y-up rendering frame. ECI x, z, −y map to scene x, y, z, scaled by sceneEarthRadius ÷ R | scene units |
 
-`sceneEarthRadius` defaults to 1, and `R_E = 6,371,000 m`. So **1 scene unit =
+`sceneEarthRadius` defaults to 1, and `R = 6,371,000 m`. So **1 scene unit =
 6,371 km**.
 
 ## 2. Implemented models (Phases 1–4)
@@ -54,25 +54,26 @@ Reference: `lib/simulation/space/coordinateTransforms.ts`,
 The Earth is modeled as a sphere of mean radius:
 
 ```text
-R_E = 6,371,000 m
+R = 6,371,000 m
 ```
 
-For geodetic latitude φ, longitude λ, and altitude h:
+For geodetic latitude φ, longitude λ, and altitude h, the ECEF coordinates are:
 
 ```text
-r = R_E + h
-x_ECEF = r cos φ cos λ
-y_ECEF = r cos φ sin λ
-z_ECEF = r sin φ
+r = R + h
+x = r cos φ cos λ
+y = r cos φ sin λ
+z = r sin φ
 ```
 
 The inverse conversion is:
 
 ```text
-r = sqrt(x² + y² + z²)
-φ = asin(z / r)
-λ = atan2(y, x)
-h = r − R_E
+s = x² + y² + z²
+r = √s
+φ = asin of z ÷ r
+λ = atan2 of y and x
+h = r − R
 ```
 
 Assumptions and limitations:
@@ -100,9 +101,9 @@ Reference: `gmstRadFromUnixSeconds` in `coordinateTransforms.ts`; constants in
 Greenwich Mean Sidereal Time is computed with the IAU 1982 linear formula:
 
 ```text
-d = (unixSeconds − 946,728,000) / 86,400          (days since J2000.0)
-GMST_deg = 280.46061837 + 360.98564736629 × d
-GMST_rad = normalize(GMST_deg × π / 180)          (result in [0, 2π))
+days since J2000.0 = Δunix ÷ 86,400, where Δunix = unixSeconds − 946,728,000
+GMST degrees = 280.46061837 + 360.98564736629 × days since J2000.0
+GMST radians = GMST degrees × π ÷ 180, wrapped to the range 0 to 2π
 ```
 
 J2000.0 = 2000-01-01T12:00:00 UTC = 946,728,000 Unix seconds. At the default
@@ -117,12 +118,13 @@ Sidereal day         ≈ 86,164.0905 s
 Frame rotation between ECEF and ECI:
 
 ```text
-r_ECI  = Rz(+GMST) · r_ECEF
-r_ECEF = Rz(−GMST) · r_ECI
+ECI vector = ECEF vector rotated about +Z by +GMST
+ECEF vector = ECI vector rotated about +Z by −GMST
 
-Rz(θ) about +Z:  x′ = x cos θ − y sin θ
-                 y′ = x sin θ + y cos θ
-                 z′ = z
+Rotation about +Z by angle θ:
+x′ = x cos θ − y sin θ
+y′ = x sin θ + y cos θ
+z′ = z
 ```
 
 Assumptions and limitations:
@@ -145,10 +147,10 @@ Assumptions and limitations:
 Reference: `eciToScene` in `coordinateTransforms.ts`; `components/space/Earth.tsx`.
 
 ```text
-scale = sceneEarthRadius / R_E
-x_scene =  x_ECI × scale
-y_scene =  z_ECI × scale
-z_scene = −y_ECI × scale
+scale = sceneEarthRadius ÷ R
+scene x =  ECI x × scale
+scene y =  ECI z × scale
+scene z = −ECI y × scale
 ```
 
 This is a right-handed rotation (determinant +1) that maps ECI +Z (north) to
@@ -159,7 +161,7 @@ The Earth render group uses an **Earth-fixed local frame**: local +X is the ECEF
 right-hand rule. Each rendered frame the group rotation is set to:
 
 ```text
-rotation.y = GMST(epochUnixSeconds + clock.timeSeconds)
+rotation.y = GMST at epochUnixSeconds + clock.timeSeconds
 ```
 
 This rotation is computed from the simulation clock, not animated. A test
@@ -181,13 +183,13 @@ Speed presets: 1×, 10×, 60×, 300×, 1800×. Accepted range: speed > 0 and
 For each real-time delta Δt (seconds) while running:
 
 ```text
-Δt_clamped   = min(Δt, maxRealDeltaSeconds)               (Δt ≥ 0 required)
-pendingSim  += Δt_clamped × speedMultiplier
-dueSteps     = floor((pendingSim + 10⁻⁹ s) / fixedStepSeconds)
-steps        = min(dueSteps, maxStepsPerAdvance)
-pendingSim  -= steps × fixedStepSeconds                    (remainder kept)
-timeSeconds += steps × fixedStepSeconds
-stepsExecuted += steps
+clamped Δt = smaller of Δt and maxRealDeltaSeconds; Δt must be ≥ 0
+pending simulated time += clamped Δt × speedMultiplier
+due steps = floor of pending simulated time + 10⁻⁹ s, divided by fixedStepSeconds
+steps = smaller of due steps and maxStepsPerAdvance
+pending simulated time −= steps × fixedStepSeconds; remainder kept
+time seconds += steps × fixedStepSeconds
+steps executed += steps
 ```
 
 Rules:
@@ -201,7 +203,7 @@ Rules:
 - If more steps are due than `maxStepsPerAdvance`, only the cap is spent now and
   the rest stays in the accumulator (no simulated time is dropped).
 - The 10⁻⁹ s tolerance absorbs binary floating-point error at exact step
-  boundaries (for example `(1/60) × 60 = 0.9999999999999999`).
+  boundaries, for example `1/60 × 60 = 0.9999999999999999`.
 
 Determinism and limitations:
 
@@ -226,11 +228,12 @@ Determinism and limitations:
 Reference: `lib/simulation/shared/validation.ts`.
 
 - All numeric inputs must be finite. Violations throw `RangeError`.
-- Orbital elements: semi-major axis > R_E, eccentricity in [0, 1), finite
+- Orbital elements: semi-major axis > R, 0 ≤ eccentricity < 1, finite
   angles and epoch.
-- Ground stations: latitude in [−π/2, π/2], elevation in [−1,000 m, 10,000 m],
-  minimum elevation in [0, π/2], range in [1 km, 200,000 km], capacity in
-  (0, 1,000,000] Mbps, valid status, string-array runtime lists.
+- Ground stations: latitude from −π/2 to π/2, elevation from −1,000 m to
+  10,000 m, minimum elevation from 0 to π/2, range from 1 km to 200,000 km,
+  capacity greater than 0 and at most 1,000,000 Mbps, valid status, and
+  string-array runtime lists.
 - Satellite definitions: non-empty id/name, known category, valid orbit,
   positive range, capacity, and power capacity.
 - Invalid configuration values are rejected, never silently coerced.
@@ -245,15 +248,15 @@ Earth is a point mass with standard gravitational parameter
 supported in Phase 2. For semi-major axis (orbit radius) r:
 
 ```text
-Mean motion:      n = sqrt(μ / r³)              (rad/s)
-Orbital period:   T = 2π sqrt(r³ / μ)           (s)
-Circular speed:   v = sqrt(μ / r)               (m/s)
+Mean motion:      n = √μ ÷ √r³             rad/s
+Orbital period:   T = 2π × √r³ ÷ √μ        s
+Circular speed:   v = √μ ÷ √r              m/s
 ```
 
 For the 1,200 km demonstration orbit r = 6,371,000 + 1,200,000 = 7,571,000 m:
 
 ```text
-T ≈ 6,556.03 s  (≈ 109.27 min)
+T ≈ 6,556.03 s, about 109.27 min
 v ≈ 7,255.92 m/s
 n ≈ 9.5838 × 10⁻⁴ rad/s
 ```
@@ -262,13 +265,13 @@ Altitude above the surface and radius from Earth's center are different
 quantities:
 
 ```text
-r = R_E + h          (altitudeToOrbitalRadiusMeters)
-h = r − R_E          (orbitalRadiusToAltitudeMeters)
-R_E = 6,371,000 m
+r = R + h          altitudeToOrbitalRadiusMeters
+h = r − R          orbitalRadiusToAltitudeMeters
+R = 6,371,000 m
 ```
 
 Both helpers reject non-finite values; altitude must be positive and radius
-must be greater than `R_E` (`RangeError`). Orbital elements always store the
+must be greater than `R` (`RangeError`). Orbital elements always store the
 radius from Earth's center (`semiMajorAxisMeters`). Altitude appears only at
 input and display boundaries (scenario definitions and the orbit editor).
 
@@ -277,7 +280,8 @@ Orbital elements are converted to ECI using the standard perifocal rotation
 the argument of latitude is
 
 ```text
-u(t) = argumentOfPeriapsis + meanAnomalyAtEpoch + n × (t − orbit.epochUnixSeconds)
+u = argumentOfPeriapsis + meanAnomalyAtEpoch + n × Δt
+Δt = t − orbit.epochUnixSeconds
 ```
 
 with position and velocity in the orbital plane
@@ -428,7 +432,7 @@ A clearly labeled demonstration scenario (not one of the Phase 5 experiments):
   | 3 (`AURORA-09`–`12`) | 1,800 km | 28.5° | 135° | weather | 122.51 min |
 
 - Eccentricity 0, epoch = default simulation epoch, `argumentOfPeriapsisRad = 0`.
-  Semi-major axis is `R_E + altitude` from `altitudeToOrbitalRadiusMeters`.
+  Semi-major axis is `R + altitude` from `altitudeToOrbitalRadiusMeters`.
 - Communication range 5,000 km, capacity 1,000 Mbps, power capacity 5,000 Wh;
   no ground stations.
 - Default seed `20260101`. The seed controls each plane's phase offset and a
@@ -487,14 +491,14 @@ links.
 ECEF position uses the same spherical model as satellites:
 
 ```text
-r = R_E + h
+r = R + h
 x = r cos φ cos λ
 y = r cos φ sin λ
 z = r sin φ
 ```
 
-ECI position at simulated Unix time t is the shared transform
-`geodeticToEci(station, t) = Rz(GMST(t)) · geodeticToEcef(station)`. Earth
+The ECI position of a station at simulated time t is its ECEF position rotated
+about +Z by GMST at t. Earth
 rotation is therefore applied to every station before visibility is evaluated;
 a fixed satellite moves relative to a station as the station rotates with GMST.
 The local outward unit vector on the spherical Earth is radial, so it equals the
@@ -504,12 +508,12 @@ coordinate convention is used for stations, links, or rendering.
 Validation (`createConfiguredGroundStation`, `applyGroundStationChanges`, and
 `isValidGroundStation`) enforces:
 
-- latitude in [−90°, 90°], finite longitude (normalized), name non-empty;
-- elevation in [−1,000 m, 10,000 m] — the lower bound permits below-sea-level
+- latitude from −90° to 90°, finite longitude normalized, name non-empty;
+- elevation from −1,000 m to 10,000 m — the lower bound permits below-sea-level
   sites on the spherical datum; the upper bound keeps stations near the surface;
-- minimum elevation in [0°, 90°];
-- communication range in [1 km, 200,000 km];
-- capacity in (0, 1,000,000] Mbps.
+- minimum elevation from 0° to 90°;
+- communication range from 1 km to 200,000 km;
+- capacity greater than 0 and at most 1,000,000 Mbps.
 
 Invalid values throw `RangeError` and are never clamped. Id, operational status,
 and runtime network fields are preserved by parameter edits.
@@ -536,9 +540,9 @@ For each satellite–station pair at the current simulated time:
 2. Require both endpoints to be operational or degraded (`offline` fails).
 3. Convert the station to ECI at the simulated time; compute its radial upward
    unit vector `u` and the vector from station to satellite
-   `d = r_sat − r_station`.
-4. Distance is `|d|`. Elevation above the local horizon is
-   `sin(el) = (d · u) / |d|`, clamped to [−1, 1] before `asin`.
+   d = r<sub>satellite</sub> − r<sub>station</sub>.
+4. Distance is |d|. Elevation above the local horizon is
+   sin elevation = d · u ÷ |d|, clamped between −1 and 1 before `asin`.
 5. Check elevation, Earth obstruction, minimum elevation, and range in the order
    below.
 
@@ -552,7 +556,7 @@ Status precedence and meaning:
 | `below-horizon` | Elevation < 0; `earthObstructed` is still reported |
 | `earth-obstructed` | Segment intersects solid Earth (normally unreachable for an above-horizon station outside the sphere; defensive) |
 | `below-minimum-elevation` | Elevation is below the station's minimum |
-| `out-of-range` | Distance > min(station range, satellite range) |
+| `out-of-range` | Distance > smaller of station range and satellite range |
 | `visible` | All constraints pass; a link is allowed |
 
 A result contains `status`, `visible`, `elevationRad`, `distanceMeters`,
@@ -564,9 +568,9 @@ still require status `visible`.
 Earth obstruction is a straight-segment versus sphere test, not a distance-only
 check and not a global coordinate-plane test. For segment endpoints A and B in
 ECI the closest point is `A + t(B − A)` with `t` the projection parameter clamped
-to [0, 1]. The segment is obstructed when the closest distance is less than
-`R_E − 1 mm`; a tangent segment is treated as clear. Station elevation is included
-because A is `R_E + h` from Earth's center. Boundaries near the horizon, minimum
+to between 0 and 1. The segment is obstructed when the closest distance is
+less than `R − 1 mm`; a tangent segment is treated as clear. Station elevation
+is included because A is `R + h` from Earth's center. Boundaries near the horizon, minimum
 elevation, and range are covered by tests.
 
 ### 2.12 Satellite-to-satellite visibility — Modeled
@@ -587,7 +591,8 @@ separate coordinate frame is introduced.
 Reference: `lib/simulation/network/communicationGraph.ts`,
 `networkModel.ts`, `SpaceSimulationEngine.ts`.
 
-The network is an undirected time-varying graph `G(t) = (V, E(t))`:
+The network is an undirected time-varying graph G at time t with vertex set V
+and time-varying edge set E:
 
 - Every satellite and ground station in the state is a node, including offline
   nodes (offline nodes have no active edges and therefore appear as isolated
@@ -651,22 +656,23 @@ Capacity and demand model (simplified Mbps units, not measured bandwidth or
 real telecommunications routing):
 
 - Each satellite/station has `communicationCapacityMbps`.
-- An active link's capacity is `min(capacity of both endpoints)`.
+- An active link's capacity is the smaller endpoint capacity.
 - Default link offered demand is 120 Mbps for satellite-ground and 30 Mbps
   for inter-satellite. A node can instead have explicit demand in
   `demandByNodeKey` (keyed `satellite:<id>` or `ground-station:<id>`), set by
   `DEMAND_CHANGED` or scenario `initialDemandByNodeKey`.
-- For an active link, `offered = max(explicit demand of either endpoint that
-  has one)`, or the default link demand when neither endpoint has explicit
+- For an active link, offered = largest explicit demand of either endpoint that
+  has one, or the default link demand when neither endpoint has explicit
   demand. Explicit 0 is respected. Explicit demand on a node with no active
   links counts as unserved demand.
 - Links are allocated locally in deterministic link-id order. For each link,
-  `allocated = min(offered, link capacity, remaining capacity of both endpoints)`;
-  endpoint remaining capacities are reduced by the allocation. Demand is not
-  routed across multiple links or paths; this local allocation is a documented
-  limitation of Phase 4.
-- `unserved = max(0, offered − allocated)`. `utilization = allocated / capacity`
-  (0 when capacity is zero), and `remainingCapacityMbps = capacity − allocated`.
+  allocated = smallest of offered demand, link capacity, and remaining capacity
+  of both endpoints; endpoint remaining capacities are reduced by the
+  allocation. Demand is not routed across multiple links or paths; this local
+  allocation is a documented limitation of Phase 4.
+- unserved = larger of 0 and offered − allocated. utilization = allocated ÷
+  capacity, and is 0 when capacity is zero. remaining capacity = capacity −
+  allocated.
   Average link utilization is the mean over active links (0 when none).
 - A link is **overloaded** when `unserved > 0` or `offered > capacity`. A node
   is **overloaded** when its explicit demand exceeds its capacity, or the total
@@ -675,7 +681,7 @@ real telecommunications routing):
   endpoints.
 
 Latency is a one-way propagation estimate at the speed of light in vacuum:
-`latencyMs = distanceMeters / c × 1000`, with c = 299,792,458 m/s. Processing,
+`latency ms = distance ÷ c × 1,000`, with c = 299,792,458 m/s. Processing,
 queuing, routing, and radio delays are not included.
 
 Metrics computed by `computeNetwork` on every rebuild:
@@ -742,8 +748,9 @@ Reference: `lib/simulation/failures/power.ts`, `eventValidation.ts`,
 - Each engine step of `dtSeconds` simulated time, for an available satellite:
 
 ```text
-currentPowerWh += (powerGenerationRateWatts - powerConsumptionRateWatts) × dtSeconds / 3600
-currentPowerWh  = clamp(currentPowerWh, 0, powerCapacityWh)
+net power rate = powerGenerationRateWatts − powerConsumptionRateWatts
+current power += net power rate × dtSeconds ÷ 3,600
+current power = clamped between 0 and powerCapacityWh
 ```
 
 - Offline satellites neither consume nor generate power in this simplified
@@ -922,7 +929,8 @@ UI, React, Zustand, or Three.js imports exist in these modules.
   Missing denominators return `null`.
 - **Capacity B:** total theoretical capacity (sum of all node capacities),
   available capacity (operational node capacities), used capacity (allocated
-  demand), remaining capacity (`max(0, available − used)`), overloaded links,
+  demand), remaining capacity defined as the larger of 0 and available − used,
+  overloaded links,
   unserved demand, and served-demand fraction
   `allocated / (allocated + unserved)` (`null` when offered demand is zero).
   Capacity is counted once per node rather than once per incident link; this
@@ -946,20 +954,20 @@ covered sample points / total selected points. This is spatial sampling, not a
 continuous footprint guarantee; coarse grids can miss small gaps and a custom
 area uses the same grid spacing.
 
-**Composite resilience score:** `R = 100 × (w_a A + w_c C + w_g G + w_b B)`.
-Components are normalized to 0–1. Default weights are 0.25 each, a neutral
+**Composite resilience score:** `R = 100 × Σ wᵢxᵢ`, where xᵢ are availability,
+connectivity, coverage, and demand served. Components are normalized from 0 to 1. Default weights are 0.25 each, a neutral
 teaching default so no dimension is privileged. Weights must be finite,
 non-negative, and sum to 1 (tolerance 1e-6); the UI scales the other weights
 proportionally when one slider moves. Each component's contribution
-(`weight × value × 100` for valid weights) is displayed. If any component is
+weight × value × 100 for valid weights is displayed. If any component is
 missing (`null`) or weights are invalid, the score is `null`/“Not measurable”
 with an explanation; missing metrics are never silently replaced with zero.
 This is a CONFLUX-defined analytical metric, not a universal scientific
 standard.
 
 **Baseline-relative performance:** reported separately from R as
-`P = Q_after / Q_baseline`, where `Q` is allocated (served) demand throughput
-in Mbps. When baseline Q ≤ 1e-6, the ratio is `null` with a reason rather than
+P = Q<sub>after</sub> ÷ Q<sub>baseline</sub>, where Q is allocated served
+demand throughput in Mbps. When baseline Q ≤ 1e-6, the ratio is `null` with a reason rather than
 infinity or a fabricated baseline. P and R are never combined.
 
 **Bottleneck analysis:** for every operational node, a hypothetical removal
@@ -1117,10 +1125,10 @@ event models. They are not physical propagation or risk-prediction models. See
 
 - Satellites with circular orbits are assigned to altitude shells by
   altitude = `semiMajorAxisMeters − EARTH_MEAN_RADIUS_METERS`, using
-  `minAltitudeMeters <= altitude < maxAltitudeMeters`.
-- Shell volume is the spherical-shell volume
-  `(4/3)π(r_outer_km³ − r_inner_km³)` with radii `(R_E + altitude)/1,000`.
-- Density is `satelliteCount / volumeKm3 × 10^9` (satellites per billion km³).
+  minAltitudeMeters ≤ altitude < maxAltitudeMeters.
+- Shell volume = 4π × outer radius³ ÷ 3 − 4π × inner radius³ ÷ 3, with outer and
+  inner radii equal to R + altitude in kilometers.
+- Density = satellite count ÷ shell volume × 10⁹, in satellites per billion km³.
   Shared-plane occupancy counts satellites with the same circular plane key
   (radius, inclination, RAAN) within the shell; the busiest plane is reported.
 - Status: **high** if density ≥ high threshold or busiest plane ≥ plane-high
@@ -1247,26 +1255,26 @@ access loss.
 
 Documented composite formulas (`criticality.ts`):
 
+```text
+nodeCriticality = 0.35 × removalConsequence
+                + 0.15 × normalizedBetweenness
+                + 0.15 × normalizedDependents
+                + 0.10 × normalizedDegree
+                + 0.10 × normalizedServiceImportance
+                + 0.15 × lackOfAlternatives
+
+removalConsequence = 0.40 × groundAccessLoss
+                   + 0.25 × largestComponentLoss
+                   + 0.20 × demandThroughputLoss
+                   + 0.15 × articulationIndicator
+
+linkCriticality = 0.40 × groundAccessLoss
+                + 0.25 × largestComponentLoss
+                + 0.20 × demandThroughputLoss
+                + 0.15 × bridgeIndicator
 ```
-nodeCriticality = 0.35 * removalConsequence
-                + 0.15 * normalizedBetweenness
-                + 0.15 * normalizedDependents
-                + 0.10 * normalizedDegree
-                + 0.10 * normalizedServiceImportance
-                + 0.15 * lackOfAlternatives
 
-removalConsequence = 0.40 * groundAccessLoss
-                   + 0.25 * largestComponentLoss
-                   + 0.20 * demandThroughputLoss
-                   + 0.15 * articulationIndicator
-
-linkCriticality = 0.40 * groundAccessLoss
-                + 0.25 * largestComponentLoss
-                + 0.20 * demandThroughputLoss
-                + 0.15 * bridgeIndicator
-```
-
-All components are clamped to [0, 1]. `lackOfAlternatives` is 1 for an
+All components are clamped between 0 and 1. `lackOfAlternatives` is 1 for an
 operational satellite with exactly one reachable operational station, or an
 operational station with at least one sole-route dependent; otherwise 0.
 Service importance is service sample points divided by the maximum across
@@ -1443,16 +1451,16 @@ All objective values are computed from measured performance:
 - **Coverage:** mean over evaluation times and target regions of the selected
   coverage-definition fraction (0–1; default operational coverage over the
   sampled 30° grid at 10° minimum elevation).
-- **Connectivity:** `0.5 × groundConnectedSatelliteFraction + 0.5 ×
-  largestComponentFraction`, averaged over evaluation times.
-- **Resilience:** mean post-disruption composite resilience score / 100 over
-  selected disruptions and evaluation samples; baseline average resilience /
+- **Connectivity:** 0.5 × groundConnectedSatelliteFraction + 0.5 ×
+  largestComponentFraction, averaged over evaluation times.
+- **Resilience:** mean post-disruption composite resilience score ÷ 100 over
+  selected disruptions and evaluation samples; baseline average resilience ÷
   100 when no disruption is selected.
-- **Capacity:** mean `servedDemandFraction = allocated demand / offered demand`.
-- **Cost efficiency:** `max(0, 1 − total simulated cost / total budget)`.
-- **Balanced:** `Σ normalizedWeight_i × objectiveValue_i` over coverage,
-  connectivity, resilience, capacity, and cost efficiency, where user
-  importance values are non-negative and normalized to sum to 1. All five raw
+- **Capacity:** mean servedDemandFraction = allocated demand ÷ offered demand.
+- **Cost efficiency:** 1 − total simulated cost ÷ total budget, floored at 0.
+- **Balanced:** Σ wᵢ × objectiveValueᵢ over coverage, connectivity, resilience,
+  capacity, and cost efficiency, where user importance values are non-negative
+  and normalized to sum to 1. All five raw
   objective values, normalized weights, formula text, and measured tradeoff
   notes are reported separately so conflicts are not hidden in one score; no
   configuration is claimed universally optimal.
@@ -1743,9 +1751,9 @@ missing designators remain null.
 Derived orbital properties use Kepler's third law with
 μ = 3.986004418 × 10¹⁴ m³/s² and spherical Earth radius 6,371,000 m:
 
-- semi-major axis `a = (μ / n²)^(1/3)` with `n = meanMotionRevPerDay × 2π / 86400`
-- apogee/perigee altitude = `a(1+e) − R` / `a(1−e) − R`
-- orbital period = `2π / n`
+- semi-major axis a = cube root of μ ÷ n², with n = meanMotionRevPerDay × 2π ÷ 86,400
+- apogee/perigee altitude = a × 1 + e − R and a × 1 − e − R
+- orbital period = 2π ÷ n
 - orbit class from apogee/perigee/eccentricity/period (LEO ≤2,000 km apogee,
   HEO when apogee−perigee >5,000 km or e >0.25, GEO for 20–28 h period and
   perigee ≥25,000 km, MEO otherwise when perigee ≥2,000 km, else UNKNOWN).
@@ -1788,7 +1796,7 @@ Frames:
 - ECI/TEME → ECEF: existing GMST rotation (`gmstRadFromUnixSeconds`, IAU 1982
   linear form) at the requested time; rotation preserves radius.
 - ECEF → geodetic: existing spherical-Earth conversion (mean radius 6,371 km).
-- Scene: existing `(x, y, z) → (x, z, −y) / R_Earth` mapping shared with the
+- Scene: existing mapping of ECI x, y, z to scene x, z, −y scaled by R shared with the
   simulation rendering frame; Earth rotation uses the selected real-world time.
 
 #### 4.9.3 Observer geometry and pass prediction — Modeled / Approximation
@@ -1829,8 +1837,8 @@ to an equivalent circular orbit for the existing engine:
 
 - semi-major axis, inclination, and RAAN preserved from derived real elements;
 - eccentricity set to 0;
-- initial argument of latitude `u0 = ω + M` at the source epoch, advanced by
-  circular mean motion `n = sqrt(μ/a³)` to the twin epoch and stored as mean
+- initial argument of latitude u = ω + M at the source epoch, advanced by
+  circular mean motion n = √μ ÷ √a³ to the twin epoch and stored as mean
   anomaly in the circular orbit.
 
 This preserves approximate orbital size/orientation/phase geometry but not
@@ -1872,8 +1880,8 @@ Exploration altitude regions (`OrbitalRegions.ts`): LEO = apogee altitude
 remaining objects with apogee below 35,586 km; high/HEO = eccentricity ≥0.25,
 apogee−perigee >5,000 km, or mean altitude above the GEO belt; unclassified when
 geometry is unavailable. These are altitude bands, not uniform physical regimes
-or risk classes. Density = object count ÷ modeled spherical shell volume
-`(4/3)π[(R_E+h_outer)³−(R_E+h_inner)³]`, reported per million km³ for shells
+or risk classes. Density = object count ÷ modeled spherical shell volume, where shell volume =
+4π × outer radius³ ÷ 3 − 4π × inner radius³ ÷ 3, reported per million km³ for shells
 0–500, 500–1,000, 1,000–1,500, 1,500–2,000, 2,000–5,000, 5,000–10,000,
 10,000–20,000, 20,000–35,786, 35,786–35,986, and 35,986–1,000,000 km (mean
 altitude = semi-major axis − 6,371 km; beyond last shell assigned to last).
@@ -1899,8 +1907,9 @@ from screening with warnings.
 Pipeline (`lib/sustainability/conjunction/**`): validate request (≥2 distinct
 objects, interval ≤7 days, threshold 0–50,000 km, step 1–3,600 s, pairs/samples
 bounded); sort objects by id; propagate at start to obtain osculating radial
-intervals; broad phase keeps pairs whose `[perigee−100 km, apogee+100 km]`
-intervals overlap within the threshold plus the 100 km guard; deterministic
+intervals. The broad phase keeps pairs whose combined range lies between
+perigee − 100 km and apogee + 100 km and whose intervals overlap within the
+threshold plus the 100 km guard; deterministic
 canonical pairs are capped (default 500, max 2,000, truncation reported). For
 each pair, evaluate both propagators at `start + i·step` (and end); form
 Euclidean separation; find local minima in valid sample runs (including run
@@ -1945,8 +1954,9 @@ to miss-distance changes.
 `generateFragmentData` uses `createSeededRandom` (mulberry32, `seed >>> 0`). All
 fragments start at the parent propagated position at the event time with
 impulsive RTN velocity perturbations: along-track uniform `[−spread,+spread]`;
-radial/cross-track uniform `[−0.4·spread,+0.4·spread]` (breakup/collision) or
-`[−0.1·spread,+0.1·spread]` (deliberate release); spread 0–5,000 m/s, count
+radial/cross-track uniform between −0.4 × spread and +0.4 × spread for breakup
+and collision events, or between −0.1 × spread and +0.1 × spread for deliberate
+release; spread 0–5,000 m/s, count
 1–1,000. Non-elliptic or perigee <100 km fragments are discarded and counted.
 Size classes use an illustrative deterministic distribution (15% large, 35%
 medium, 50% small); mass is null unless an explicit scenario mass is supplied.
@@ -1972,7 +1982,7 @@ inactive/rocket-body/debris/other objects, scenario debris generation,
 then optional removal (rate × success fraction after lead time, target region,
 capped by available objects, resource cost per removal). Counts are
 weighted/floating expected values. Validated inputs include duration (whole
-years), deployment, distribution summing to 1, retirement/compliance [0,1],
+years), deployment, distribution summing to 1, retirement/compliance between 0 and 1,
 disposal delay, debris rates, lifetimes >0, removal assumptions; invalid inputs
 throw. Policies A–D are fixed illustrative presets (unrestricted growth;
 responsible deployment; active debris mitigation with LEO removal; high-density
@@ -1996,12 +2006,145 @@ conjunction explanation; (C) evaluate maneuver, evaluate one increasing miss
 distance, save proposal, maneuver explanation; (D) edit an assumption, run
 scenario, compare policies, evaluate cleanup challenge. No arbitrary scores.
 
+### 4.11 Phase 14 — Autonomous agents, decision policies, communication, and coordination (implemented educational models)
+
+Full reference: [`docs/AUTONOMOUS_SYSTEMS.md`](AUTONOMOUS_SYSTEMS.md).
+
+#### 4.11.1 Agent model and lifecycle — Deterministic rules
+
+Six agent types are implemented: satellite operations, ground-station
+operations, network coordination, mission management, sustainability
+monitoring, and infrastructure recovery. Each has fixed capabilities; candidate
+actions are validated against capabilities before scoring. Lifecycle states are
+idle, observing, evaluating, executing, coordinating, waiting,
+awaiting-approval, blocked, degraded, failed, and recovering. Every transition
+is validated deterministically; invalid transitions are rejected.
+
+Observations come from the actual `SimulationState`: satellite status and power,
+ground-station status and connected-satellite count, active links, capacity and
+unserved demand, network metrics, operations-active state, failed links, recent
+events, and optional sustainability density/screening indicators. No telemetry
+is invented. Agents run on a simulated-time interval, default 5 s, with a 20 s
+action cooldown and 2 s message hop delay; cycles are not driven by render
+frames.
+
+#### 4.11.2 Decision policies and utility calculation — Transparent arithmetic
+
+Candidate actions are generated from observed conditions and validated against
+capability, resource budget, recovery/demand constraints, target existence,
+and operations availability. Policies:
+
+- Rule-based: deterministic rule-order preference.
+- Priority-based: action message priority and configured action ranking.
+- Utility-based: maximize normalized weighted utility.
+- Cooperative: utility plus bounded cooperative bonus and shared-need boost
+  from delivered coordination messages.
+
+The utility formula is:
+
+**U = w₁P + w₂R + w₃C − w₄K**
+
+where P is mission performance, R is resilience contribution, C is communication
+service, K is resource cost, and w₁ through w₄ are configurable nonnegative
+weights. P, R, C, and K are normalized from 0 to 1; cost is subtracted. Default
+balanced weights are 0.35, 0.30, 0.25, and 0.10. Selection uses:
+
+**selection score = U + cooperative bonus − risk penalty**
+
+with risk penalty = 1 − risk tolerance × risk weight and risk weights 0 for
+low, 0.02 for moderate, 0.08 for high, and 0.2 for restricted. The utility value
+and selection score are reported separately; decision explanations show the
+actual weight × component arithmetic. Scores are heuristic teaching estimates,
+not learned predictions or universal operationally validated values.
+
+#### 4.11.3 Communication routing — Deterministic modeled constraints
+
+Typed messages carry unique id, sender, recipients, type, simulation timestamp,
+priority, payload, required capacity, delivery status, delivery time, failure
+reason, and route ids. Supported types include STATUS_UPDATE, RESOURCE_REQUEST,
+RESOURCE_ALLOCATION, FAILURE_ALERT, MAINTENANCE_REQUEST, MISSION_ASSIGNMENT,
+ROUTE_REQUEST, ROUTE_UPDATE, RECOVERY_REQUEST, TASK_COMPLETED, and
+COORDINATION_PROPOSAL.
+
+Routing uses deterministic breadth-first search over active modeled links.
+Satellite and ground-station agents anchor to their assigned node; global agents
+anchor to a virtual control node linked only to operational ground stations.
+Each path reserves required capacity on every link, adds link propagation
+latency plus hop delay, ignores duplicate message ids, and fails messages when
+no active path or sufficient capacity exists. At delivery time the route is
+revalidated against current links/endpoint status; lost routes fail the message
+and release capacity reservations. This is message-level capacity reservation,
+not RF propagation, queuing, or packet retransmission.
+
+#### 4.11.4 Tasks, coordination, and conflict resolution — Deterministic rules
+
+Tasks have ids, names, descriptions, assigned agents, required capabilities,
+priority, start/deadline times, dependencies, resource requirements, completion
+conditions, status, and results. States are pending, available, assigned,
+in-progress, blocked, completed, failed, and cancelled with validated
+transitions. Dependencies must exist and be acyclic; blocked tasks report
+blockers. Assignment requires a capable, reachable, unpaused, nonfailed agent
+with no current task, chosen deterministically by workload, type affinity, and
+id. Completion conditions evaluate actual state, not elapsed animation.
+
+Per cycle, proposed operational actions are sorted by action priority
+descending, risk severity descending, agent id, target key, and decision id.
+Non-low-risk actions reserve an exclusive target key for the cycle; conflicting
+later actions are deferred with a reason and retried in a later cycle. Low-risk
+reports do not reserve exclusive targets.
+
+#### 4.11.5 Autonomy levels, authorization, and adaptation — Bounded educational models
+
+- Level 1 Monitoring Only: low-risk reporting only; operational actions cannot
+  execute.
+- Level 2 Recommendation: low-risk automatic; moderate/high/restricted require
+  explicit human approval.
+- Level 3 Supervised Autonomy: low/moderate automatic; high and restricted
+  require approval unless high-risk approval is explicitly changed; restricted
+  always requires approval.
+- Level 4 Constrained Autonomy: low/moderate/high automatic within constraints
+  unless configured otherwise; restricted always requires approval and
+  unsupported restricted actions never execute.
+
+Centralized authorization, approval resolution, pause/resume, autonomy disable,
+override, and approval-rule changes are recorded with simulation time and notes.
+Restricted orbit maneuvers and critical configuration changes are never
+autonomously executed.
+
+Optional policy adaptation is deterministic and reversible: recorded outcomes
+move weights and risk tolerance by bounded steps, all changes are logged, reset
+restores baseline weights, and capabilities, allowed actions, autonomy level,
+approval rules, and safety constraints never change. This is **not machine
+learning** and trains no neural network.
+
+#### 4.11.6 Comparison and evaluation — Isolated deterministic scenarios
+
+Policy and autonomy-strategy comparisons build fresh isolated engines per
+configuration with identical scenario, initial state, demand baseline, event
+sequence, duration, and decision interval. Pending approvals remain pending
+because no human is present. Design autonomy comparison builds an isolated
+scenario from an engineering draft and compares monitoring-only vs configured
+autonomy without changing the draft. Digital Twin experiments use the isolated
+twin state/clock and never modify sourced catalog records.
+
+Metrics derive from actual runtime records: mission completion rate, completed
+and failed tasks, response/recovery times, executed/rejected actions, resource
+consumption, coordination overhead, delivered messages, communication failures,
+unauthorized action attempts, human interventions, decisions, and duration.
+Experiments A–D and the eight-step tutorial use actual activity/state; no
+arbitrary completion score is invented. Known limits: agents are educational
+simulations, not real spacecraft autonomy; no covariance-based collision
+assessment or operational conjunction authority; no full network flow/RF model;
+comparisons use a short deterministic event sequence and are not exhaustive
+optimizations; live network retrieval and browser visual review were not
+verified in this environment.
+
 ## 5. Constants reference
 
 | Constant | Value | Use |
 | --- | --- | --- |
 | `EARTH_GRAVITATIONAL_PARAMETER_M3_PER_S2` (μ) | 3.986004418 × 10¹⁴ m³/s² | Two-body circular propagation and derived period/speed |
-| `EARTH_MEAN_RADIUS_METERS` (R_E) | 6,371,000 m | Spherical Earth in geodetic transforms and scene scale |
+| `EARTH_MEAN_RADIUS_METERS` | 6,371,000 m | Spherical Earth in geodetic transforms and scene scale |
 | `GMST_DEGREES_AT_J2000` | 280.46061837° | GMST formula |
 | `GMST_DEGREES_PER_DAY` | 360.98564736629° per 86,400 s day | GMST rate |
 | `EARTH_ROTATION_RATE_RAD_PER_SECOND` | ≈ 7.29211586 × 10⁻⁵ rad/s | Frame rotation rate derived from the GMST rate |

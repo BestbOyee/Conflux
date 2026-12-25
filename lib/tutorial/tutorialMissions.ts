@@ -649,7 +649,7 @@ export const TUTORIAL_MISSIONS: readonly TutorialMission[] = [
         instruction:
           "Open the Baseline-relative performance explanation. P compares current served demand with the baseline captured before the disruption.",
         detail:
-          "A score is a snapshot. Baseline-relative performance P = Q_after / Q_baseline compares served throughput after a disruption with the baseline; if baseline Q is zero, P is undefined instead of invented.",
+          "A score is a snapshot. Baseline-relative performance P = served demand after ÷ baseline served demand compares served throughput after a disruption with the baseline; if baseline served demand is zero, P is undefined instead of invented.",
         explanationIds: ["baseline-performance"],
         target: {
           selectors: ["[data-explain-id='baseline-performance']"],

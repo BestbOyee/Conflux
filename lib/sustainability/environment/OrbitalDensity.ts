@@ -4,9 +4,9 @@
  * Density is NOT a visual particle count and NOT a collision probability.
  * It is a transparent count per modeled altitude-shell volume:
  *
- *   mean orbital altitude = semiMajorAxis - 6,371 km
- *   shell volume = (4/3) π ((R_E + h_outer)^3 − (R_E + h_inner)^3)
- *   density = objects in shell / shell volume (objects per million km³)
+ *   mean orbital altitude = semiMajorAxis − 6,371 km
+ *   shell volume = 4π × outer radius³ ÷ 3 − 4π × inner radius³ ÷ 3
+ *   density = objects in shell ÷ shell volume, in objects per million km³
  *
  * Eccentric objects are assigned to the shell containing their mean altitude,
  * not to the time they spend at each radius. Inclination and altitude grids
@@ -49,7 +49,7 @@ export const INCLINATION_BANDS: readonly { minDeg: number; maxDeg: number; label
 );
 
 export const DENSITY_DEFINITION =
-  "Objects per million cubic kilometers in modeled mean-altitude shells: count divided by shell volume (4/3)π[(R_E + h_outer)^3 − (R_E + h_inner)^3], with R_E = 6,371 km. Eccentric objects are counted in the shell of their mean altitude.";
+  "Objects per million cubic kilometers in modeled mean-altitude shells: count divided by shell volume, where shell volume = 4π × outer radius³ ÷ 3 − 4π × inner radius³ ÷ 3 and Earth radius R = 6,371 km. Eccentric objects are counted in the shell of their mean altitude.";
 
 export const DENSITY_LIMITATION =
   "This is an object-count-per-volume indicator from the loaded objects, not a spatial flux model and not a collision probability. Orbital objects are not uniformly distributed inside a shell; eccentric objects cross several shells during an orbit. The loaded catalog is usually a sample, not the complete orbital population.";

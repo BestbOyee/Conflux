@@ -2,12 +2,12 @@
  * Catalog record construction and documented derivation of orbital properties
  * from sourced GP mean elements.
  *
- * Formulas (Keplerian two-body, WGS-84 μ and mean Earth radius):
- *   n = meanMotionRevPerDay × 2π / 86400            [rad/s]
- *   a = (μ / n²)^(1/3)                              [m]
- *   period = 86400 / meanMotionRevPerDay            [s]
- *   apogee altitude = a(1 + e) - R_E
- *   perigee altitude = a(1 - e) - R_E
+ * Formulas (Keplerian two-body, WGS-84 μ and mean Earth radius R):
+ *   n = meanMotionRevPerDay × 2π ÷ 86,400
+ *   a = cube root of μ ÷ n²
+ *   period = 86,400 ÷ meanMotionRevPerDay
+ *   apogee altitude = a + a × e − R
+ *   perigee altitude = a − a × e − R
  *
  * These are labeled CALCULATED. They are not direct measurements and do not
  * describe operational status, communication capability or power.
@@ -162,7 +162,7 @@ export function deriveOrbitalElements(elements: GpElements): DerivedOrbitalEleme
     orbitalPeriodSeconds: periodSeconds,
     orbitClassification,
     formulaNote:
-      "Derived from sourced mean motion and eccentricity with Kepler's third law using μ = 3.986004418e14 m³/s² and mean Earth radius 6,371,000 m (spherical Earth).",
+      "Derived from sourced mean motion and eccentricity with Kepler's third law using μ = 3.986004418e14 m³/s² and mean Earth radius 6,371,000 m on a spherical Earth.",
     label: "CALCULATED",
   };
 }

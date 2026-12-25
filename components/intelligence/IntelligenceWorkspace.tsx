@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
@@ -108,12 +109,19 @@ export function IntelligenceWorkspace() {
                 {report !== null ? `Snapshot T+${report.generatedAtSimSeconds.toFixed(1)}s` : "Analyzing…"}
               </div>
             </div>
+            <Link href="/autonomy" className="cf-btn h-8 text-[11px]">
+              Agent decisions →
+            </Link>
             <button type="button" onClick={openEarthLayers} className="cf-btn h-8 text-[11px]">
               <Globe aria-hidden="true" className="h-3.5 w-3.5" />
               3D intelligence layers
             </button>
           </div>
         </header>
+
+        <p className="mt-2 rounded-md border border-line/70 bg-panel/35 px-2.5 py-1.5 text-[9px] leading-relaxed text-ink-faint">
+          Infrastructure Intelligence computes analytical warnings and recommendations with its own models. Autonomous agents may observe supported simulation warnings but do not duplicate these vulnerability calculations; agent proposals and decisions are recorded separately in Decision Analysis. A recommendation is not an executed action.
+        </p>
 
         {focus !== null ? (
           <section className="mt-3 rounded-lg border border-accent/25 bg-accent/[0.04] px-3.5 py-3">

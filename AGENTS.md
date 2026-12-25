@@ -105,6 +105,11 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 | `app/operations/page.tsx` | Operations Control route (Phase 11) |
 | `app/real-world/page.tsx` | Real-World Space route (Phase 12) |
 | `app/sustainability/page.tsx` | Space Sustainability route (Phase 13): 3D orbital environment and five-section workspace |
+| `app/autonomy/page.tsx` | Autonomous Systems route (Phase 14): five-area workspace with 3D agent network overlay and runtime ticker |
+| `components/autonomy/` | `AutonomyWorkspace`, `AgentNetworkPanel`, `AgentConfigurationPanel`, `MissionCoordinationPanel`, `DecisionAnalysisPanel` (timeline, decision inspector, real SVG coordination graph, audit/adaptation), `AutonomyLaboratoryPanel` (create agent/task, Digital Twin experiments, isolated comparisons, guided experiments, metrics), `TutorialPanel`, `agentUi` |
+| `store/autonomyStore.ts` | Phase 14 active/Digital Twin/isolated runtime orchestration, command ports, agent/task creation, policy/constraints/autonomy updates, approvals/rejections/overrides, comparisons, experiment activity, tutorial state |
+| `types/agents.ts` | Phase 14 agent, observation, candidate, decision, policy, message, task, approval, audit, metrics, comparison, experiment, command-port contracts |
+| `lib/agents/` | Pure deterministic agent system: `core` (catalog, lifecycle, runtime), `observation`, `decisions`, `communication`, `authorization`, `tasks`, `coordination`, `policies`, `evaluation` (metrics, isolated policy comparison, design autonomy), `experiments` (four experiments and tutorial evaluator) |
 | `app/api/real-world/catalog/route.ts` | Server-only catalog API: whitelisted sources, CelesTrak-only whitelisted group queries (active/debris/rocket-bodies and three debris clouds, capped at 300 sampled records with warning), per-source 2 h memory cache, server-only Space-Track credentials, `no-store`, labeled fallback |
 | `components/sustainability/` | `SustainabilityWorkspace` (dominant 3D Earth, overlay overview/layers/time controls/legend, marker-cap note, five-tab aside, UTC playback), `SustainabilityScene` (R3F objects, trajectories, bands, conjunction pair), `EnvironmentPanel` (catalog/density/debris, object inspector/compare, region summaries, debris lab/cascade), `ConjunctionPanel` (screening form/progress/cancel, event list, inspector with relative encounter projection, separation-vs-time, three explanation levels, JSON report export), `AvoidancePanel` (isolated maneuver configuration/evaluation/comparison/saved proposals), `SustainabilityPanel` (scenarios A–D, metrics, comparison, Clean Up Earth's Orbit challenge), `ExperimentsPanel` (four guided experiments, action-based progress), `ui` |
 | `store/sustainabilityStore.ts` | Phase 13 workspace state: real catalog load/adoption (immutable snapshots), isolated hypothetical objects/fragments, filters/layers/selection, async screening job/progress/cancel, inspector series, isolated maneuver proposals, debris events/cascade, sustainability scenario/policy runs, cleanup challenge, experiment activity; no physics in store |
@@ -123,9 +128,9 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 | `components/tutorial/` | `TutorialProvider` (observation bridge and annotated-control click listener), `TutorialOverlay` (spotlight card, pause/exit, progress, mission-complete actions), `AcademyCatalog`, `useAcademyLauncher` (real scenario loading + entry routing) |
 | `components/onboarding/` | Non-blocking, dismissible/reopenable first-time `OnboardingDialog` with three paths: start CONFLUX Academy, open The Missing Satellite sample experiment, or explore independently |
 | `components/ui/` | Shared `StatusBadge`/`LinkStatusBadge`, `ConfirmDialog`, `ToastRegion`, and accessible `Collapsible` disclosure |
-| `components/layout/` | App shell, compact sidebar, header, and ten-workspace navigation plus Academy (including Infrastructure Intelligence, Design Lab, Operations Control, Real-World Space, and Space Sustainability) |
+| `components/layout/` | App shell, compact sidebar, header, and eleven-workspace navigation plus Academy (including Infrastructure Intelligence, Design Lab, Operations Control, Real-World Space, Space Sustainability, and Autonomous Systems) |
 | `components/simulation/` | Viewport-first workspace composition, viewport with docked Layers and Legend/view info, compact controls, timeline, and status metrics |
-| `components/space/` | `EarthScene` (client-only), `Earth`, `SpaceEnvironment`, `SatelliteLayer`, `Satellite`, `OrbitalPath`, `GroundStationLayer`, `GroundStationMarker`, `CommunicationLinkLayer`, `CommunicationLink`, `CoverageLayer`, `PreviewInfrastructureLayer`, `IntelligenceOverlayLayer` (dependency lines, bottleneck halos, coverage weakness points), `satelliteVisuals` (category/plane colours), `networkVisuals` (station/link colours), scene constants |
+| `components/space/` | `EarthScene` (client-only), `Earth`, `SpaceEnvironment`, `SatelliteLayer`, `Satellite`, `OrbitalPath`, `GroundStationLayer`, `GroundStationMarker`, `CommunicationLinkLayer`, `CommunicationLink`, `CoverageLayer`, `PreviewInfrastructureLayer`, `IntelligenceOverlayLayer` (dependency lines, bottleneck halos, coverage weakness points), `AgentOverlayLayer` (agent rings, actual message/coordination lines, selected/alert labels), `satelliteVisuals` (category/plane colours), `networkVisuals` (station/link colours), scene constants |
 | `components/infrastructure/` | `InfrastructurePanel` (scenario selector, Inspect/Manage/Network tabs, selected-object inspector, collapsed Disruptions and analysis; fixed bottom sheet below `lg`), `SatelliteManager` + `SatelliteForm`, `SatelliteInspector` (visible Altitude/Period/Inclination/Active links/link state; orbit/position/editor and power/connections disclosures), `OrbitEditor`, `NetworkInspector` (connectivity status, key stats, visible Connections list; detailed components/nodes disclosure), `GroundStationManager`, `GroundStationInspector`, `GroundStationForm`, `DisruptionPanel`, `EventHistory`, `DisruptionAnalysis`, `LinkInspector` |
 | `lib/simulation/core/SimulationClock.ts` | Deterministic fixed-step clock |
 | `lib/simulation/core/SimulationEngine.ts` | Environment-agnostic engine contract |
@@ -237,6 +242,7 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   `sampleCircularOrbitEci` as the engine).
 - **Phase 7 scenario boundary:** Advanced scenario data lives in `lib/scenarios/advancedScenarios.ts`; schedule/dependency/observation helpers live in `lib/simulation/environment/scenarioRun.ts`; effect aggregation in `environment/effects.ts`; congestion indicators in `environment/orbitalCongestion.ts`. Apply effects only inside the existing engine power/network paths and event processor — never in components or stores. Scheduled events use simulated time and deterministic ids; dependencies that fail cause deterministic skips. User interventions must use existing store actions/engine events and remain distinguishable by `source: "user"` and `scenarioRun.userInterventionEventIds`. Objectives/results must reuse existing metrics and explicit criteria; never add arbitrary scores. Orbital congestion is an indicator only: always keep `collisionRiskModeled: false` and do not fabricate collision probability. Scenario UI reads engine state and evaluates objectives through pure functions; do not bake scenario-specific behavior into generic components beyond registry/flag-driven rendering. Preserve scenario registry baselines and saved configurations (build fresh definitions, never mutate scenario arrays). Congestion thresholds in the interface store are user overrides for indicators/3D only; scenario objectives use scenario-defined thresholds.
 - **Phase 13 sustainability boundary:** Pure logic lives in `lib/sustainability/**` and `types/sustainability.ts` (no React/Next/Zustand/Three imports). Real catalog objects keep Phase 12 SGP4 positions and are never mutated; hypothetical satellites, seeded fragments, post-maneuver trajectories, and hypothetical scenarios use the elliptic two-body Kepler extension in `lib/simulation/space/twoBodyKepler.ts` (never a second SGP4). Classify real objects only from named source metadata or explicit user-import assumptions — never from orbital elements; leave unknown physical properties `null`. Conjunction screening is deterministic geometric screening only: radial broad-phase intervals with documented guard, capped pairs/samples, batch/progress/cancel support, local-minimum + golden-section refinement, identical times for both objects, and records with `operationalAssessment: false`, `uncertaintyAvailable: false`, `collisionProbability: null`, `calculationLabel: "geometric-conjunction-screening"`. Do not describe close approaches as collisions or add collision probability without covariance data. Maneuvers are isolated simplified impulsive RTN Δv or element adjustments with the original catalog record unchanged (`catalogModified: false`); propellant/coverage/budget assumptions stay labeled ASSUMED/CALCULATED and never auto-apply. Debris generation is seeded/deterministic, fragments stay isolated, cascade events trigger only from actual modeled encounters within documented bounds. Long-term sustainability is an annual mean-field accounting model labeled as scenario input, produces no composite score, and reports screening/collision metrics as null unless actual screening/cascade results are supplied. Live network/CelesTrak group status is never claimed without verification; preserve REAL DATA/CALCULATED/SIMULATED/ASSUMED distinctions everywhere.
+- **Phase 14 autonomous systems boundary:** Pure agent logic lives in `lib/agents/**` and `types/agents.ts` (no React/Next/Zustand/Three imports). Agents observe actual `SimulationState`, communicate only over active modeled links with capacity/delay/revalidation handling, and execute only through `AgentCommandPort` using existing simulation events/operations controls. Do not duplicate satellite/station models, bypass the engine, invent telemetry, or claim agents represent real spacecraft autonomy or certified collision avoidance. Authorization is centralized; restricted actions always require approval and unsupported restricted actions never execute. Policy adaptation is bounded, deterministic, reversible, and never changes capabilities or approval rules; do not claim machine learning or neural-network training. Comparisons and Digital Twin experiments run in isolated engines and never modify the active simulation, catalog records, or saved designs. Human controls and overrides must be audited. Formula text is formatted with Unicode subscripts/superscripts and avoids underscores, parentheses, and brackets.
 - **Phase 5 analysis boundary:** Keep all analytical/optimization logic in
   `lib/simulation/analysis/**` and `lib/simulation/optimization/**` (pure; no
   React/Next/Zustand/Three imports). Clone `InfrastructureConfiguration` before
@@ -338,6 +344,14 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   Kepler propagation (`lib/simulation/space/twoBodyKepler.ts`). See
   `docs/SPACE_SUSTAINABILITY.md` and `docs/SIMULATION_MODELS.md` §4.10 for
   conjunction, maneuver, debris, and long-term model assumptions.
+- **Phase 14 agents:** deterministic simulated agents run on simulated-time
+  intervals and observe the same `SimulationState`. They use no generative AI,
+  trained machine learning, covariance-based collision assessment, or real
+  spacecraft telemetry. Communication uses BFS routing over active modeled links
+  with reserved capacity, hop delay, duplicate rejection, and delivery-time
+  revalidation. Default decision interval is 5 s, action cooldown 20 s, and
+  message hop delay 2 s. See `docs/AUTONOMOUS_SYSTEMS.md` and
+  `docs/SIMULATION_MODELS.md` §4.11.
 - **Orbital model (Phase 2):** circular two-body orbits only
   (`eccentricity === 0`); analytic ECI position and velocity from Keplerian
   elements with μ = 3.986004418 × 10¹⁴ m³/s². Elliptical orbits throw
@@ -365,10 +379,11 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   range, and 800 Mbps capacity each.
 - **Visibility and obstruction:** satellite-ground visibility checks operational
   status, geodetic ECI station position and local radial up, elevation ≥ 0,
-  elevation ≥ station minimum, line-of-sight segment versus spherical Earth
-  (closest approach < R_E − 1 mm blocks), and distance ≤ min(station range,
-  satellite range). Inter-satellite links use the same ECI positions and segment
-  test with distance ≤ min(two satellite ranges). Tangency is clear.
+  elevation ≥ station minimum, line-of-sight segment versus spherical Earth,
+  closest approach < R − 1 mm blocks, and distance ≤ the smaller of station
+  range and satellite range. Inter-satellite links use the same ECI positions
+  and segment test with distance ≤ the smaller of the two satellite ranges.
+  Tangency is clear.
 - **Dynamic network:** at each scheduled rebuild (default every 1 s of simulated
   time) and immediately after accepted events, all satellite-ground pairs and
   (when enabled) all satellite-satellite pairs are evaluated, links are rebuilt
@@ -378,10 +393,10 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   from graph edges/allocations, and persist across visibility rebuilds until
   `COMMUNICATION_RESTORED`. Restoration respects current geometry and endpoint
   availability.
-- **Capacity and demand:** link capacity = min(endpoint capacities). Default
+- **Capacity and demand:** link capacity = smaller endpoint capacity. Default
   offered demand is 120 Mbps satellite-ground / 30 Mbps inter-satellite; explicit
   node demand overrides (`demandByNodeKey`, Mbps) make an active link offer
-  `max(explicit endpoint demand)` (explicit 0 respected). Allocation runs locally
+  largest explicit endpoint demand, with explicit 0 respected. Allocation runs locally
   on each active link in deterministic link-id order, capped by link and remaining
   node capacity. Unserved demand, overloaded link/node counts, remaining
   capacity, and utilization are computed. Overload never auto-fails endpoints.
@@ -389,7 +404,7 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   values, not measured bandwidth or routing.
 - **Power:** each satellite has capacity/current Wh, consumption/generation W,
   and an operational threshold. Available satellites change energy by
-  `(generation − consumption) × dt / 3600`, clamped to [0, capacity]; offline
+  `ΔE = net power rate × dt ÷ 3,600`, clamped between 0 and capacity; offline
   satellites do not drain/generate. Strictly below threshold triggers automatic
   `POWER_DEPLETED` (offline, 0 Wh). Manual power changes below/above threshold
   queue depletion/restoration. Defaults: 240 W consumption, 150 W generation,
@@ -459,9 +474,11 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
   events to a fixed step; `ScenarioTimeline` stays read-only.
 - **Phase 5 analytics (implemented):** separate resilience dimensions
   (availability, connectivity, capacity/demand, geographic coverage), composite
-  score `R = 100(w_a A + w_c C + w_g G + w_b B)` with 0.25 neutral defaults and
-  explicit missing-metric handling, separate baseline-relative performance
-  `P = Q_after / Q_baseline` with zero-baseline handling, geographic coverage
+  score `R = 100 × Σ wᵢxᵢ`, where xᵢ are availability, connectivity, coverage,
+  and demand served, with 0.25 neutral defaults and explicit missing-metric
+  handling, separate baseline-relative performance
+  `P = served demand after ÷ baseline served demand` with zero-baseline
+  handling, geographic coverage
   sample grids (default 15°, explicit minimum elevation, spherical LOS) for
   global/regions/custom areas, Tarjan articulation points and non-mutating
   hypothetical node removal, deterministic greedy optimization under simulated

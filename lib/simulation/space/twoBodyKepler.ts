@@ -366,7 +366,7 @@ export function derivedOrbitalElementsFromKeplerian(orbit: KeplerianState): Deri
       perigeeAltitudeMeters: summary.perigeeAltitudeMeters,
       eccentricity: summary.eccentricity,
     }),
-    formulaNote: `CALCULATED from an osculating two-body state at epoch with μ = ${MU} m³/s², period = 2π√(a³/μ) = ${meanMotionRevPerDay.toFixed(5)} rev/day, spherical Earth radius 6,371 km.`,
+    formulaNote: `CALCULATED from an osculating two-body state at epoch with μ = ${MU} m³/s², period = 2π√a³ ÷ √μ = ${meanMotionRevPerDay.toFixed(5)} rev/day, spherical Earth radius 6,371 km.`,
     label: "CALCULATED",
   };
 }

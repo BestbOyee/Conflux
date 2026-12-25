@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bot,
   ChartNoAxesCombined,
   DraftingCompass,
   RadioTower,
@@ -39,6 +40,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { mode: "design", href: "/design", label: "Design Lab", icon: DraftingCompass },
   { mode: "real-world", href: "/real-world", label: "Real-World Space", icon: Globe2 },
   { mode: "sustainability", href: "/sustainability", label: "Space Sustainability", icon: Leaf },
+  { mode: "autonomy", href: "/autonomy", label: "Autonomous Systems", icon: Bot },
 ];
 
 interface NavigationProps {
@@ -70,6 +72,9 @@ export function Navigation({ onNavigate }: NavigationProps) {
     }
     if (item.mode === "sustainability") {
       return pathname === "/sustainability" || pathname.startsWith("/sustainability/");
+    }
+    if (item.mode === "autonomy") {
+      return pathname === "/autonomy" || pathname.startsWith("/autonomy/");
     }
     if (item.mode === "simulation" || item.mode === "infrastructure") {
       if (pathname !== "/simulation") return false;

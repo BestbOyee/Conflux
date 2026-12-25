@@ -12,7 +12,7 @@ failures, coverage, and resilience.
 The platform is built as a real simulation application, not an animated mockup.
 Every value shown to a user must come from a documented computational model.
 
-## Current status — Phase 13 (Space Sustainability, Orbital Debris, and Conjunction Analysis)
+## Current status — Phase 14 (Autonomous Space Systems, Multi-Agent Coordination, and Intelligent Mission Control)
 
 Phases 1–9 are complete: architecture/clock/Earth view, orbital mechanics,
 ground stations/visibility/dynamic network, typed disruptions/cascades with
@@ -68,7 +68,34 @@ covariance, so results are explicitly geometric screening, never collision
 probability or operational assessment. See
 [`docs/SPACE_SUSTAINABILITY.md`](docs/SPACE_SUSTAINABILITY.md).
 
+Phase 14 adds **Autonomous Systems** at `/autonomy`: six deterministic agent
+types with an observation, state-estimation, candidate-action, policy-selection,
+authorization, execution, and evaluation cycle; rule-based, priority-based,
+utility-based, and cooperative policies; typed messages routed over active
+modeled links with capacity, delay, disconnect, duplicate, and revalidation
+handling; capability-checked dependency-aware tasks; deterministic conflict
+resolution with exclusive target reservations; four bounded autonomy levels with
+centralized approvals, pause/disable/override controls, and audit history;
+bounded reversible policy adaptation that is explicitly not machine learning;
+isolated identical-condition policy/strategy comparisons; four guided
+experiments and an eight-step tutorial; and integrations across Simulation, 3D
+Earth, Operations Control, Analytics, Design Lab, Digital Twin, Sustainability,
+Intelligence, and Academy. See
+[`docs/AUTONOMOUS_SYSTEMS.md`](docs/AUTONOMOUS_SYSTEMS.md).
+
 ### Working now
+
+- **Autonomous Systems (`/autonomy`)**: dominant 3D Earth with actual agent
+  rings, message/coordination lines, and selected/alert labels; compact runtime
+  overview; tabs for Agent Network, Agent Configuration, Mission Coordination,
+  Decision Analysis, and Autonomy Laboratory; contextual agent inspector;
+  complete decision history with candidate scoring and constraints; SVG
+  coordination graph from real relationships/messages; pending approvals,
+  pause/disable/override controls, audit log, policy comparisons, four guided
+  experiments, and a tutorial driven by actual interactions. Agent logic is pure
+  TypeScript under `lib/agents/**`; simulated agents are educational models, not
+  real spacecraft autonomy or certified collision avoidance. See
+  [`docs/AUTONOMOUS_SYSTEMS.md`](docs/AUTONOMOUS_SYSTEMS.md).
 
 - **Space Sustainability (`/sustainability`)**: dominant 3D Earth with real
   catalog objects, hypothetical objects and simulated fragments, layer toggles,
@@ -333,11 +360,12 @@ probability or operational assessment. See
   with live simulated UTC, mobile drawer, responsive workspace.
 - **Resilience overview and score**: separate availability, network
   connectivity, capacity/demand, and geographic coverage dimensions;
-  CONFLUX-defined `R = 100(w_a A + w_c C + w_g G + w_b B)` with 0.25 neutral
-  default weights, immediate recalculation when weights change, visible
-  component contributions, explicit handling of missing metrics, and a separate
-  baseline-relative performance ratio `P = Q_after / Q_baseline` with
-  zero-baseline handling.
+  CONFLUX-defined `R = 100 × Σ wᵢxᵢ`, where xᵢ are availability, connectivity,
+  coverage, and demand served, with 0.25 neutral default weights, immediate
+  recalculation when weights change, visible component contributions, explicit
+  handling of missing metrics, and a separate baseline-relative performance
+  ratio `P = served demand after ÷ baseline served demand` with zero-baseline
+  handling.
 - **Geographic coverage sampling**: deterministic lat/lon grid points evaluated
   with satellite altitude/position, explicit minimum elevation, and spherical
   Earth line-of-sight; geometric visibility, operational coverage, and
@@ -457,6 +485,7 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 | --- | --- |
 | `/` | Redirects to `/simulation` |
 | `/simulation` | Primary workspace: 3D Earth, nineteen visualization layers, satellites, ground stations, active/failed links, simulation controls, timeline, Inspect/Manage/Network context panel, satellite and station management, disruption workflow, event history, scenario selector, and the advanced Scenario panel |
+| `/autonomy` | Autonomous Systems: 3D agent network overlay, compact runtime overview, Agent Network, Agent Configuration, Mission Coordination, Decision Analysis, and Autonomy Laboratory; inspector, approvals, audit, policy comparison, experiments, and tutorial |
 | `/operations` | Operations Control: dominant 3D viewport, six-metric overview, and tabs for missions, schedule/timeline, assets, maintenance, communication resources, decision support, operational analytics, and guided operations challenges |
 | `/real-world` | Real-World Space: satellite catalog with SGP4 propagation, 3D tracking and orbit paths, provenance/freshness, observer pass prediction, orbital analytics, design comparison, Digital Twin Mode, four guided experiments, and a first-time introduction |
 | `/sustainability` | Space Sustainability: 3D orbital environment with real and clearly labeled hypothetical objects, object inspector/compare, region/density analysis, geometric conjunction screening and inspector, isolated Collision Avoidance Laboratory, seeded debris lab, long-term sustainability scenarios/policies, Clean Up Earth's Orbit challenge, and four guided experiments |
@@ -568,7 +597,7 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 ## Project structure
 
 ```text
-app/                          Next.js routes (/, /simulation, /experiments, /analytics, /intelligence, /design, /operations, /real-world, /academy) and server API route app/api/real-world/catalog
+app/                          Next.js routes (/, /simulation, /experiments, /analytics, /intelligence, /design, /operations, /real-world, /sustainability, /autonomy, /academy) and server API route app/api/real-world/catalog
 components/
   layout/                     AppShell, Sidebar, Navigation, Header, ModuleNotice
   education/                  ExplanationButton, ExplanationDialog, WhatAmILookingAt
@@ -579,8 +608,8 @@ components/
                               Satellite, OrbitalPath, GroundStationLayer,
                               GroundStationMarker, CommunicationLinkLayer,
                               CommunicationLink, CoverageLayer, PreviewInfrastructureLayer,
-                              IntelligenceOverlayLayer, satelliteVisuals,
-                              networkVisuals, sceneConstants
+                              IntelligenceOverlayLayer, AgentOverlayLayer,
+                              satelliteVisuals, networkVisuals, sceneConstants
   infrastructure/             InfrastructurePanel, SatelliteManager, SatelliteForm,
                               SatelliteInspector, OrbitEditor, GroundStationInspector,
                               GroundStationManager, GroundStationForm, NetworkInspector,
@@ -605,6 +634,10 @@ components/
                               AnalyticsPanel, ComparePanel, DigitalTwinScene,
                               DigitalTwinPanel, ExperimentsPanel, SourcePanel,
                               RealWorldIntro, ui (shared labels/format helpers)
+  autonomy/                   AutonomyWorkspace, AgentNetworkPanel,
+                              AgentConfigurationPanel, MissionCoordinationPanel,
+                              DecisionAnalysisPanel, AutonomyLaboratoryPanel,
+                              TutorialPanel, agentUi
   experiments/                ExperimentCatalog, ExperimentRibbon
   scenarios/                  ScenarioPanel, ScenarioTimeline, CongestionOverview
   onboarding/                 OnboardingDialog (non-modal, three starting paths)
@@ -630,6 +663,9 @@ lib/
                               designDisruptions, designOptimizer, designComparison,
                               designChallenges
     shared/                   constants, random, units, validation, type re-exports
+  agents/                     core (AgentCatalog, AgentLifecycle, AgentRuntime),
+                              observation, decisions, communication, authorization,
+                              tasks, coordination, policies, evaluation, experiments
   scenarios/                  demonstrationConstellation, globalGroundNetwork,
                               disruptionExperiments, resilienceExperiment,
                               advancedScenarios, scenarioEvaluation,
@@ -659,14 +695,15 @@ workers/                      optimization.worker.ts, designEvaluation.worker.ts
 store/                        simulationStore (clock + orchestrator + scenario),
                               interfaceStore, scenarioStore, analyticsStore,
                               feedbackStore, tutorialStore, designStore,
-                              operationsStore, realWorldStore
+                              operationsStore, realWorldStore, autonomyStore
 hooks/                        useSimulationClock, useSimulation, useSelectedEntity,
                               useIntelligenceReport, useDesignEvaluation,
                               useDesignOptimization, useClientReady
 types/                        space, network, simulation, scenarios, analysis,
-                              intelligence, design, operations, realWorld, interface
+                              intelligence, design, operations, realWorld, agents, interface
 tests/                        Vitest suites
-docs/                         Architecture, models, roadmap, decisions, UX audit
+docs/                         Architecture, models, roadmap, decisions, UX audit,
+                              autonomous systems, operations, real world, sustainability
 public/assets/earth/          Local Earth textures + ATTRIBUTION.md
 ```
 
@@ -787,6 +824,9 @@ npm test
 
 | Suite | Coverage |
 | --- | --- |
+| `tests/agentsCore.test.ts` | Phase 14 lifecycle validation, agent catalog capabilities, utility formula/scoring/explanations, autonomy authorization rules, deterministic decisions, constraints, bounded/reversible adaptation, task dependencies/completion, isolated policy/strategy comparisons, experiments/tutorial, and Design Lab autonomy isolation |
+| `tests/agentsCoordination.test.ts` | Phase 14 modeled-link routing, capacity reservation, duplicates, delays, disconnected routes, delivery revalidation, capability-only task assignment, deterministic conflict resolution, approvals/rejections/overrides, pause/disable autonomy, and disruption recovery through real engine events |
+| `tests/agentsStoreIntegration.test.ts` | Phase 14 store initialization from active simulation, operations activation, saved design storage preservation, agent creation/config/policy updates, simulation start, and activity tracking |
 | `tests/simulationClock.test.ts` | Defaults, option validation, pausing, accumulation, float boundaries, speed changes, clamping, backlog cap, manual stepping, reset, deterministic slicing, immutable snapshots |
 | `tests/coordinateTransforms.test.ts` | Unit helpers, geodetic ↔ ECEF round trips, cardinal points, GMST value and rate, sidereal day, ECI ↔ ECEF rotation, ECI → geodetic, scene mapping, Earth mesh rotation consistency |
 | `tests/orbitalMechanics.test.ts` | Period, mean motion, circular speed, geometry, invariants, periodicity, analytic time independence, elliptical rejection, path sampling, plane keys, altitude conversion, validated orbit configuration |
@@ -871,8 +911,17 @@ npm test
   optional removal; it excludes spatial propagation, density-derived collisions
   and mission dynamics and produces no composite score. See
   [`docs/SPACE_SUSTAINABILITY.md`](docs/SPACE_SUSTAINABILITY.md).
+- **Autonomous systems are deterministic educational simulations.** Agents
+  observe actual `SimulationState`, communicate only over modeled active links,
+  and execute only supported simulation/operations actions through centralized
+  authorization. They do not represent real spacecraft autonomy or certified
+  collision avoidance. Policies and comparisons use deterministic rules and
+  transparent arithmetic, not generative AI or trained machine learning; policy
+  adaptation is a bounded reversible weight adjustment and cannot broaden an
+  agent's capability or approval rules. See
+  [`docs/AUTONOMOUS_SYSTEMS.md`](docs/AUTONOMOUS_SYSTEMS.md).
 
-Current result: **54 files, 501 tests, all passing.**
+Current result: **57 files, 526 tests, all passing.**
 
 ## Documentation
 
@@ -894,6 +943,11 @@ Current result: **54 files, 501 tests, all passing.**
   and closest-approach methodology, frames, maneuver model, fragmentation,
   long-term model, Clean Up Earth's Orbit challenge, integration, tests, and
   limitations.
+- [`docs/AUTONOMOUS_SYSTEMS.md`](docs/AUTONOMOUS_SYSTEMS.md) — Phase 14 agent
+  architecture, lifecycle, observation/state estimation, deterministic decision
+  engine, policy formulas, communication routing, tasks, coordination and
+  conflict resolution, autonomy levels/authorization, bounded adaptation,
+  comparisons/experiments, integrations, performance, limitations, and testing.
 - [`docs/SCENARIOS.md`](docs/SCENARIOS.md) — Phase 7/8 scenario reference (including The Hidden Bottleneck),
   disruption-model assumptions/limitations, objectives/results, and how to add
   registered scenarios.
@@ -920,10 +974,10 @@ prefix. No paid API or external runtime asset host is required.
 
 ## Next development phase
 
-With Phase 13 complete, suggested next priorities (Phase 14) are persisted
-catalog snapshots/workspace scenarios with provenance, reusable covariance-aware
-conjunction research datasets for teaching while clearly separating them from
-real operational feeds, Web Worker offloading for large conjunction screens,
-richer 3D density/region overlays and large-catalog pagination/virtualization,
-and broader automated accessibility/browser checks. See
+With Phase 14 complete, suggested next priorities (Phase 15) are persisted
+mission-autonomy scenarios and shareable policy presets with provenance,
+Web Worker offloading for larger agent populations and route searches, deeper
+human-in-the-loop operations handoffs with explicit approval queues, richer
+browser accessibility and visual checks, and further live-network verification
+when external connectivity is available. See
 [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).

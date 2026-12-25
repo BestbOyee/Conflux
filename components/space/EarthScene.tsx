@@ -15,6 +15,7 @@ import { EnvironmentalEffectsLayer } from "./EnvironmentalEffectsLayer";
 import { GroundStationLayer } from "./GroundStationLayer";
 import { IntelligenceOverlayLayer } from "./IntelligenceOverlayLayer";
 import { PreviewInfrastructureLayer } from "./PreviewInfrastructureLayer";
+import { AgentOverlayLayer } from "./AgentOverlayLayer";
 import { SatelliteLayer } from "./SatelliteLayer";
 import { SpaceEnvironment } from "./SpaceEnvironment";
 import { SCENE_CAMERA_POSITION } from "./sceneConstants";
@@ -163,6 +164,7 @@ export default function EarthScene() {
       <SatelliteLayer intelligenceReport={intelligenceReport} />
       <IntelligenceOverlayLayer report={intelligenceReport} />
       <PreviewInfrastructureLayer />
+      <AgentOverlayLayer />
 
       <OrbitControls
         ref={controlsRef}

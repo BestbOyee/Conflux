@@ -240,7 +240,7 @@ describe("criticality, centrality, articulation points, and bridges", () => {
       0.2 * linkAssessment.removal.allocatedDemandLossFraction +
       0.15 * (linkAssessment.isBridge ? 1 : 0);
     expect(linkAssessment.criticalityScore).toBeCloseTo(linkScore, 2);
-    expect(assessment.formula).toContain("0.35×removalConsequence");
+    expect(assessment.formula).toContain("0.35 × removalConsequence");
     expect(assessment.normalization).toContain("Brandes");
   });
 

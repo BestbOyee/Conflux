@@ -7,9 +7,9 @@
  * standard gravitational parameter mu = 3.986004418e14 m^3/s^2. For a circular
  * orbit of radius r from Earth's center:
  *
- *   angular rate:  n = sqrt(mu / r^3)        (rad/s)
- *   orbital period: T = 2*pi * sqrt(r^3 / mu) (s)
- *   orbital speed:  v = sqrt(mu / r)          (m/s)
+ *   angular rate:  n = √μ ÷ √r³             rad/s
+ *   orbital period: T = 2π × √r³ ÷ √μ       s
+ *   orbital speed:  v = √μ ÷ √r             m/s
  *
  * Position and velocity are analytic functions of absolute time, so they do not
  * depend on how simulation time is stepped. No drag, J2 oblateness, third-body
@@ -70,7 +70,7 @@ const MU = EARTH_GRAVITATIONAL_PARAMETER_M3_PER_S2;
 
 /**
  * Convert an altitude above Earth's mean surface to an orbital radius measured
- * from Earth's center: r = R_E + h. Meters. Throws RangeError if the altitude
+ * from Earth's center: r = R + h. Meters. Throws RangeError if the altitude
  * is not a finite positive value.
  */
 export function altitudeToOrbitalRadiusMeters(altitudeMeters: number): number {
@@ -83,7 +83,7 @@ export function altitudeToOrbitalRadiusMeters(altitudeMeters: number): number {
 
 /**
  * Convert an orbital radius from Earth's center to altitude above Earth's mean
- * surface: h = r - R_E. Meters. Requires a radius above Earth's mean radius.
+ * surface: h = r − R. Meters. Requires a radius above Earth's mean radius.
  */
 export function orbitalRadiusToAltitudeMeters(orbitalRadiusMeters: number): number {
   assertFiniteNumber(orbitalRadiusMeters, "orbitalRadiusMeters");
@@ -95,7 +95,7 @@ export function orbitalRadiusToAltitudeMeters(orbitalRadiusMeters: number): numb
 
 /**
  * Orbital period for a Keplerian orbit with the given semi-major axis.
- * T = 2*pi * sqrt(a^3 / mu). Seconds.
+ * T = 2π × √a³ ÷ √μ. Seconds.
  */
 export function computeOrbitalPeriodSeconds(semiMajorAxisMeters: number): number {
   assertFinitePositive(semiMajorAxisMeters, "semiMajorAxisMeters");
@@ -103,7 +103,7 @@ export function computeOrbitalPeriodSeconds(semiMajorAxisMeters: number): number
 }
 
 /**
- * Mean motion n = sqrt(mu / a^3). Radians per second.
+ * Mean motion n = √μ ÷ √a³. Radians per second.
  * For a circular orbit this equals the orbital angular rate.
  */
 export function computeMeanMotionRadPerSecond(semiMajorAxisMeters: number): number {
@@ -112,7 +112,7 @@ export function computeMeanMotionRadPerSecond(semiMajorAxisMeters: number): numb
 }
 
 /**
- * Speed of a body on a circular orbit of the given radius: v = sqrt(mu / r).
+ * Speed of a body on a circular orbit of the given radius: v = √μ ÷ √r.
  * For the circular orbits supported in Phase 2, the radius equals the
  * semi-major axis. Meters per second.
  */

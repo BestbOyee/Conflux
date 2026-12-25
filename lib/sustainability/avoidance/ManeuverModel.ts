@@ -54,7 +54,7 @@ export const MANEUVER_LIMITATIONS: readonly string[] = [
 
 export const MANEUVER_NOTES = {
   impulse:
-    "Impulsive RTN maneuver: velocity change is applied at the maneuver time as Δv = Δv_R·r̂ + Δv_T·t̂ + Δv_N·n̂, where r̂ is radial, n̂ is orbit normal and t̂ = n̂ × r̂ is along-track. The new state is propagated with the elliptic two-body Kepler model.",
+    "Impulsive RTN maneuver: velocity change is applied at the maneuver time as Δv = radial Δv × r̂ + along-track Δv × t̂ + normal Δv × n̂, where r̂ is radial, n̂ is orbit normal and t̂ = n̂ × r̂ is along-track. The new state is propagated with the elliptic two-body Kepler model.",
   element:
     "Element adjustment: changes are applied instantaneously to the osculating semi-major axis, eccentricity and inclination at the maneuver time. The resulting state is propagated with the elliptic two-body Kepler model. This is a simplified element edit, not a transfer-orbit design.",
 } as const;

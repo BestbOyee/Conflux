@@ -905,7 +905,7 @@ function DensityTab() {
         </p>
       </SectionCard>
 
-      <SectionCard title="Altitude distribution (defined shells)" subtitle="Shell volume is (4/3)π(r_outer³ − r_inner³). Density is object count per shell volume, not spatial flux.">
+      <SectionCard title="Altitude distribution (defined shells)" subtitle="Shell volume = 4π × outer radius³ ÷ 3 − 4π × inner radius³ ÷ 3. Density is object count per shell volume, not spatial flux.">
         <div className="max-h-[260px] overflow-auto">
           <table className="w-full min-w-[330px] border-collapse text-[9px]">
             <thead className="sticky top-0 bg-abyss">

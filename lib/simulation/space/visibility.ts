@@ -12,7 +12,7 @@
  * segment to Earth's center. A segment whose closest approach is less than the
  * Earth radius intersects the solid body. A tangent (closest approach equal to
  * the radius) is treated as clear. Station elevation is included because the
- * station position is R_E + elevation.
+ * station position is R + elevation.
  *
  * Status precedence for satellite-ground pairs:
  *   1. invalid position
@@ -103,7 +103,7 @@ export function minimumDistanceToEarthCenterMeters(a: Vec3, b: Vec3): number {
 
 /**
  * True when the straight segment between two ECI points passes through the
- * spherical Earth. A tangent segment (closest approach equal to R_E within
+ * spherical Earth. A tangent segment (closest approach equal to R within
  * numerical tolerance) is not obstructed.
  */
 export function isLineOfSightBlockedByEarth(a: Vec3, b: Vec3): boolean {

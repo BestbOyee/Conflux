@@ -13,9 +13,9 @@
  *
  * Composite score (CONFLUX analytical metric, not a universal standard):
  *
- *   R = 100 * (w_a * A + w_c * C + w_g * G + w_b * B)
+ *   R = 100 × Σ wᵢ xᵢ, where xᵢ are availability, connectivity, coverage, and served demand
  *
- * All components are normalized to [0, 1]. Weights must be finite,
+ * All components are normalized from 0 to 1. Weights must be finite,
  * non-negative, and sum to 1 within 1e-6. If a component is not measurable the
  * score is null and the missing component is reported instead of using zero.
  */
@@ -694,8 +694,8 @@ export function calculateResilienceAssessmentAt(
 // ---------------------------------------------------------------------------
 
 /**
- * Baseline-relative performance P = Q_after / Q_baseline.
- * Q is allocated (served) demand throughput in Mbps. If Q_baseline is zero the
+ * Baseline-relative performance P = served demand after ÷ baseline served demand.
+ * Served demand is allocated demand throughput in Mbps. If baseline served demand is zero the
  * ratio is undefined and returned as null with an explicit reason.
  */
 export function calculateBaselinePerformanceRatio(

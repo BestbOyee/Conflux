@@ -69,7 +69,7 @@ export const SUSTAINABILITY_METRIC_DEFINITIONS: readonly SustainabilityMetricDef
     id: "population-growth-percent",
     label: "Population growth",
     unit: "%",
-    definition: "(Final total − initial total) ÷ initial total × 100. Null when the initial population is zero.",
+    definition: "Final total − initial total, divided by initial total × 100. Null when the initial population is zero.",
     limitation: "Can be dominated by the hypothetical starting counts; not a real-world growth rate.",
   },
   {

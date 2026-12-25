@@ -54,7 +54,7 @@ export interface CapacityAllocation {
   offeredDemandMbps: number;
   allocatedDemandMbps: number;
   unservedDemandMbps: number;
-  /** Allocated demand divided by link capacity, in [0, 1]. */
+  /** Allocated demand divided by link capacity, from 0 to 1. */
   utilization: number;
   remainingCapacityMbps: number;
   /** Phase 11 breakdown by demand priority, present only for operations allocation. */

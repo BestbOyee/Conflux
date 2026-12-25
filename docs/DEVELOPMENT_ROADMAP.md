@@ -1,6 +1,6 @@
 # CONFLUX Development Roadmap
 
-Last updated: 2026-12-24 (Phase 13 complete).
+Last updated: 2026-12-24 (Phase 14 complete).
 
 The roadmap follows the phase order defined for the project. A phase is complete
 only when its behavior is implemented, tested, documented, and runnable.
@@ -22,6 +22,7 @@ only when its behavior is implemented, tested, documented, and runnable.
 | 11 | Space infrastructure operations, mission planning, dynamic resource management, guided operations challenges | **Complete** |
 | 12 | Real-world space data integration, satellite tracking, pass prediction, comparison, Digital Twin | **Complete** |
 | 13 | Space sustainability, orbital debris, conjunction analysis, avoidance lab, long-term modeling | **Complete** |
+| 14 | Autonomous space systems, multi-agent coordination, intelligent mission control, decision policies, human oversight | **Complete** |
 
 ## Phase 1 — Architecture and foundation (complete)
 
@@ -69,9 +70,9 @@ work end to end.
 Completed:
 
 - [x] `lib/simulation/space/orbitalMechanics.ts`: circular two-body propagation
-  (`T = 2π sqrt(r³/μ)`, `n = sqrt(μ/r³)`, `v = sqrt(μ/r)`), ECI position and
-  velocity from Keplerian elements (`Rz(RAAN) · Rx(i)` with argument of
-  latitude), altitude ↔ orbital-radius conversion
+  (`T = 2π√r³ ÷ √μ`, `n = √μ ÷ √r³`, `v = √μ ÷ √r`), ECI position and
+  velocity from Keplerian elements rotated by RAAN and inclination with
+  argument of latitude, altitude ↔ orbital-radius conversion
   (`altitudeToOrbitalRadiusMeters`, `orbitalRadiusToAltitudeMeters`), validated
   orbit configuration (`createConfiguredCircularOrbit`, altitude 160–100,000 km,
   inclination 0–180°, normalized RAAN and mean anomaly), elliptical orbits
@@ -170,7 +171,7 @@ Completed:
   reachability, reachable stations/satellites, connectivity checks, and
   latency-weighted Dijkstra shortest paths.
 - [x] `lib/simulation/network/capacity.ts`: simplified link capacity =
-  min(endpoint capacities), deterministic offered-demand allocation (120 Mbps
+  smaller endpoint capacity, deterministic offered-demand allocation (120 Mbps
   sat-ground, 30 Mbps inter-sat), remaining node capacity constraints,
   utilization, remaining capacity, speed-of-light one-way latency.
 - [x] `lib/simulation/network/networkModel.ts`: pair evaluation, active link
@@ -320,10 +321,12 @@ Completed:
 - [x] Pure resilience analysis module (`lib/simulation/analysis/**`, types in
   `types/analysis.ts`): separate availability, connectivity, capacity/demand, and
   geographic coverage dimensions; explicit `null` for missing/zero-denominator
-  metrics; composite score `R = 100(w_a A + w_c C + w_g G + w_b B)` with 0.25
-  neutral default weights, validation, proportional normalization, and visible
-  component contributions; separate baseline-relative performance
-  `P = Q_after / Q_baseline` with explicit zero-baseline handling.
+  metrics; composite score `R = 100 × Σ wᵢxᵢ`, where xᵢ are availability,
+  connectivity, coverage, and demand served, with 0.25 neutral default weights,
+  validation, proportional normalization, and visible component contributions;
+  separate baseline-relative performance
+  `P = served demand after ÷ baseline served demand` with explicit zero-baseline
+  handling.
 - [x] Geographic coverage sampling on a deterministic lat/lon grid with explicit
   minimum elevation and spherical line-of-sight via
   `evaluateGeodeticPointVisibility`; geometric, operational, and
@@ -871,6 +874,21 @@ Completed:
 - [x] **Tests and documentation:** four new test files (26 tests) covering environment/classification/density, analytic conjunction reference/determinism/broad phase/report, maneuvers/catalog immutability, seeded debris/impact/cascade, scenarios/policies/cleanup/experiments, injected-fetch group ingestion, and store workflow — total 54 files, 501 tests passing. Added `docs/SPACE_SUSTAINABILITY.md`; updated `README.md`, `AGENTS.md`, `docs/ARCHITECTURE.md` §6.8, `docs/SIMULATION_MODELS.md` §4.10, `docs/DECISIONS.md`, `docs/REAL_WORLD_SPACE.md`, and this roadmap.
 - [x] **Final validation/build:** `npm run typecheck && npm run lint && npm test && npm run build` passed — 0 TypeScript errors, 0 ESLint errors/warnings, 54 test files / 501 tests passing, production build compiled with `/sustainability` prerendered. Live CelesTrak network access was not verified in this environment. No browser/visual screenshot check was run in this pass.
 - Known Phase 13 limits: public GP data has no covariance/uncertainty, so screening is geometric only with no collision probability and is not operational assessment; TEME is treated as ECI without J2000/GCRF rotation; two-body propagation omits perturbations and SGP4-vs-two-body differences affect maneuver deltas; fragmentation/size/cascade radius and resource costs are simplified ASSUMED models; long-term model is annual mean-field expected-value accounting with no spatial propagation or density-derived collisions and is not a forecast; group responses capped at 300 sampled records; bundled snapshot has no debris; 3D markers/trajectories are capped for performance while calculations use all filtered objects; live provider network availability was not verified.
+
+## Phase 14 — Autonomous Space Systems, Multi-Agent Coordination, and Intelligent Mission Control (complete)
+
+- [x] **Reusable agent architecture:** pure `lib/agents/**` with typed contracts in `types/agents.ts`; six agent types with fixed capabilities; deterministic lifecycle validation; observation from actual `SimulationState`; modular state estimator, candidate generation/validation, policy selection, authorization, conflict resolution, execution through `AgentCommandPort`, and post-action evaluation; no agent logic in React.
+- [x] **Decision engine and transparency:** rule-based, priority-based, utility-based `U = w₁P + w₂R + w₃C − w₄K`, and cooperative policies; normalized utility scoring, risk penalty, cooperative bonus; every decision records trigger, observations, candidates, feasibility, constraints, scores, selection reason, expected/actual result, authorization, and execution ids.
+- [x] **Communication and coordination:** typed messages routed by deterministic BFS over active modeled links; global control node linked only to operational ground stations; capacity reservation, hop delay, duplicate rejection, disconnection failure, and delivery-time route revalidation; conflict resolver sorts by priority/risk/agent/target and reserves exclusive targets per cycle.
+- [x] **Tasks and disruption response:** validated task states/transitions, dependency cycle/blocker checks, capability/reachability/workload assignment, completion from actual state; disruption observations and response for satellite/station/link/power/overload/demand/weather/congestion/maintenance conditions using existing events; supported recovery only; cascading behavior from changed state.
+- [x] **Autonomy levels and human oversight:** Levels 1–4 Monitoring Only, Recommendation, Supervised Autonomy, and Constrained Autonomy; centralized authorization; approval queue; restricted actions always require approval and unsupported restricted actions never execute; human approve/reject/override, per-agent and global pause/resume, disable autonomy, configurable approval requirements, and complete audit history.
+- [x] **Bounded adaptation and comparison:** optional deterministic, explainable, reversible weight/risk adjustment with logged reasons and reset; no machine-learning claims; isolated identical-condition comparisons of four policies and four autonomy strategies; Design Lab isolated autonomy comparison; actual runtime metrics and limitations.
+- [x] **Autonomous Systems workspace (`/autonomy`):** dominant 3D Earth with `AgentOverlayLayer` (actual agent rings, message/coordination lines, selected/alert labels); compact runtime overview; Agent Network, Agent Configuration, Mission Coordination, Decision Analysis, and Autonomy Laboratory; contextual inspector, decision timeline/explanation, real SVG coordination graph, audit/adaptation logs, pending approvals, policy/constraint/objective/peer editing, agent and task creation, Digital Twin isolated runs, policy comparisons, four guided experiments, eight-step tutorial, and activity-based completion.
+- [x] **Platform integration:** Simulation overlay and runtime ticker; Operations Control Autonomy tab using existing controls/events; Analytics Autonomy tab; Design Lab Autonomy subtab; Digital Twin isolated agent runtime and link; Sustainability agent observation of actual density/screening with explicit non-certification notice; Intelligence distinction between analytical findings and agent decisions; Academy explanations for autonomous systems, multi-agent systems, distributed decision-making, coordination protocols, decision policies, human oversight, autonomy levels, fault tolerance, resource allocation, and bounded policy adaptation.
+- [x] **Formula formatting:** all displayed formula text uses readable mathematical notation with Unicode subscripts/superscripts and no underscores, parentheses, or brackets; utility/design/criticality/resilience/tutorial/orbital formulas and documentation were audited and updated; tests verify formula arithmetic/explanation and formatted text.
+- [x] **Tests and documentation:** three new test files (25 tests) covering lifecycle/catalog/capabilities, deterministic utility/decisions/constraints, action authorization, bounded/reversible adaptation, task dependencies/completion, isolated policy/strategy/design comparisons, experiments/tutorial, routing/capacity/delay/disconnection/duplicate/revalidation, deterministic conflicts, approvals/rejections/overrides/pause/disable, modeled disruption recovery, and store integration without mutating saved designs — total 57 files, 526 tests passing. Added `docs/AUTONOMOUS_SYSTEMS.md`; updated `README.md`, `AGENTS.md`, `docs/ARCHITECTURE.md` §6.9, `docs/SIMULATION_MODELS.md` §4.11, `docs/DECISIONS.md`, and this roadmap.
+- [x] **Final validation/build:** `npm run typecheck && npm run lint && npm test && npm run build` passed — 0 TypeScript errors, 0 ESLint errors/warnings, 57 test files / 526 tests passing, production build compiled with `/autonomy` prerendered. Live CelesTrak network access was not verified in this environment. No browser/visual screenshot or interaction check was run for `/autonomy` in this pass.
+- Known Phase 14 limits: simulated agents are deterministic educational models, not real spacecraft autonomy; no generative AI or trained machine learning; no certified collision avoidance or operational conjunction assessment; message routing is simplified capacity reservation, not RF or packet-level networking; only actions supported by existing simulation/operations are allowed and physical repair/orbit maneuvers/critical config changes remain restricted or unsupported; comparisons use a short deterministic event sequence and are not exhaustive optimizations; policy adaptation is bounded deterministic weight adjustment only; live CelesTrak network access and browser/visual review were not verified in this environment.
 
 ## Working agreements
 

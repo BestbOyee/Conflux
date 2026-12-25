@@ -114,9 +114,14 @@ function DataOverviewOverlay() {
           <div className="text-[8px] font-semibold uppercase tracking-[0.14em] text-ink-faint">Space Sustainability</div>
           <h2 className="mt-0.5 text-[12px] font-semibold leading-tight text-ink">Orbital environment overview</h2>
         </div>
-        <Link href="/real-world" className={smallButtonClass()} title="Open Real-World Space">
-          Real-World →
-        </Link>
+        <div className="flex shrink-0 flex-wrap justify-end gap-1">
+          <Link href="/autonomy" className={smallButtonClass()} title="Open Autonomous Systems and sustainability monitoring agent">
+            Agents →
+          </Link>
+          <Link href="/real-world" className={smallButtonClass()} title="Open Real-World Space">
+            Real-World →
+          </Link>
+        </div>
       </div>
 
       <div className="mt-2 grid grid-cols-2 gap-1.5 text-[9px]">

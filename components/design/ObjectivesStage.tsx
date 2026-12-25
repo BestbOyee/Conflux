@@ -399,7 +399,7 @@ export function ObjectivesStage({ design, onStartChallenge }: ObjectivesStagePro
             min={0}
             max={100}
             step={1}
-            help="Minimum average connectivity (0.5 × ground-connected fraction + 0.5 × largest component fraction)."
+            help="Minimum average connectivity = 0.5 × ground-connected fraction + 0.5 × largest component fraction."
             onCommit={(value) =>
               applyEdit((current) => ({
                 ...current,

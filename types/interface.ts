@@ -10,7 +10,8 @@ export type WorkspaceMode =
   | "design"
   | "operations"
   | "real-world"
-  | "sustainability";
+  | "sustainability"
+  | "autonomy";
 
 export type AnalyticsTabId =
   | "overview"
@@ -19,7 +20,8 @@ export type AnalyticsTabId =
   | "design"
   | "compare"
   | "time"
-  | "sustainability";
+  | "sustainability"
+  | "autonomy";
 
 export type InspectorTabId = "inspect" | "manage" | "network";
 

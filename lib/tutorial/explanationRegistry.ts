@@ -201,7 +201,7 @@ export const EXPLANATIONS: readonly TutorialExplanation[] = [
     whyItMatters:
       "A design can look strong when everything works and fail badly after one outage. Resilience measures performance under stress.",
     inConflux:
-      "CONFLUX uses a defined analytical composite: R = 100 × (wₐA + w꜀C + w𝓰G + w_bB), combining availability, connectivity, coverage, and demand served. It is a CONFLUX-defined metric, not a universal standard. Missing components make the score not measurable instead of zero.",
+      "CONFLUX uses a defined analytical composite: R = 100 × Σ wᵢ xᵢ, combining availability, connectivity, coverage, and demand served, where wᵢ are normalized weights and xᵢ are the four components. It is a CONFLUX-defined metric, not a universal standard. Missing components make the score not measurable instead of zero.",
     example:
       "Two constellations may have the same coverage at t = 0, but the one that keeps more ground-connected satellites after one failure is more resilient.",
     relatedIds: ["infrastructure-availability", "network-connectivity", "coverage", "communication-capacity"],
@@ -243,7 +243,7 @@ export const EXPLANATIONS: readonly TutorialExplanation[] = [
     whyItMatters:
       "It gives a direct before-and-after view: how much served communication demand remains after a disruption compared with the start.",
     inConflux:
-      "CONFLUX reports P = Q_after / Q_baseline, where Q is allocated (served) demand in Mbps. If baseline Q is zero, P is reported as undefined rather than inventing a value.",
+      "CONFLUX reports P = served demand after ÷ baseline served demand, where served demand is allocated demand in Mbps. If baseline served demand is zero, P is reported as undefined rather than inventing a value.",
     example:
       "If baseline served demand was 1,200 Mbps and after a failure it is 900 Mbps, P = 0.750.",
     relatedIds: ["resilience", "communication-capacity"],
@@ -765,6 +765,132 @@ export const EXPLANATIONS: readonly TutorialExplanation[] = [
     example:
       "Four policy presets over the same 20-year hypothetical baseline can be compared component by component; CONFLUX does not produce a single universal sustainability score.",
     relatedIds: ["debris-mitigation", "orbital-population", "orbital-debris"],
+  },
+  {
+    id: "autonomous-systems",
+    term: "Autonomous systems",
+    category: "design",
+    definition:
+      "An autonomous system observes its environment, evaluates conditions against objectives and constraints, selects an action, and acts with limited or supervised human intervention.",
+    whyItMatters:
+      "Space infrastructure often operates with delayed communication and many interacting assets. Autonomy can shorten response time, but it must remain bounded by explicit safety rules, capabilities, and authorization.",
+    inConflux:
+      "CONFLUX Phase 14 models autonomous agents as deterministic simulated entities. Agents observe actual simulation state, use typed messages over modeled links, and submit approved actions through existing simulation and operations controls. They are not real spacecraft autonomy.",
+    example:
+      "A satellite operations agent sees that power reserve fell below its threshold, requests recovery, and reports the condition to the network coordination agent.",
+    relatedIds: ["multi-agent-systems", "decision-policies", "human-oversight"],
+  },
+  {
+    id: "multi-agent-systems",
+    term: "Multi-agent systems",
+    category: "design",
+    definition:
+      "A multi-agent system is a set of software or simulated agents that each observe part of an environment and coordinate through communication or shared rules.",
+    whyItMatters:
+      "No single agent has complete information or control. Coordination lets specialist agents combine local observations while sharing limited links, tasks, and resources.",
+    inConflux:
+      "CONFLUX includes satellite operations, ground-station operations, network coordination, mission management, sustainability monitoring, and infrastructure recovery agents. Each type has fixed capabilities and operates on the same simulation state.",
+    example:
+      "A ground-station agent reports overload, the network agent considers allocation policy, and the mission agent checks which task is affected.",
+    relatedIds: ["autonomous-systems", "distributed-decision-making", "coordination-protocols"],
+  },
+  {
+    id: "distributed-decision-making",
+    term: "Distributed decision-making",
+    category: "method",
+    definition:
+      "Distributed decision-making occurs when separate agents choose actions using local observations and information received from others instead of one central controller.",
+    whyItMatters:
+      "Delayed or missing messages, conflicting local goals, and shared resources can make distributed decisions differ from a centralized optimum. Coordination rules must resolve conflicts deterministically.",
+    inConflux:
+      "Each CONFLUX agent runs its own deterministic observation, estimation, candidate generation, and policy selection cycle. A central conflict resolver then sorts proposed operational actions by action priority, risk, agent id, and target key to prevent overallocation and conflicting writes.",
+    example:
+      "Two agents may try to act on the same overloaded link in one cycle; the resolver lets the higher-priority action proceed and defers the other.",
+    relatedIds: ["multi-agent-systems", "coordination-protocols", "fault-tolerance"],
+  },
+  {
+    id: "coordination-protocols",
+    term: "Coordination protocols",
+    category: "method",
+    definition:
+      "A coordination protocol is an agreed set of message types, priorities, routing rules, and response behavior that agents use to exchange information and align actions.",
+    whyItMatters:
+      "Unstructured messaging can duplicate work or lose critical alerts. Typed messages and delivery rules make coordination inspectable and testable.",
+    inConflux:
+      "CONFLUX agents exchange typed messages such as STATUS_UPDATE, FAILURE_ALERT, RESOURCE_REQUEST, RESOURCE_ALLOCATION, MAINTENANCE_REQUEST, MISSION_ASSIGNMENT, ROUTE_REQUEST, ROUTE_UPDATE, RECOVERY_REQUEST, TASK_COMPLETED, and COORDINATION_PROPOSAL. Messages route over active modeled links, reserve link capacity, respect hop delay, and are revalidated at delivery time. Processed message ids are tracked to avoid duplicate handling.",
+    example:
+      "A satellite agent sends a STATUS_UPDATE; if the ground station is offline, no route exists and the message fails instead of delivering instantly.",
+    relatedIds: ["multi-agent-systems", "communication-links", "distributed-decision-making"],
+  },
+  {
+    id: "decision-policies",
+    term: "Decision policies",
+    category: "method",
+    definition:
+      "A decision policy is a rule that selects one action from the feasible actions an agent can take, using priorities, rules, or measurable objectives.",
+    whyItMatters:
+      "The same observations can lead to different decisions under different policies. Comparing policies under identical conditions shows tradeoffs between efficiency, continuity, resilience, and communication service.",
+    inConflux:
+      "CONFLUX implements rule-based, priority-based, utility-based, and cooperative policies. The utility-based policy scores candidates with U = w₁P + w₂R + w₃C − w₄K using normalized contributions from 0 to 1. Every decision records its trigger, observations, constraints, candidates, scores, selection reason, expected result, and actual result.",
+    example:
+      "A resource-efficiency policy may avoid changing allocation when demand is served, while a resilience-first policy may act earlier to protect spare capacity.",
+    relatedIds: ["autonomous-systems", "resource-allocation", "bounded-policy-adaptation"],
+  },
+  {
+    id: "human-oversight",
+    term: "Human oversight",
+    category: "method",
+    definition:
+      "Human oversight is the ability of a person to set autonomy boundaries, approve or reject proposed actions, pause or disable agents, and override decisions.",
+    whyItMatters:
+      "Autonomous systems should not be unrestricted. High-impact and irreversible actions need clear authorization, and human interventions must be recorded for accountability.",
+    inConflux:
+      "CONFLUX provides four autonomy levels from Monitoring Only to Constrained Autonomy, configured approval rules, an approval center, per-agent and global pause controls, autonomy disable, and recorded overrides. Restricted actions always require approval and unsupported restricted actions never execute. All human interventions appear in the decision history and audit log.",
+    example:
+      "At Level 3, an agent may reallocate moderate-risk demand automatically but must wait for a human before deactivating infrastructure.",
+    relatedIds: ["autonomy-levels", "autonomous-systems", "decision-policies"],
+  },
+  {
+    id: "autonomy-levels",
+    term: "Autonomy levels",
+    category: "method",
+    definition:
+      "Autonomy levels define how much a system may do without direct human confirmation, from observation only to bounded action within configured constraints.",
+    whyItMatters:
+      "More autonomy can shorten response time but reduces direct human control. Clear levels let operators choose an appropriate balance for each mission and environment.",
+    inConflux:
+      "CONFLUX defines Level 1 Monitoring Only, Level 2 Recommendation, Level 3 Supervised Autonomy, and Level 4 Constrained Autonomy. Actions have low, moderate, high-impact, or restricted risk classes. At every level restricted actions need approval; unsupported restricted actions never execute.",
+    example:
+      "In a restricted communications environment, Level 1 agents can still observe and report but cannot execute operational changes.",
+    relatedIds: ["human-oversight", "decision-policies", "bounded-policy-adaptation"],
+  },
+  {
+    id: "fault-tolerance",
+    term: "Fault tolerance",
+    category: "design",
+    definition:
+      "Fault tolerance is the ability of a system to keep providing useful service or recover when components fail, links drop, or communication is delayed.",
+    whyItMatters:
+      "Space infrastructure fails in ways that can cascade: one lost satellite increases load on others, and a lost station can disconnect coordination paths.",
+    inConflux:
+      "CONFLUX agents observe actual failures in the simulation, may send alerts and recovery requests through surviving links, and can propose only actions supported by existing simulation controls. Recovery agents cannot repair failures the simulation does not model as repairable. Infrastructure recovery and network metrics are recalculated by the engine after each approved event.",
+    example:
+      "When a satellite goes offline, other satellites may carry more traffic; agents observe the new loading and can shed nonessential demand or request recovery where modeled.",
+    relatedIds: ["resilience", "multi-agent-systems", "distributed-decision-making"],
+  },
+  {
+    id: "bounded-policy-adaptation",
+    term: "Bounded policy adaptation",
+    category: "method",
+    definition:
+      "Bounded policy adaptation is a controlled deterministic adjustment of policy preferences based on recorded outcomes within fixed limits and a baseline.",
+    whyItMatters:
+      "Policy preferences may need to move after repeated outcomes, but opaque self-modification or changing safety rules would be unpredictable and unacceptable in safety-relevant systems.",
+    inConflux:
+      "CONFLUX adaptation is optional and deterministic. It only nudges utility weights and risk tolerance toward the configured baseline within bounds, records a readable explanation, is measurable, and can be reset. It never changes capabilities, allowed actions, autonomy level, or authorization rules and is not machine learning.",
+    example:
+      "After repeated failed actions, an agent may slightly increase caution toward its base risk tolerance; resetting adaptation restores the configured policy exactly.",
+    relatedIds: ["decision-policies", "human-oversight", "engineering-tradeoffs"],
   },
 ];
 

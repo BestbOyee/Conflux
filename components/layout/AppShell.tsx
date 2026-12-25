@@ -12,6 +12,7 @@ import { OnboardingDialog } from "@/components/onboarding/OnboardingDialog";
 import { ToastRegion } from "@/components/ui/ToastRegion";
 import { TutorialOverlay } from "@/components/tutorial/TutorialOverlay";
 import { TutorialProvider } from "@/components/tutorial/TutorialProvider";
+import { AutonomyRuntimeTicker } from "@/components/autonomy/AutonomyRuntimeTicker";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
 
@@ -99,6 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
       </div>
 
+      <AutonomyRuntimeTicker />
       <TutorialProvider />
       <ToastRegion />
       <WhatAmILookingAt />

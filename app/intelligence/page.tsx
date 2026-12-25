@@ -1,12 +1,41 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import { IntelligenceWorkspace } from "@/components/intelligence/IntelligenceWorkspace";
+import {
+  IntelligenceEnvironment,
+  parseIntelligenceSectionParam,
+} from "@/components/environments/IntelligenceEnvironment";
 
 export const metadata: Metadata = {
-  title: "Infrastructure Intelligence",
+  title: "Intelligence",
   description:
-    "Dependency analysis, critical infrastructure identification, vulnerability assessment, stress testing, failure propagation, network topology, and explainable recommendations for the simulated space infrastructure.",
+    "System analysis, resilience and risk, and autonomous systems connected to the live simulated infrastructure.",
 };
 
-export default function IntelligencePage() {
-  return <IntelligenceWorkspace />;
+function EnvironmentLoading() {
+  return (
+    <div className="flex h-full items-center justify-center text-[11px] text-ink-faint" role="status">
+      Loading Intelligence…
+    </div>
+  );
+}
+
+async function IntelligenceContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ section?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  return <IntelligenceEnvironment initialSection={parseIntelligenceSectionParam(params.section)} />;
+}
+
+export default function IntelligencePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ section?: string | string[] }>;
+}) {
+  return (
+    <Suspense fallback={<EnvironmentLoading />}>
+      <IntelligenceContent searchParams={searchParams} />
+    </Suspense>
+  );
 }

@@ -105,6 +105,7 @@ export function LinkInspector({ linkId, onClear }: { linkId: string; onClear: ()
       </div>
 
       <div className="space-y-3 px-3 py-3">
+        <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-ink-faint">Overview</div>
         <p className="text-[11px] text-ink-muted">{statusLabel}.</p>
         <div className="flex flex-wrap items-center gap-1.5">
           <ExplanationButton explanationId="communication-links" mode="chip" />
@@ -128,6 +129,9 @@ export function LinkInspector({ linkId, onClear }: { linkId: string; onClear: ()
               <MetricTile label="Unserved" value={formatMegabitsPerSecond(link.unservedDemandMbps)} />
             </div>
 
+            <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+              Technical details
+            </div>
             <Collapsible
               title="Link details"
               description="Offered demand, remaining capacity, geometry, and latency"
@@ -154,6 +158,9 @@ export function LinkInspector({ linkId, onClear }: { linkId: string; onClear: ()
         )}
 
         <div className="border-t border-line/70 pt-2.5">
+          <div className="mb-1.5 text-[9px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+            Actions
+          </div>
           <div className="flex items-center gap-1.5">
             <button
               type="button"

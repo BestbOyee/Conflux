@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { ExperimentCatalog } from "@/components/experiments/ExperimentCatalog";
+import { ExploreEnvironment } from "@/components/environments/ExploreEnvironment";
 
 export const metadata: Metadata = {
-  title: "Scenario Lab",
+  title: "Explore · Experiments",
   description:
     "Guided disruption and resilience experiments, including Design a Resilient Constellation.",
 };
 
 export default function ExperimentsPage() {
-  return <ExperimentCatalog />;
+  return <ExploreEnvironment initialSection="academy" initialAcademyView="experiments" />;
 }

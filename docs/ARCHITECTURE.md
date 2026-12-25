@@ -23,7 +23,9 @@ Goals, in priority order:
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
 │ app/  (Next.js App Router: server components, routes, metadata)      │
-│   /simulation, /experiments, /analytics, / (redirect)                │
+│   / (landing), /simulation, /engineering, /intelligence, /explore    │
+│   legacy compatibility routes: /design, /operations, /analytics,     │
+│   /autonomy, /real-world, /sustainability, /academy, /experiments    │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │ renders
 ┌───────────────────────────────▼──────────────────────────────────────┐
@@ -1324,6 +1326,113 @@ autonomy.
   operations activation, saved-design storage preservation, agent creation,
   policy updates, simulation start, and activity tracking.
 
+## 6.10 Phase 15 — Unified platform architecture and workspace consolidation
+
+Phase 15 restructures navigation and workspace composition without rewriting
+the simulation engine, models, scenarios, or persistence. See
+`docs/WORKSPACE_CONSOLIDATION.md` for the full audit, feature mapping, and
+compatibility rules.
+
+### Four-environment shell and navigation
+
+- `lib/navigation/environments.ts` is a pure presentation model: environment
+  ids/labels/purpose, contextual tool definitions, query parses, href builders,
+  `LEGACY_ROUTE_MAP`, and `environmentForPathname(pathname, workspaceMode)`.
+  `lib/navigation/environmentUi.ts` re-exports client-safe helpers plus
+  `replaceQueryParamSafe` (history.replaceState, no Next navigation reset).
+- `components/layout/Navigation.tsx` renders exactly the four primary
+  environments (`PRIMARY_NAV_ENTRIES`): Simulation, Engineering, Intelligence,
+  Explore. Internal tools are sub-navigation inside each environment
+  (`components/environments/EnvironmentFrame.tsx`).
+- Canonical server pages `/engineering`, `/intelligence`, and `/explore` await
+  `searchParams` and pass parsed initial tool/section/view into client wrappers
+  (`EngineeringEnvironment`, `IntelligenceEnvironment`, `ExploreEnvironment`).
+  Wrappers derive the active tool from the initial prop plus an optional local
+  selection override, synchronize the existing `interfaceStore.workspaceMode`
+  (and analytics tab where relevant), and render existing workspaces without
+  copies of their state.
+- `/` renders `components/landing/LandingPage.tsx`: concise introduction, Open
+  Simulation CTA, Continue your work (active scenario/time, recent environment,
+  saved counts, Academy progress), four-environment overview, recommended
+  experiments from `guidedExperiments`, and Academy entry.
+- Legacy routes remain as compatibility wrappers:
+  `/design` → Engineering Designer; `/operations` → Engineering Planner;
+  `/analytics` → direct `ResilienceWorkspace` (keeps its internal
+  Analysis/Optimization switch for tutorials and deep links); `/autonomy` →
+  Intelligence Autonomy; `/real-world`, `/sustainability`, `/academy`,
+  `/experiments` → Explore sections.
+
+### Simulation composition and contextual inspectors
+
+- `SimulationWorkspace` now composes `SimulationTopBar` (scenario name/status,
+  `SimulationControls` transport/step/speed, elapsed/UTC time, Save/Load saved
+  scenario, Tools toggle), `ExperimentRibbon`, `SimulationViewport`, optional
+  overlay `SimulationToolPanel` (embedded `LayerControls` checklist, list
+  shortcuts, settings, `ScenarioPanel`, `DisruptionPanel`, `EventHistory`,
+  `DisruptionAnalysis`), `SimulationTimeline`, and the right-hand
+  `InfrastructurePanel`. The tool panel is closed by default; while open, the
+  viewport hides its floating Layers button to avoid duplicate controls.
+- `components/simulation/SimulationTopBar.tsx` uses the existing
+  `conflux.scenarios.v1` schema via `lib/storage/savedScenarioConfiguration.ts`
+  (`savedScenarioFromSimulation`, `configurationFromSavedScenario`) and
+  `scenarioStore`/`simulationStore.loadWorkingScenario`. Existing saved data is
+  not migrated or rewritten.
+- `InfrastructurePanel` Inspect tab is the shared contextual inspector:
+  `SatelliteInspector`, `GroundStationInspector`, `LinkInspector`, plus Phase 15
+  `AgentInspector` and `GroupInspector`. Inspect sections are Overview, Technical
+  details, Relationships, and Actions where meaningful; link inspectors omit
+  orbital data. Orbital-plane groups are derived live with
+  `getCircularOrbitPlaneKey` (`useOrbitalPlaneGroups`) and are not stored.
+- `interfaceStore` adds presentation-only `selectedAgentId` and
+  `selectedGroupKey` with `selectAgent`/`selectGroup`; `selectEntity` clears
+  agent/group selection, and agent/group actions clear entity selection through
+  call order. `AgentInspector` reads the existing `useAutonomyStore` snapshot and
+  invokes real `setAgentPaused`, selection, tab, and navigation actions.
+- `hooks/useInspectInSimulation.ts` provides the cross-environment transition:
+  convert vulnerability/node keys (`primaryAffectedSelection`,
+  `entitySelectionFromNodeKey`), select the entity in `interfaceStore`, set the
+  Inspect tab and infrastructure mode, and push `/simulation` without touching
+  the simulation runtime. Used from Intelligence Overview, Dependency Explorer,
+  Vulnerability Assessment, and Topology.
+- `DigitalTwinPanel` adds **Open in Simulation**: `configurationFromRuntimeState`
+  copies the twin's current definitions into a separate working scenario labeled
+  SIMULATED from real geometry, selects the first satellite, and routes to
+  `/simulation`; real catalog records, saved designs, and saved scenarios stay
+  unchanged.
+- Recent work is recorded by `AppShell` through `recordRecentEnvironment` in
+  `lib/storage/recentWorkStorage.ts` under the separate versioned key
+  `conflux.recent-work.v1`, with strict validation and safe fallback for corrupt
+  or future-version data. Existing storage keys are untouched.
+
+### Onboarding, tutorials, and responsive usability
+
+- `OnboardingDialog` offers **Start Learning** (introductory Academy mission),
+  **Explore a Simulation** (The Missing Satellite), **Start Building**
+  (Infrastructure Designer with baseline design), and **Skip for now**, and stays
+  reopenable from the header `?` button.
+- Academy mission 4 targets the Intelligence sub-navigation/Resilience & Risk
+  instead of the removed Analysis sidebar link; mission 5 targets Engineering
+  Optimization/legacy Analysis switch. Completion conditions that depended on
+  removed sidebar links were relaxed while preserving existing legacy-route
+  workflow tests.
+- Responsive behavior reuses the existing drawer/sidebar, 54dvh small-screen
+  viewport, bottom-sheet context panel, wrapping sub-navigation, and responsive
+  landing grid. The desktop layout is not scaled down for mobile.
+
+### Tests (Phase 15)
+
+- `tests/phase15Architecture.test.tsx` — four-environment model and legacy route
+  resolution; Engineering/Intelligence/Explore wrapper tool switching and shared
+  mode synchronization; legacy page wrappers; landing content, recent-work
+  resume, and recommended experiment start; state-preserving Inspect in
+  Simulation hook and vulnerability selection helpers; AgentInspector and
+  GroupInspector sections/actions; contextual panel agent integration; saved
+  scenario conversion round trip; recent-work validation/fallback and isolation
+  from existing storage keys.
+- Updated `tests/phase6Components.test.tsx` primary navigation assertions for
+  exactly four entries, and `tests/tutorialComponents.test.tsx` onboarding
+  assertions for the three new entry points plus Start Building.
+
 ## 7. Performance strategy
 
 - High-frequency clock reads happen inside the R3F render loop without React
@@ -1464,18 +1573,20 @@ autonomy.
 
 | Route | Status | Content |
 | --- | --- | --- |
-| `/` | Redirect | Forwards to `/simulation` |
-| `/simulation` | Active | Primary 3D workspace with Earth, satellites, ground stations, active/failed links, controls, timeline, inspectors, disruption controls/history/analysis, network metrics, station management, scenario selector |
-| `/experiments` | Active | Compact experiment catalog: title, one-sentence description, learning objective, difficulty, start action, live progress; configuration, steps, and results behind disclosures; mobile track selector |
-| `/analytics` | Active | Analysis/Optimization workspace switch. Analysis shows Overview, Bottlenecks, Compare, Time series, and Sustainability; Optimization shows Optimize and My design. Detailed settings and charts use disclosures; 3D highlight/preview links return to `/simulation` |
-| `/intelligence` | Active | Infrastructure Intelligence workspace: Overview, Dependency Explorer, Vulnerability Assessment, Stress Testing, and optional Network Topology with evidence, propagation chains, tested/untested recommendations, and optional 3D layer handoff |
-| `/design` | Active | Engineering Design Laboratory: five stages for objectives/constraints, satellites and ground stations (with map/globe placement), orbits and network settings, isolated evaluation/disruptions/optimization, and reports/comparison/challenges, with a 3D design preview, browser-persisted designs/reports, and "Operate saved design" handoff to Operations Control |
-| `/operations` | Active | Operations Control: shared 3D viewport, six-metric overview, simulated-time controls, and panels for missions, schedule/timeline, assets, maintenance, communication resources, decision support, operational analytics, and guided challenges, plus the Operations Control tutorial |
-| `/real-world` | Active | Real-World Space: shared Earth 3D scene with SGP4-propagated real satellite markers/orbits and camera follow, catalog search/filter/sort, inspector, provenance/freshness/source panel, pass prediction (chart/sky path/timeline), orbital analytics, saved/custom comparison, isolated Digital Twin Mode, four guided experiments and six-step intro |
-| `/autonomy` | Active | Autonomous Systems: shared 3D Earth with actual agent rings/message lines, compact runtime overview, Agent Network, Agent Configuration, Mission Coordination, Decision Analysis, and Autonomy Laboratory; inspector, approvals, audit, policy comparisons, experiments, tutorial |
-| `/sustainability` | Active | Space Sustainability: dominant 3D Earth with real/hypothetical objects, layers/time controls/legend/region bands, object inspector/compare, environment/density/debris analysis, geometric conjunction screening with progress/cancel and JSON report, conjunction inspector with relative encounter projection/separation series/foundations, isolated Collision Avoidance Laboratory, seeded debris impact/cascade, long-term scenarios A–D and Clean Up Earth's Orbit challenge, four guided experiments |
+| `/` | Active | Unified landing screen (not a redirect): concise intro, Open Simulation CTA, resume work, four environments, recommended experiments, Academy |
+| `/simulation` | Active | Central Simulation environment: 3D Earth, satellites, ground stations, active/failed links, compact top bar (name, status, save/load, time, controls, speed, Tools), collapsible tool panel (layers/settings/scenario/disruptions/history/analysis), timeline, and contextual inspector (satellites, stations, links, agents, orbital-plane groups) |
+| `/engineering` | Active | Engineering environment: contextual tools Infrastructure Designer, Mission and Operations Planner, Optimization Laboratory (shared models/engine/stores) |
+| `/intelligence` | Active | Intelligence environment: contextual sections System Analysis, Resilience and Risk, Autonomous Systems, with Inspect in Simulation transitions |
+| `/explore` | Active | Explore environment: contextual sections Real-World Space, Space Sustainability, Academy and Experiments |
+| `/analytics` | Compatibility workspace | Analysis/Optimization workspace switch (Overview, Bottlenecks, Optimize, My Design, Compare, Time Series, Sustainability); canonical analysis is Intelligence → Resilience and Risk, canonical optimization is Engineering → Optimization Laboratory |
+| `/design` | Compatibility wrapper | Opens Engineering → Infrastructure Designer. Five-stage Design Laboratory: objectives/constraints, satellites and ground stations (with map/globe placement), orbits and network settings, isolated evaluation/disruptions/optimization, reports/comparison/challenges, 3D preview, browser-persisted designs/reports, and "Operate saved design" handoff to Operations |
+| `/operations` | Compatibility wrapper | Opens Engineering → Mission and Operations Planner. Operations Control: shared 3D viewport, six-metric overview, simulated-time controls, panels for missions, schedule/timeline, assets, maintenance, communication resources, decision support, operational analytics, guided challenges, and Operations Control tutorial |
+| `/real-world` | Compatibility wrapper | Opens Explore → Real-World Space. Shared Earth 3D scene with SGP4-propagated real satellite markers/orbits and camera follow, catalog search/filter/sort, inspector, provenance/freshness/source panel, pass prediction, orbital analytics, comparison, isolated Digital Twin Mode (with Open in Simulation handoff), four guided experiments and six-step intro |
+| `/autonomy` | Compatibility wrapper | Opens Intelligence → Autonomous Systems. Shared 3D Earth with actual agent rings/message lines, compact runtime overview, Agent Network, Agent Configuration, Mission Coordination, Decision Analysis, and Autonomy Laboratory; inspector, approvals, audit, policy comparisons, experiments, tutorial |
+| `/sustainability` | Compatibility wrapper | Opens Explore → Space Sustainability. Dominant 3D Earth with real/hypothetical objects, layers/time controls/legend/region bands, object inspector/compare, environment/density/debris analysis, geometric conjunction screening and inspector, isolated Collision Avoidance Laboratory, seeded debris impact/cascade, long-term scenarios A–D and Clean Up Earth's Orbit challenge, four guided experiments |
 | `/api/real-world/catalog` | Active | Server-only catalog API with source whitelist, per-source 2 h memory cache, optional server-side Space-Track credentials, `no-store`, and labeled cached/bundled fallback; CelesTrak-only whitelisted group queries capped at 300 sampled records with warning |
-| `/academy` | Active | CONFLUX Academy catalog: five core guided missions plus the Operations Control tutorial, saved progress, resume/replay, linked registered scenarios, concept chips, reset progress |
+| `/academy` | Compatibility wrapper | Opens Explore → Academy and Experiments (Academy view): six interactive guided missions/tutorials, saved progress, resume/replay, linked registered scenarios, concept chips, reset progress |
+| `/experiments` | Compatibility wrapper | Opens Explore → Academy and Experiments (Experiments view): thirteen guided tracks built on the scenario registry with live progress and expandable instructions/results |
 
 The shell is responsive: desktop shows a fixed 224 px sidebar, dominant
 viewport, compact control dock, and 336 px context panel. Below `lg`, the sidebar

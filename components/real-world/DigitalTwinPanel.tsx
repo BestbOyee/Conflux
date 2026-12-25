@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Pause, Play, RotateCcw, Satellite, StepForward } from "lucide-react";
 import {
   DIGITAL_TWIN_ASSUMPTION_DEFINITIONS,
@@ -10,6 +11,11 @@ import {
 } from "@/lib/real-world/digital-twin/AssumptionRegistry";
 import { OBSERVER_PRESETS } from "@/lib/real-world/tracking/ObserverGeometry";
 import { useRealWorldStore } from "@/store/realWorldStore";
+import { environmentHref } from "@/lib/navigation/environments";
+import { configurationFromRuntimeState } from "@/lib/storage/savedScenarioConfiguration";
+import { useFeedbackStore } from "@/store/feedbackStore";
+import { useInterfaceStore } from "@/store/interfaceStore";
+import { useSimulationStore } from "@/store/simulationStore";
 import { cn } from "@/lib/utils/cn";
 import {
   DataLabelBadge,
@@ -50,6 +56,7 @@ function MetricCard({ label, value, tone }: { label: string; value: string; tone
 }
 
 export function DigitalTwinPanel() {
+  const router = useRouter();
   const catalog = useRealWorldStore((state) => state.catalog);
   const compareIds = useRealWorldStore((state) => state.compareRealIds);
   const selectedId = useRealWorldStore((state) => state.selectedSatelliteId);
@@ -74,6 +81,12 @@ export function DigitalTwinPanel() {
   const twinRestoreSatellite = useRealWorldStore((state) => state.twinRestoreSatellite);
   const twinDisableStation = useRealWorldStore((state) => state.twinDisableStation);
   const twinEnableStation = useRealWorldStore((state) => state.twinEnableStation);
+  const loadWorkingScenario = useSimulationStore((state) => state.loadWorkingScenario);
+  const isWorkingScenarioActive = useSimulationStore((state) => state.isWorkingScenarioActive);
+  const selectEntity = useInterfaceStore((state) => state.selectEntity);
+  const setInspectorTab = useInterfaceStore((state) => state.setInspectorTab);
+  const setWorkspaceMode = useInterfaceStore((state) => state.setWorkspaceMode);
+  const notify = useFeedbackStore((state) => state.notify);
   const [editOpen, setEditOpen] = useState(() => !useRealWorldStore.getState().twinLoaded);
 
   const records = catalog?.records ?? [];
@@ -86,6 +99,50 @@ export function DigitalTwinPanel() {
     loadDigitalTwin();
     const next = useRealWorldStore.getState();
     if (next.twinLoaded && next.twinError === null) setEditOpen(false);
+  };
+
+  const handleOpenInSimulation = (): void => {
+    const snapshot = useRealWorldStore.getState().twinSnapshot;
+    if (snapshot === null) return;
+    if (
+      isWorkingScenarioActive() &&
+      typeof window !== "undefined" &&
+      !window.confirm(
+        "Open the Digital Twin in Simulation as a working scenario? The current working scenario and its edits will be replaced. Saved designs, scenarios, and the real-world catalog are untouched.",
+      )
+    ) {
+      return;
+    }
+    const config = configurationFromRuntimeState({
+      id: "digital-twin",
+      name: snapshot.name,
+      description: `Digital Twin working scenario. Real orbital geometry from NORAD IDs ${snapshot.satellites
+        .map((satellite) => satellite.noradCatalogId)
+        .join(", ")}; communication, power, station, and availability parameters are ASSUMED.`,
+      state: snapshot.state,
+      epochUnixSeconds: snapshot.state.epochUnixSeconds,
+      interSatelliteLinksEnabled: snapshot.assumptions.interSatelliteLinksEnabled,
+      networkUpdateIntervalSeconds: 1,
+    });
+    loadWorkingScenario(
+      config,
+      `${snapshot.name} (SIMULATED from real geometry)`,
+    );
+    const firstSatellite = snapshot.state.satellites[0];
+    if (firstSatellite !== undefined) {
+      selectEntity({ kind: "satellite", id: firstSatellite.id });
+    } else {
+      selectEntity(null);
+    }
+    setInspectorTab("inspect");
+    setWorkspaceMode("simulation");
+    router.push("/simulation");
+    notify({
+      kind: "info",
+      message: "Digital Twin opened in Simulation.",
+      detail:
+        "Opened as a separate working scenario. Real orbital geometry is preserved; communication, power, station, and availability values remain ASSUMED. The real-world catalog is unchanged.",
+    });
   };
 
   if (catalog === null || records.length === 0) {
@@ -108,7 +165,15 @@ export function DigitalTwinPanel() {
             subtitle={`${twinSnapshot.name} · ${twinSnapshot.satellites.length} real-geometry satellite(s) · ${twinSnapshot.groundStationIds.length} hypothetical station(s)`}
             right={
               <div className="flex flex-wrap items-center gap-1">
-                <Link href="/autonomy" className={smallButtonClass()} title="Open isolated multi-agent experiment in Autonomous Systems">
+                <button
+                  type="button"
+                  onClick={handleOpenInSimulation}
+                  className={smallButtonClass()}
+                  title="Open this twin as an editable working scenario in Simulation. Real-world records and saved data stay unchanged."
+                >
+                  Open in Simulation
+                </button>
+                <Link href={environmentHref("intelligence", "autonomy")} className={smallButtonClass()} title="Open isolated multi-agent experiment in Autonomous Systems">
                   Agents →
                 </Link>
                 <button type="button" onClick={() => setEditOpen((current) => !current)} className={smallButtonClass()}>

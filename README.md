@@ -12,7 +12,7 @@ failures, coverage, and resilience.
 The platform is built as a real simulation application, not an animated mockup.
 Every value shown to a user must come from a documented computational model.
 
-## Current status — Phase 14 (Autonomous Space Systems, Multi-Agent Coordination, and Intelligent Mission Control)
+## Current status — Phase 15 (Unified Platform Architecture and Workspace Consolidation)
 
 Phases 1–9 are complete: architecture/clock/Earth view, orbital mechanics,
 ground stations/visibility/dynamic network, typed disruptions/cascades with
@@ -83,7 +83,35 @@ Earth, Operations Control, Analytics, Design Lab, Digital Twin, Sustainability,
 Intelligence, and Academy. See
 [`docs/AUTONOMOUS_SYSTEMS.md`](docs/AUTONOMOUS_SYSTEMS.md).
 
+Phase 15 consolidates the platform into **four primary environments** —
+**Simulation** (`/simulation`), **Engineering** (`/engineering`), **Intelligence**
+(`/intelligence`), and **Explore** (`/explore`) — with a unified landing screen at
+`/`, contextual sub-navigation for internal tools, and cross-environment
+integration. Simulation is the central environment with a compact top bar
+(scenario, status, save/load, time, transport/speed), a larger 3D viewport, a
+collapsible tool panel (layers, scenario, disruptions, history, settings), and a
+contextual inspector covering satellites, ground stations, links, autonomous
+agents, and orbital-plane groups. Engineering groups the Infrastructure
+Designer, Mission and Operations Planner, and Optimization Laboratory;
+Intelligence groups System Analysis, Resilience and Risk, and Autonomous
+Systems; Explore groups Real-World Space, Space Sustainability, and Academy and
+Experiments. Vulnerability, dependency, topology, and overview findings can jump
+directly to the affected infrastructure in Simulation while preserving the
+active scenario and simulated time; Digital Twins can be opened as working
+scenarios in Simulation. All previous routes remain available as compatibility
+wrappers, and existing saved designs, saved scenarios, layer preferences,
+onboarding state, and tutorial progress are preserved without migration. See
+[`docs/WORKSPACE_CONSOLIDATION.md`](docs/WORKSPACE_CONSOLIDATION.md).
+
 ### Working now
+
+- **Four-environment navigation and landing (`/`, `/simulation`, `/engineering`,
+  `/intelligence`, `/explore`)**: exactly four primary sidebar entries with
+  environment-specific sub-navigation; unified landing page with Open Simulation
+  CTA, Continue your work (active scenario/time, recent environment, saved
+  designs/scenarios, Academy progress), recommended experiments, and Academy
+  entry; responsive drawer and collapsible panels. See
+  [`docs/WORKSPACE_CONSOLIDATION.md`](docs/WORKSPACE_CONSOLIDATION.md).
 
 - **Autonomous Systems (`/autonomy`)**: dominant 3D Earth with actual agent
   rings, message/coordination lines, and selected/alert labels; compact runtime
@@ -477,31 +505,35 @@ npm test           # run Vitest once
 npm run test:watch # Vitest in watch mode
 ```
 
-Open <http://localhost:3000>. The root route redirects to `/simulation`.
+Open <http://localhost:3000>. The root route is the unified CONFLUX landing screen; open `/simulation` or choose an environment from the landing page or sidebar.
 
 ### Routes
 
 | Route | Description |
 | --- | --- |
-| `/` | Redirects to `/simulation` |
-| `/simulation` | Primary workspace: 3D Earth, nineteen visualization layers, satellites, ground stations, active/failed links, simulation controls, timeline, Inspect/Manage/Network context panel, satellite and station management, disruption workflow, event history, scenario selector, and the advanced Scenario panel |
-| `/autonomy` | Autonomous Systems: 3D agent network overlay, compact runtime overview, Agent Network, Agent Configuration, Mission Coordination, Decision Analysis, and Autonomy Laboratory; inspector, approvals, audit, policy comparison, experiments, and tutorial |
-| `/operations` | Operations Control: dominant 3D viewport, six-metric overview, and tabs for missions, schedule/timeline, assets, maintenance, communication resources, decision support, operational analytics, and guided operations challenges |
-| `/real-world` | Real-World Space: satellite catalog with SGP4 propagation, 3D tracking and orbit paths, provenance/freshness, observer pass prediction, orbital analytics, design comparison, Digital Twin Mode, four guided experiments, and a first-time introduction |
-| `/sustainability` | Space Sustainability: 3D orbital environment with real and clearly labeled hypothetical objects, object inspector/compare, region/density analysis, geometric conjunction screening and inspector, isolated Collision Avoidance Laboratory, seeded debris lab, long-term sustainability scenarios/policies, Clean Up Earth's Orbit challenge, and four guided experiments |
+| `/` | Unified landing screen: concise description, Open Simulation CTA, Continue your work, four environment overview, recommended experiments, and Academy link |
+| `/simulation` | Central environment: 3D Earth, layers, satellites, ground stations, links, compact top bar (name, status, save/load, time, controls, speed, Tools), collapsible tool panel (layers/settings/scenario/disruptions/history/analysis), timeline, and contextual inspector (satellites, stations, links, agents, orbital-plane groups) |
+| `/engineering` | Engineering environment with contextual tools: `?tool=designer` Infrastructure Designer, `?tool=planner` Mission and Operations Planner, `?tool=optimization` Optimization Laboratory |
+| `/intelligence` | Intelligence environment with contextual sections: `?section=analysis` System Analysis, `?section=resilience` Resilience and Risk, `?section=autonomy` Autonomous Systems |
+| `/explore` | Explore environment with contextual sections: `?section=real-world` Real-World Space, `?section=sustainability` Space Sustainability, `?section=academy` Academy and Experiments (`&view=experiments`) |
 | `/api/real-world/catalog` | Server-only catalog endpoint (`source=celestrak\|spacetrack\|bundled-snapshot`, `refresh=1` optional, CelesTrak-only `group=` whitelist for active/debris/rocket-bodies and three debris clouds capped at 300 sampled records); keeps credentials server-side and returns provenance/freshness/fallback state |
-| `/design` | Engineering Design Laboratory: five stages for objectives/constraints, satellites and ground stations (including globe/map placement), orbits/network settings, isolated evaluation/disruptions/optimization, and reports/comparison/challenges, with a 3D design preview and "Operate saved design" handoff |
-| `/intelligence` | Infrastructure Intelligence workspace: Overview, Dependency Explorer, Vulnerability Assessment, Stress Testing, optional Network Topology, scenario investigation prompts, and 3D intelligence layer handoff |
-| `/experiments` | Compact experiment catalog: thirteen guided tracks built on the existing scenario registry with title, description, learning objective, difficulty, start action, live progress, and expandable configuration/instructions/results |
-| `/analytics` | Analysis and optimization workspace with a workspace switch: Analysis shows Overview, Bottlenecks, Compare, Time Series, Sustainability; Optimization shows Optimize and My Design |
-| `/academy` | CONFLUX Academy: five core interactive guided missions plus the Operations Control tutorial using the real simulation and registered scenarios, saved progress, resume/replay, concept explanations, and reset progress |
+| `/design` | Compatibility wrapper: opens Engineering on Infrastructure Designer; preserves the five-stage Design Laboratory, isolated evaluation/optimization, reports/comparison/challenges, 3D preview, and "Operate saved design" handoff |
+| `/operations` | Compatibility wrapper: opens Engineering on Mission and Operations Planner; preserves Operations Control missions, schedule/timeline, assets, maintenance, communication resources, decision support, analytics, and guided challenges |
+| `/analytics` | Compatibility workspace (Analysis/Optimization switch): Overview, Bottlenecks, Optimize, My Design, Compare, Time Series, Sustainability; also reachable through Intelligence → Resilience and Risk and Engineering → Optimization Laboratory |
+| `/autonomy` | Compatibility wrapper: opens Intelligence on Autonomous Systems (agent network overlay, configuration, coordination, decision analysis, laboratory, approvals, audit, comparisons, experiments, tutorial) |
+| `/real-world` | Compatibility wrapper: opens Explore on Real-World Space (catalog, SGP4 tracking, passes, provenance/freshness, comparison, Digital Twin, introduction) |
+| `/sustainability` | Compatibility wrapper: opens Explore on Space Sustainability (environment, conjunction screening, avoidance lab, debris lab, long-term scenarios, Clean Up Earth's Orbit challenge, experiments) |
+| `/academy` | Compatibility wrapper: opens Explore on Academy and Experiments (Academy view); six interactive guided missions/tutorials using real simulation and registered scenarios, saved progress, explanations, reset |
+| `/experiments` | Compatibility wrapper: opens Explore on Academy and Experiments (Experiments view); thirteen guided tracks built on the scenario registry with live progress and expandable instructions/results |
 
 ### Try it
 
-1. Open `/simulation`. The first visit shows a non-blocking welcome guide with
-   three paths: **Start CONFLUX Academy**, **Open a sample experiment** (The
-   Missing Satellite), or **Explore the simulation independently**. The default
-   scenario is **Global Ground Network — Expanded**: 12 satellites on three
+1. Open `/` (landing) or `/simulation`. The first visit shows a non-blocking
+   welcome guide with three entry points: **Start Learning** (introductory
+   tutorial), **Explore a Simulation** (The Missing Satellite), and **Start
+   Building** (Infrastructure Designer with a baseline design), plus **Skip for
+   now**; reopen it from the `?` button. The default simulation scenario is
+   **Global Ground Network — Expanded**: 12 satellites on three
    colored orbital rings, six pink ground-station diamonds, and 15 active cyan
    satellite-ground / amber inter-satellite links at launch. AURORA-10 is
    preselected in the inspector, and a compact core legend sits at the
@@ -597,7 +629,7 @@ Open <http://localhost:3000>. The root route redirects to `/simulation`.
 ## Project structure
 
 ```text
-app/                          Next.js routes (/, /simulation, /experiments, /analytics, /intelligence, /design, /operations, /real-world, /sustainability, /autonomy, /academy) and server API route app/api/real-world/catalog
+app/                          Next.js routes (/, /simulation, /engineering, /intelligence, /explore) plus legacy compatibility routes (/experiments, /analytics, /design, /operations, /real-world, /sustainability, /autonomy, /academy) and server API route app/api/real-world/catalog
 components/
   layout/                     AppShell, Sidebar, Navigation, Header, ModuleNotice
   education/                  ExplanationButton, ExplanationDialog, WhatAmILookingAt
@@ -928,7 +960,12 @@ Current result: **57 files, 526 tests, all passing.**
 - [`AGENTS.md`](AGENTS.md) — purpose, principles, architecture, conventions,
   assumptions, commands, and rules for AI coding agents.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — modules, dependencies, data
-  flow, rendering and persistence design.
+  flow, rendering and persistence design, including the Phase 15 four-environment
+  architecture.
+- [`docs/WORKSPACE_CONSOLIDATION.md`](docs/WORKSPACE_CONSOLIDATION.md) — Phase 15
+  audit, four-environment architecture, complete feature migration mapping,
+  shared state, contextual inspectors, legacy route compatibility, and data
+  migration/compatibility decisions.
 - [`docs/SIMULATION_MODELS.md`](docs/SIMULATION_MODELS.md) — math, frames,
   units, assumptions, limitations, and planned models.
 - [`docs/OPERATIONS.md`](docs/OPERATIONS.md) — Phase 11 Operations Control
@@ -974,10 +1011,12 @@ prefix. No paid API or external runtime asset host is required.
 
 ## Next development phase
 
-With Phase 14 complete, suggested next priorities (Phase 15) are persisted
-mission-autonomy scenarios and shareable policy presets with provenance,
-Web Worker offloading for larger agent populations and route searches, deeper
-human-in-the-loop operations handoffs with explicit approval queues, richer
-browser accessibility and visual checks, and further live-network verification
-when external connectivity is available. See
+With Phase 15 complete, suggested next priorities (Phase 16) are a manual
+desktop/tablet/mobile visual and accessibility pass across the consolidated
+environments, persisted mission-autonomy scenarios and shareable policy presets
+with provenance, Web Worker offloading for larger agent populations and route
+searches, deeper human-in-the-loop operations handoffs with explicit approval
+queues, optional schema upgrade for saved-scenario network/demand settings with
+backward-compatible migration, and further live-network verification when
+external connectivity is available. See
 [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).

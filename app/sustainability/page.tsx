@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { SustainabilityWorkspace } from "@/components/sustainability/SustainabilityWorkspace";
+import { ExploreEnvironment } from "@/components/environments/ExploreEnvironment";
 
 export const metadata: Metadata = {
-  title: "Space Sustainability",
+  title: "Explore · Space Sustainability",
   description:
-    "Explore Earth's orbital environment with real catalog objects and clearly labeled hypothetical objects, calculate orbital density, run deterministic geometric conjunction screening with SGP4 and two-body propagation, evaluate isolated avoidance maneuvers, generate seeded hypothetical debris, and model long-term orbital sustainability scenarios and mitigation tradeoffs.",
+    "Explore Earth's orbital environment with real and clearly labeled hypothetical objects, orbital density, geometric conjunction screening, isolated avoidance maneuvers, debris experiments, and long-term sustainability models.",
 };
 
 export default function SustainabilityPage() {
-  return <SustainabilityWorkspace />;
+  return <ExploreEnvironment initialSection="sustainability" />;
 }

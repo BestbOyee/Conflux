@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowRight, CircleAlert, GitBranch, Info, ShieldAlert } from "lucide-react";
+import { ArrowRight, CircleAlert, ExternalLink, GitBranch, Info, ShieldAlert } from "lucide-react";
+import { primaryAffectedSelection, useInspectInSimulation } from "@/hooks/useInspectInSimulation";
 import { RecommendationList } from "./RecommendationList";
 import type {
   InfrastructureIntelligenceReport,
@@ -29,6 +30,7 @@ export function OverviewPanel({
   onSelectNode: (ref: NetworkNodeRef) => void;
   showRecommendations?: boolean;
 }) {
+  const inspectInSimulation = useInspectInSimulation();
   const topology = report.topology;
   const operationalNodes = topology.nodes.filter((node) => node.operational);
   const operationalSatellites = operationalNodes.filter((node) => node.kind === "satellite").length;
@@ -96,14 +98,14 @@ export function OverviewPanel({
           </div>
           <ol className="mt-2.5 space-y-1.5">
             {topCritical.map((entry) => (
-              <li key={entry.key}>
+              <li key={entry.key} className="flex items-stretch gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
                     onSelectNode(entry.ref);
                     onOpenTab("dependencies");
                   }}
-                  className="flex w-full items-start justify-between gap-3 rounded-md border border-line/70 px-2.5 py-2 text-left transition-colors hover:border-accent/40 hover:bg-white/[0.03]"
+                  className="flex min-w-0 flex-1 items-start justify-between gap-3 rounded-md border border-line/70 px-2.5 py-2 text-left transition-colors hover:border-accent/40 hover:bg-white/[0.03]"
                 >
                   <span className="min-w-0">
                     <span className="block truncate text-[12px] font-medium text-ink">
@@ -121,6 +123,15 @@ export function OverviewPanel({
                     <span className="block font-mono text-[13px] text-amber-200">{entry.criticalityScore.toFixed(2)}</span>
                     <span className="block text-[9px] text-ink-faint">score</span>
                   </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => inspectInSimulation({ kind: entry.ref.kind, id: entry.ref.id })}
+                  aria-label={`Inspect ${entry.name} in Simulation`}
+                  title="Inspect in Simulation"
+                  className="cf-btn h-auto shrink-0 px-2 text-[10px]"
+                >
+                  <ExternalLink aria-hidden="true" className="h-3 w-3" />
                 </button>
               </li>
             ))}
@@ -181,6 +192,19 @@ export function OverviewPanel({
                   </span>
                 </div>
                 <p className="mt-1 text-[10px] leading-snug text-ink-muted">{vulnerability.evidence[0]}</p>
+                {(() => {
+                  const affected = primaryAffectedSelection(vulnerability);
+                  return affected === null ? null : (
+                    <button
+                      type="button"
+                      onClick={() => inspectInSimulation(affected)}
+                      className="mt-1.5 inline-flex cursor-pointer items-center gap-1 text-[10px] text-accent-strong hover:text-accent"
+                    >
+                      <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                      Inspect in Simulation
+                    </button>
+                  );
+                })()}
               </li>
             ))}
             {topVulnerabilities.length === 0 ? (

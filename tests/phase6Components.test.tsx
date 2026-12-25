@@ -72,30 +72,37 @@ afterEach(() => {
 });
 
 describe("primary navigation", () => {
-  it("exposes all six workspace modes and switches mode, tab, and analytics section", () => {
+  it("exposes exactly four primary environments with canonical hrefs and active state", () => {
     render(<Navigation />);
-    const simulation = screen.getByRole("link", { name: /Simulation/i });
-    expect(simulation.getAttribute("aria-current")).toBe("page");
+    const links = screen.getAllByRole("link");
+    expect(links.map((link) => link.textContent?.trim())).toEqual([
+      "Simulation",
+      "Engineering",
+      "Intelligence",
+      "Explore",
+    ]);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/simulation",
+      "/engineering",
+      "/intelligence",
+      "/explore",
+    ]);
+    expect(screen.queryByRole("link", { name: /^Infrastructure$/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Optimization$/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Analysis$/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Academy$/i })).toBeNull();
 
-    fireEvent.click(screen.getByRole("link", { name: /^Infrastructure$/i }));
-    expect(useInterfaceStore.getState().workspaceMode).toBe("infrastructure");
-    expect(useInterfaceStore.getState().inspectorTab).toBe("manage");
+    expect(screen.getByRole("link", { name: /^Simulation$/i }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: /^Engineering$/i }).getAttribute("aria-current")).toBeNull();
 
-    fireEvent.click(screen.getByRole("link", { name: /Experiments/i }));
-    expect(useInterfaceStore.getState().workspaceMode).toBe("experiments");
-
-    fireEvent.click(screen.getByRole("link", { name: /Optimization/i }));
-    expect(useInterfaceStore.getState().workspaceMode).toBe("optimization");
-    expect(useAnalyticsStore.getState().activeTab).toBe("optimize");
-
-    fireEvent.click(screen.getByRole("link", { name: /Analysis/i }));
-    expect(useInterfaceStore.getState().workspaceMode).toBe("analysis");
-    expect(useAnalyticsStore.getState().activeTab).toBe("overview");
-
-    const intelligence = screen.getByRole("link", { name: /^Intelligence$/i });
-    expect(intelligence.getAttribute("href")).toBe("/intelligence");
-    fireEvent.click(intelligence);
+    fireEvent.click(screen.getByRole("link", { name: /^Engineering$/i }));
+    expect(useInterfaceStore.getState().workspaceMode).toBe("design");
+    fireEvent.click(screen.getByRole("link", { name: /^Intelligence$/i }));
     expect(useInterfaceStore.getState().workspaceMode).toBe("intelligence");
+    fireEvent.click(screen.getByRole("link", { name: /^Explore$/i }));
+    expect(useInterfaceStore.getState().workspaceMode).toBe("real-world");
+    fireEvent.click(screen.getByRole("link", { name: /^Simulation$/i }));
+    expect(useInterfaceStore.getState().workspaceMode).toBe("simulation");
   });
 });
 

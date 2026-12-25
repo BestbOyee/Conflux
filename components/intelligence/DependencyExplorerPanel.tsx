@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
+import { ExternalLink } from "lucide-react";
 import { ExplanationButton } from "@/components/education/ExplanationButton";
+import { useInspectInSimulation } from "@/hooks/useInspectInSimulation";
 import { Collapsible } from "@/components/ui/Collapsible";
 import type { EntitySelection } from "@/types/simulation";
 import type { CoverageRegionId } from "@/types/analysis";
@@ -37,6 +39,7 @@ export function DependencyExplorerPanel({
   selectedEntity: EntitySelection | null;
   onSelectEntity: (selection: EntitySelection | null) => void;
 }) {
+  const inspectInSimulation = useInspectInSimulation();
   const nodes = report.criticality.nodes;
   const selectedNodeKey =
     selectedEntity !== null &&
@@ -126,6 +129,15 @@ export function DependencyExplorerPanel({
                   single point of failure
                 </span>
               ) : null}
+              <button
+                type="button"
+                onClick={() => inspectInSimulation({ kind: profile.ref.kind, id: profile.ref.id })}
+                className="cf-btn cf-btn-primary h-7 text-[10px]"
+                title="Open Simulation with this component selected"
+              >
+                <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                Inspect in Simulation
+              </button>
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted">
               {profile.operationalDependencies.length > 0

@@ -109,7 +109,7 @@ export function IntelligenceWorkspace() {
                 {report !== null ? `Snapshot T+${report.generatedAtSimSeconds.toFixed(1)}s` : "Analyzing…"}
               </div>
             </div>
-            <Link href="/autonomy" className="cf-btn h-8 text-[11px]">
+            <Link href="/intelligence?section=autonomy" className="cf-btn h-8 text-[11px]">
               Agent decisions →
             </Link>
             <button type="button" onClick={openEarthLayers} className="cf-btn h-8 text-[11px]">

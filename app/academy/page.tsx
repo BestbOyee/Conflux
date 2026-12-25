@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { AcademyCatalog } from "@/components/tutorial/AcademyCatalog";
+import { ExploreEnvironment } from "@/components/environments/ExploreEnvironment";
 
 export const metadata: Metadata = {
-  title: "CONFLUX Academy",
+  title: "Explore · CONFLUX Academy",
   description:
-    "Five interactive guided tutorial missions that teach the real CONFLUX simulation, disruption, resilience analysis, and optimization workflows.",
+    "Six interactive guided tutorial missions that teach the real CONFLUX simulation, disruption, resilience analysis, operations, and optimization workflows.",
 };
 
 export default function AcademyPage() {
-  return <AcademyCatalog />;
+  return <ExploreEnvironment initialSection="academy" initialAcademyView="academy" />;
 }

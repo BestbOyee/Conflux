@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Crosshair,
   Layers,
@@ -14,18 +14,16 @@ import {
 import { useSelectedEntity } from "@/hooks/useSelectedEntity";
 import { formatUtcTimestamp } from "@/lib/format/time";
 import { SCENARIO_SUMMARIES } from "@/lib/scenarios/scenarioRegistry";
-import { getCircularOrbitPlaneKey } from "@/lib/simulation/space/orbitalMechanics";
 import { cn } from "@/lib/utils/cn";
 import type { InspectorTabId } from "@/types/interface";
-import { ScenarioPanel } from "@/components/scenarios/ScenarioPanel";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Collapsible } from "@/components/ui/Collapsible";
+import { useAutonomyStore } from "@/store/autonomyStore";
 import { useFeedbackStore } from "@/store/feedbackStore";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import { useSimulationStore } from "@/store/simulationStore";
-import { DisruptionAnalysis } from "./DisruptionAnalysis";
-import { DisruptionPanel } from "./DisruptionPanel";
-import { EventHistory } from "./EventHistory";
+import { AgentInspector } from "./AgentInspector";
+import { GroupInspector, useOrbitalPlaneGroups } from "./GroupInspector";
 import { GroundStationInspector } from "./GroundStationInspector";
 import { GroundStationManager } from "./GroundStationManager";
 import { LinkInspector } from "./LinkInspector";
@@ -78,6 +76,11 @@ export function InfrastructurePanel() {
   const inspectorTab = useInterfaceStore((state) => state.inspectorTab);
   const setInspectorTab = useInterfaceStore((state) => state.setInspectorTab);
   const { selectedEntity, selectEntity } = useSelectedEntity();
+  const selectedAgentId = useInterfaceStore((state) => state.selectedAgentId);
+  const selectAgent = useInterfaceStore((state) => state.selectAgent);
+  const selectedGroupKey = useInterfaceStore((state) => state.selectedGroupKey);
+  const selectGroup = useInterfaceStore((state) => state.selectGroup);
+  const autonomySnapshot = useAutonomyStore((state) => state.snapshot);
   const notify = useFeedbackStore((state) => state.notify);
 
   const [pendingScenarioId, setPendingScenarioId] = useState<string | null>(null);
@@ -113,18 +116,22 @@ export function InfrastructurePanel() {
   const selectedLinkId =
     selectedEntity?.kind === "communication-link" ? selectedEntity.id : null;
 
-  const planeCount = useMemo(() => {
-    const keys = new Set<string>();
-    for (const satellite of satellites) {
-      if (satellite.orbit.eccentricity !== 0) continue;
-      try {
-        keys.add(getCircularOrbitPlaneKey(satellite.orbit));
-      } catch {
-        // Unsupported orbits are rejected by the engine; ignore them for display.
-      }
-    }
-    return keys.size;
-  }, [satellites]);
+  const planeGroups = useOrbitalPlaneGroups();
+  const selectedGroup = planeGroups.find((group) => group.key === selectedGroupKey);
+  const planeCount = planeGroups.length;
+  const relatedAgents =
+    selectedEntity === null || autonomySnapshot === null
+      ? []
+      : autonomySnapshot.agents.filter(
+          (agent) =>
+            agent.assignment.id === selectedEntity.id &&
+            agent.assignment.kind === selectedEntity.kind,
+        );
+  const selectRelatedAgent = (agentId: string): void => {
+    selectEntity(null);
+    selectAgent(agentId);
+    useAutonomyStore.getState().selectAgent(agentId);
+  };
 
   const switchScenario = (scenarioId: string): void => {
     if (scenarioId === activeScenario.id) return;
@@ -259,7 +266,11 @@ export function InfrastructurePanel() {
             >
               <section className="border-b border-line px-4 py-3.5" aria-label="Selected object">
                 <h3 className={SECTION_LABEL_CLASS}>Selected object</h3>
-                {selectedEntity === null ? (
+                {selectedAgentId !== null ? (
+                  <AgentInspector />
+                ) : selectedEntity === null && selectedGroup !== undefined ? (
+                  <GroupInspector group={selectedGroup} />
+                ) : selectedEntity === null ? (
                   <div className="mt-2.5 rounded-md border border-dashed border-line px-3 py-4 text-center">
                     <Crosshair aria-hidden="true" className="mx-auto h-4 w-4 text-ink-faint" strokeWidth={1.5} />
                     <p className="mt-2 text-[12px] font-medium text-ink-muted">No object selected</p>
@@ -293,12 +304,86 @@ export function InfrastructurePanel() {
                     </button>
                   </div>
                 )}
+
+                {relatedAgents.length > 0 ? (
+                  <div className="mt-3 border-t border-line/70 pt-2.5">
+                    <h4 className="text-[9px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+                      Relationships · assigned agents
+                    </h4>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {relatedAgents.map((agent) => (
+                        <button
+                          key={agent.id}
+                          type="button"
+                          onClick={() => selectRelatedAgent(agent.id)}
+                          className="rounded border border-line px-1.5 py-0.5 text-[9px] text-ink-muted transition-colors hover:border-accent/40 hover:text-ink"
+                        >
+                          {agent.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
               </section>
 
-              <ScenarioPanel />
-              <DisruptionPanel />
-              <EventHistory />
-              <DisruptionAnalysis />
+              <section className="border-b border-line px-4 py-3" aria-label="Infrastructure groups">
+                <Collapsible
+                  title="Infrastructure groups"
+                  description={`${planeCount} circular orbital ${planeCount === 1 ? "plane" : "planes"}`}
+                  defaultOpen={selectedGroup !== undefined}
+                >
+                  {planeGroups.length === 0 ? (
+                    <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
+                      No circular-orbit groups are available in the current simulation.
+                    </p>
+                  ) : (
+                    <div className="mt-2 space-y-1">
+                      {planeGroups.map((group) => (
+                        <button
+                          key={group.key}
+                          type="button"
+                          aria-pressed={group.key === selectedGroupKey}
+                          onClick={() => {
+                            selectEntity(null);
+                            selectGroup(group.key === selectedGroupKey ? null : group.key);
+                          }}
+                          className={cn(
+                            "flex w-full items-center justify-between gap-2 rounded border px-2 py-1.5 text-left text-[10px] transition-colors",
+                            group.key === selectedGroupKey
+                              ? "border-accent/45 bg-accent/[0.08] text-ink"
+                              : "border-line/70 bg-panel/30 text-ink-muted hover:border-line-strong hover:text-ink",
+                          )}
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate font-medium">{group.label}</span>
+                            <span className="mt-0.5 block font-mono text-[8px] text-ink-faint">
+                              i {group.inclinationDeg.toFixed(1)}° · RAAN {group.raanDeg.toFixed(1)}°
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-mono text-[9px] text-ink-faint">
+                            {group.satellites.length} sats
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </Collapsible>
+              </section>
+
+              <section className="border-b border-line px-4 py-3" aria-label="Autonomous agents">
+                <Collapsible
+                  key={selectedAgentId ?? "agents-list"}
+                  title="Autonomous agents"
+                  description={
+                    autonomySnapshot === null
+                      ? "Runtime not active"
+                      : `${autonomySnapshot.agents.length} active · ${autonomySnapshot.summary.awaitingApprovalAgents} awaiting approval`
+                  }
+                  defaultOpen={selectedAgentId !== null}
+                >
+                  <AgentInspector forceList />
+                </Collapsible>
+              </section>
 
               <Collapsible
                 title="About this scenario"

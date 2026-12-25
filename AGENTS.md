@@ -94,18 +94,58 @@ and publishes snapshots; it contains no physics.
 
 See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 
+## Phase 15 architecture — four environments
+
+The primary navigation has exactly four environments: **Simulation**
+(`/simulation`), **Engineering** (`/engineering`), **Intelligence**
+(`/intelligence`), and **Explore** (`/explore`). The landing screen is `/`.
+Internal tools live in contextual sub-navigation, not the sidebar:
+
+- Engineering: Infrastructure Designer (`?tool=designer`), Mission and Operations
+  Planner (`?tool=planner`), Optimization Laboratory (`?tool=optimization`).
+- Intelligence: System Analysis (`?section=analysis`), Resilience and Risk
+  (`?section=resilience`), Autonomous Systems (`?section=autonomy`).
+- Explore: Real-World Space (`?section=real-world`), Space Sustainability
+  (`?section=sustainability`), Academy and Experiments (`?section=academy`,
+  `&view=experiments`).
+
+Rules for future work:
+
+- Do not add new primary sidebar entries. Add a contextual tool or section inside
+  the appropriate environment instead.
+- Reuse the existing workspace components and stores. Never create a second copy
+  of simulation, analytics, design, operations, autonomy, real-world, or
+  sustainability state.
+- Navigation metadata belongs in `lib/navigation/environments.ts` and is
+  presentation-only. Active environment resolution must handle legacy routes
+  (`/design`, `/operations`, `/analytics`, `/autonomy`, `/real-world`,
+  `/sustainability`, `/academy`, `/experiments`).
+- Contextual inspections belong in the Simulation Inspect tab
+  (`components/infrastructure/*Inspector.tsx`). Only show sections meaningful
+  for the object; all actions must call real existing functionality.
+- Cross-environment jumps must preserve the active simulation runtime and use
+  shared selection state (`hooks/useInspectInSimulation.ts` is the reference).
+- Preserve existing storage keys and schemas. Recent work uses the separate
+  versioned `conflux.recent-work.v1` key and safe fallback validation.
+- See `docs/WORKSPACE_CONSOLIDATION.md` for the full feature mapping and
+  compatibility rules.
+
 ## Important directories and files
 
 | Path | Responsibility |
 | --- | --- |
-| `app/simulation/page.tsx` | Primary workspace route |
-| `app/experiments/page.tsx`, `app/analytics/page.tsx` | Scenario Lab catalog (Experiments A–D) and Phase 5 resilience workspace |
-| `app/intelligence/page.tsx` | Infrastructure Intelligence workspace route (Phase 8) |
-| `app/design/page.tsx` | Engineering Design Laboratory route (Phase 9) |
-| `app/operations/page.tsx` | Operations Control route (Phase 11) |
-| `app/real-world/page.tsx` | Real-World Space route (Phase 12) |
-| `app/sustainability/page.tsx` | Space Sustainability route (Phase 13): 3D orbital environment and five-section workspace |
-| `app/autonomy/page.tsx` | Autonomous Systems route (Phase 14): five-area workspace with 3D agent network overlay and runtime ticker |
+| `app/page.tsx` | Unified landing screen (`LandingPage`): concise description, Open Simulation CTA, Continue your work, four-environment overview, recommended experiments, Academy link |
+| `app/simulation/page.tsx` | Central Simulation environment |
+| `app/engineering/page.tsx`, `app/intelligence/page.tsx`, `app/explore/page.tsx` | Consolidated canonical environments; server pages parse `searchParams` and pass initial tool/section/view to wrappers |
+| `app/design/page.tsx`, `app/operations/page.tsx`, `app/analytics/page.tsx`, `app/autonomy/page.tsx`, `app/real-world/page.tsx`, `app/sustainability/page.tsx`, `app/academy/page.tsx`, `app/experiments/page.tsx` | Legacy compatibility wrappers/deep-link routes; keep them functional for tutorials, saved links, and existing flows |
+| `lib/navigation/environments.ts`, `lib/navigation/environmentUi.ts` | Four-environment metadata, parsers, href builders, legacy route map, active environment resolution, safe query-param helper |
+| `lib/storage/recentWorkStorage.ts` | Separate versioned `conflux.recent-work.v1` store with validation/safe fallback; does not alter existing storage keys |
+| `lib/storage/savedScenarioConfiguration.ts` | Save/load conversion between Simulation runtime/working scenarios and the existing `conflux.scenarios.v1` schema; Digital Twin → working-scenario conversion |
+| `components/environments/` | `EnvironmentFrame` (sub-nav/layout), `EngineeringEnvironment`, `IntelligenceEnvironment`, `ExploreEnvironment` wrappers with shared-state mode synchronization |
+| `components/landing/LandingPage.tsx` | Unified starting screen with resume card, environment overview, recommended experiments, and Academy entry |
+| `components/simulation/SimulationTopBar.tsx`, `SimulationToolPanel.tsx`, `SimulationWorkspace.tsx` | Compact Simulation top bar (name, status, save/load, time, controls, speed, Tools), collapsible tool panel (layers/settings/scenario/disruptions/history/analysis), viewport-first layout |
+| `components/infrastructure/AgentInspector.tsx`, `GroupInspector.tsx`, `InfrastructurePanel.tsx` | Contextual inspectors for agents and orbital-plane groups, related-agent relationships, and integration into the Simulation Inspect tab |
+| `hooks/useInspectInSimulation.ts` | Cross-environment selection + Simulation jump preserving simulation state; vulnerability/node-key selection helpers |
 | `components/autonomy/` | `AutonomyWorkspace`, `AgentNetworkPanel`, `AgentConfigurationPanel`, `MissionCoordinationPanel`, `DecisionAnalysisPanel` (timeline, decision inspector, real SVG coordination graph, audit/adaptation), `AutonomyLaboratoryPanel` (create agent/task, Digital Twin experiments, isolated comparisons, guided experiments, metrics), `TutorialPanel`, `agentUi` |
 | `store/autonomyStore.ts` | Phase 14 active/Digital Twin/isolated runtime orchestration, command ports, agent/task creation, policy/constraints/autonomy updates, approvals/rejections/overrides, comparisons, experiment activity, tutorial state |
 | `types/agents.ts` | Phase 14 agent, observation, candidate, decision, policy, message, task, approval, audit, metrics, comparison, experiment, command-port contracts |
@@ -126,10 +166,10 @@ See `docs/ARCHITECTURE.md` for module responsibilities and data flow.
 | `components/scenarios/` | `ScenarioPanel` (advanced scenario briefing, live objectives/active effects, intervention shortcuts, timeline, congestion controls, results summary, model assumptions), `ScenarioTimeline` (event history with source badges, no fake scrubber), `CongestionOverview` (density/plane indicators, validated user thresholds and population restart) |
 | `components/education/` | `ExplanationButton` + `openExplanationForUser`, shared `ExplanationDialog`, persistent non-blocking `WhatAmILookingAt` inspect/search help panel |
 | `components/tutorial/` | `TutorialProvider` (observation bridge and annotated-control click listener), `TutorialOverlay` (spotlight card, pause/exit, progress, mission-complete actions), `AcademyCatalog`, `useAcademyLauncher` (real scenario loading + entry routing) |
-| `components/onboarding/` | Non-blocking, dismissible/reopenable first-time `OnboardingDialog` with three paths: start CONFLUX Academy, open The Missing Satellite sample experiment, or explore independently |
+| `components/onboarding/` | Non-blocking, dismissible/reopenable first-time `OnboardingDialog` with three entry points: Start Learning (introductory tutorial), Explore a Simulation (The Missing Satellite), and Start Building (Infrastructure Designer baseline), plus Skip for now |
 | `components/ui/` | Shared `StatusBadge`/`LinkStatusBadge`, `ConfirmDialog`, `ToastRegion`, and accessible `Collapsible` disclosure |
-| `components/layout/` | App shell, compact sidebar, header, and eleven-workspace navigation plus Academy (including Infrastructure Intelligence, Design Lab, Operations Control, Real-World Space, Space Sustainability, and Autonomous Systems) |
-| `components/simulation/` | Viewport-first workspace composition, viewport with docked Layers and Legend/view info, compact controls, timeline, and status metrics |
+| `components/layout/` | App shell (records canonical environment for recent work), four-entry primary `Navigation`, `Sidebar`, and compact `Header` (route title, help/guide/reset, UTC clock) |
+| `components/simulation/` | Viewport-first workspace composition, compact top bar and collapsible tool panel, viewport with docked Layers and Legend/view info, compact controls, timeline, and status metrics |
 | `components/space/` | `EarthScene` (client-only), `Earth`, `SpaceEnvironment`, `SatelliteLayer`, `Satellite`, `OrbitalPath`, `GroundStationLayer`, `GroundStationMarker`, `CommunicationLinkLayer`, `CommunicationLink`, `CoverageLayer`, `PreviewInfrastructureLayer`, `IntelligenceOverlayLayer` (dependency lines, bottleneck halos, coverage weakness points), `AgentOverlayLayer` (agent rings, actual message/coordination lines, selected/alert labels), `satelliteVisuals` (category/plane colours), `networkVisuals` (station/link colours), scene constants |
 | `components/infrastructure/` | `InfrastructurePanel` (scenario selector, Inspect/Manage/Network tabs, selected-object inspector, collapsed Disruptions and analysis; fixed bottom sheet below `lg`), `SatelliteManager` + `SatelliteForm`, `SatelliteInspector` (visible Altitude/Period/Inclination/Active links/link state; orbit/position/editor and power/connections disclosures), `OrbitEditor`, `NetworkInspector` (connectivity status, key stats, visible Connections list; detailed components/nodes disclosure), `GroundStationManager`, `GroundStationInspector`, `GroundStationForm`, `DisruptionPanel`, `EventHistory`, `DisruptionAnalysis`, `LinkInspector` |
 | `lib/simulation/core/SimulationClock.ts` | Deterministic fixed-step clock |

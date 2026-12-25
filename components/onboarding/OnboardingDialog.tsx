@@ -2,9 +2,11 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { FlaskConical, GraduationCap, Orbit, X } from "lucide-react";
+import { DraftingCompass, FlaskConical, GraduationCap, Orbit, X } from "lucide-react";
 import { useClientReady } from "@/hooks/useClientReady";
 import { MISSING_SATELLITE_EXPERIMENT_ID } from "@/lib/scenarios/disruptionExperiments";
+import { environmentHref } from "@/lib/navigation/environments";
+import { useDesignStore } from "@/store/designStore";
 import { useFeedbackStore } from "@/store/feedbackStore";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import { useSimulationStore } from "@/store/simulationStore";
@@ -23,9 +25,9 @@ function readDismissed(): boolean {
 
 /**
  * First-time guidance. Non-blocking and dismissible; appears once until
- * dismissed and is reachable again from the header help button. Offers three
- * explicit paths: Academy tutorial, a sample experiment, or independent
- * exploration.
+ * dismissed and is reachable again from the header help button. Offers the
+ * three entry points: Start Learning, Explore a Simulation, and Start Building.
+ * Skipping keeps onboarding accessible later from the ? button.
  */
 export function OnboardingDialog() {
   const router = useRouter();
@@ -63,12 +65,12 @@ export function OnboardingDialog() {
 
   if (!open || tutorialActive) return null;
 
-  const startAcademy = (): void => {
+  const startLearning = (): void => {
     dismissOnboarding();
     startMission("space-environment");
   };
 
-  const startExperiment = (): void => {
+  const startSimulation = (): void => {
     dismissOnboarding();
     clearAnalysisVisuals();
     selectEntity(null);
@@ -83,7 +85,23 @@ export function OnboardingDialog() {
     });
   };
 
-  const explore = (): void => {
+  const startBuilding = (): void => {
+    dismissOnboarding();
+    const designStore = useDesignStore.getState();
+    if (designStore.currentDesign === null) {
+      designStore.startFromBaseline();
+    }
+    setWorkspaceMode("design");
+    setInspectorTab("inspect");
+    router.push(environmentHref("engineering", "designer"));
+    notify({
+      kind: "info",
+      message: "Engineering Designer open.",
+      detail: "Edit the baseline infrastructure and evaluate it in isolation; the active simulation is unchanged.",
+    });
+  };
+
+  const skip = (): void => {
     dismissOnboarding();
   };
 
@@ -121,50 +139,62 @@ export function OnboardingDialog() {
       </div>
 
       <p id="onboarding-message" className="mt-3 text-[12px] leading-relaxed text-ink-muted">
-        Explore a live satellite network. Select an object, change the simulation, or trigger a
-        disruption to see what changes.
+        Choose how to begin. You can skip this guide and reopen it later from the ? button.
       </p>
 
       <div className="mt-3.5 space-y-2">
         <button
           type="button"
           autoFocus
-          onClick={startAcademy}
+          onClick={startLearning}
           className="cf-btn cf-btn-primary h-10 w-full justify-start px-3 text-left"
         >
           <GraduationCap aria-hidden="true" className="h-4 w-4 shrink-0" />
           <span className="min-w-0">
-            <span className="block text-[11px] font-medium">Start CONFLUX Academy</span>
+            <span className="block text-[11px] font-medium">Start Learning</span>
             <span className="block text-[10px] text-accent/75">
-              Six guided missions with validated steps
+              Begin the introductory guided tutorial
             </span>
           </span>
         </button>
         <button
           type="button"
-          onClick={startExperiment}
+          onClick={startSimulation}
           className="cf-btn h-10 w-full justify-start px-3 text-left"
         >
           <FlaskConical aria-hidden="true" className="h-4 w-4 shrink-0" />
           <span className="min-w-0">
-            <span className="block text-[11px] font-medium">Open a sample experiment</span>
+            <span className="block text-[11px] font-medium">Explore a Simulation</span>
             <span className="block text-[10px] text-ink-faint">
-              The Missing Satellite — about two minutes
+              Open The Missing Satellite — about two minutes
             </span>
           </span>
         </button>
         <button
           type="button"
-          onClick={explore}
-          className="cf-btn h-9 w-full justify-start px-3 text-left text-[11px]"
+          onClick={startBuilding}
+          className="cf-btn h-10 w-full justify-start px-3 text-left"
         >
-          Explore the simulation independently
+          <DraftingCompass aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span className="min-w-0">
+            <span className="block text-[11px] font-medium">Start Building</span>
+            <span className="block text-[10px] text-ink-faint">
+              Open the Infrastructure Designer with a baseline design
+            </span>
+          </span>
         </button>
       </div>
 
-      <p className="mt-3 text-[10px] text-ink-faint">
-        Reopen this guide from the ? button. Tutorial guidance is optional.
-      </p>
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={skip}
+          className="cursor-pointer text-[10px] text-ink-faint transition-colors hover:text-ink-muted"
+        >
+          Skip for now
+        </button>
+        <span className="text-[9px] text-ink-faint">Tutorial guidance is optional.</span>
+      </div>
     </section>
   );
 }

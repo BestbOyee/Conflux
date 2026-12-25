@@ -13,6 +13,7 @@ import { EMPTY_TUTORIAL_OBSERVATION, createInitialTutorialProgress } from "@/lib
 import { DEFAULT_SCENARIO_ID } from "@/lib/scenarios/scenarioRegistry";
 import { MISSING_SATELLITE_EXPERIMENT_ID } from "@/lib/scenarios/disruptionExperiments";
 import { RESILIENT_CONSTELLATION_EXPERIMENT_ID } from "@/lib/scenarios/resilienceExperiment";
+import { useDesignStore } from "@/store/designStore";
 import { useTutorialStore } from "@/store/tutorialStore";
 import { useSimulationStore } from "@/store/simulationStore";
 import { useInterfaceStore } from "@/store/interfaceStore";
@@ -80,6 +81,7 @@ function resetAll(): void {
     criteriaOpen: false,
   });
   useTutorialStore.getState().resetProgress();
+  useDesignStore.setState({ currentDesign: null, savedFingerprint: null });
   useFeedbackStore.getState().clearToasts();
   routerPush.mockClear();
 }
@@ -94,40 +96,50 @@ afterEach(() => {
 });
 
 describe("first-time onboarding", () => {
-  it("offers three clear paths and is non-modal and dismissible", () => {
+  it("offers three clear entry points, can be skipped, and is non-modal", () => {
     useInterfaceStore.setState({ onboardingOpen: true });
     render(<OnboardingDialog />);
     const dialog = screen.getByRole("dialog", { name: /Explore interconnected space infrastructure/i });
     expect(dialog.getAttribute("aria-modal")).toBe("false");
-    expect(screen.getByRole("button", { name: /Start CONFLUX Academy/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Open a sample experiment/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Explore the simulation independently/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Start Learning/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Explore a Simulation/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Start Building/i })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Explore the simulation independently/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Skip for now/i }));
     expect(useInterfaceStore.getState().onboardingDismissed).toBe(true);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(useTutorialStore.getState().progress.activeMissionId).toBeNull();
     expect(useSimulationStore.getState().activeScenarioId).toBe(DEFAULT_SCENARIO_ID);
   });
 
-  it("starts CONFLUX Academy from onboarding", () => {
+  it("starts the introductory tutorial from Start Learning", () => {
     useInterfaceStore.setState({ onboardingOpen: true });
     render(<OnboardingDialog />);
-    fireEvent.click(screen.getByRole("button", { name: /Start CONFLUX Academy/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Start Learning/i }));
     expect(useInterfaceStore.getState().onboardingDismissed).toBe(true);
     expect(useTutorialStore.getState().progress.activeMissionId).toBe("space-environment");
     expect(useTutorialStore.getState().progress.activeStepId).toBe("m1-rotate");
     expect(routerPush).toHaveBeenCalledWith("/simulation");
   });
 
-  it("opens the sample experiment from onboarding using the real scenario registry", () => {
+  it("opens a prepared simulation from Explore a Simulation using the real scenario registry", () => {
     useInterfaceStore.setState({ onboardingOpen: true });
     render(<OnboardingDialog />);
-    fireEvent.click(screen.getByRole("button", { name: /Open a sample experiment/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Explore a Simulation/i }));
     expect(useInterfaceStore.getState().onboardingDismissed).toBe(true);
     expect(useSimulationStore.getState().activeScenarioId).toBe(MISSING_SATELLITE_EXPERIMENT_ID);
     expect(useSimulationStore.getState().simulationState.satellites.length).toBeGreaterThan(0);
     expect(routerPush).toHaveBeenCalledWith("/simulation");
+  });
+
+  it("opens the Infrastructure Designer with a baseline design from Start Building", () => {
+    useInterfaceStore.setState({ onboardingOpen: true });
+    render(<OnboardingDialog />);
+    fireEvent.click(screen.getByRole("button", { name: /Start Building/i }));
+    expect(useInterfaceStore.getState().onboardingDismissed).toBe(true);
+    expect(useDesignStore.getState().currentDesign).not.toBeNull();
+    expect(useInterfaceStore.getState().workspaceMode).toBe("design");
+    expect(routerPush).toHaveBeenCalledWith("/engineering?tool=designer");
   });
 });
 

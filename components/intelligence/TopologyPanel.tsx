@@ -278,7 +278,12 @@ export function TopologyPanel({
                 Dependency profile
                 <ArrowRight aria-hidden="true" className="h-3 w-3" />
               </button>
-              <button type="button" onClick={openInspector} className="cf-btn cf-btn-primary h-7 text-[10px]">
+              <button
+                type="button"
+                onClick={openInspector}
+                title="Inspect in Simulation (state is preserved)"
+                className="cf-btn cf-btn-primary h-7 text-[10px]"
+              >
                 <ExternalLink aria-hidden="true" className="h-3 w-3" />
                 Open infrastructure inspector
               </button>

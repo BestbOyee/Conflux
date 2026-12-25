@@ -6,19 +6,21 @@ import { useSimulationClock } from "@/hooks/useSimulationClock";
 import { formatSpeedMultiplier, formatUtcTimestamp } from "@/lib/format/time";
 import { cn } from "@/lib/utils/cn";
 import { useInterfaceStore } from "@/store/interfaceStore";
-import { useSimulationStore } from "@/store/simulationStore";
 
 const ROUTE_TITLES: Record<string, { title: string; shortTitle: string }> = {
+  "/": { title: "CONFLUX", shortTitle: "CONFLUX" },
   "/simulation": { title: "Simulation", shortTitle: "Simulation" },
-  "/experiments": { title: "Experiments", shortTitle: "Experiments" },
-  "/analytics": { title: "Analysis", shortTitle: "Analysis" },
-  "/intelligence": { title: "Infrastructure Intelligence", shortTitle: "Intelligence" },
-  "/design": { title: "Engineering Design Laboratory", shortTitle: "Design Lab" },
-  "/operations": { title: "Operations Control", shortTitle: "Operations" },
-  "/real-world": { title: "Real-World Space", shortTitle: "Real-World" },
-  "/sustainability": { title: "Space Sustainability", shortTitle: "Sustainability" },
-  "/autonomy": { title: "Autonomous Systems", shortTitle: "Autonomy" },
-  "/academy": { title: "CONFLUX Academy", shortTitle: "Academy" },
+  "/engineering": { title: "Engineering", shortTitle: "Engineering" },
+  "/intelligence": { title: "Intelligence", shortTitle: "Intelligence" },
+  "/explore": { title: "Explore", shortTitle: "Explore" },
+  "/experiments": { title: "Explore · Experiments", shortTitle: "Experiments" },
+  "/analytics": { title: "Intelligence · Analysis", shortTitle: "Analysis" },
+  "/design": { title: "Engineering · Infrastructure Designer", shortTitle: "Designer" },
+  "/operations": { title: "Engineering · Mission and Operations Planner", shortTitle: "Planner" },
+  "/real-world": { title: "Explore · Real-World Space", shortTitle: "Real-World" },
+  "/sustainability": { title: "Explore · Space Sustainability", shortTitle: "Sustainability" },
+  "/autonomy": { title: "Intelligence · Autonomous Systems", shortTitle: "Autonomy" },
+  "/academy": { title: "Explore · CONFLUX Academy", shortTitle: "Academy" },
 };
 
 export function Header() {
@@ -30,22 +32,12 @@ export function Header() {
   const whatAmILookingAtOpen = useInterfaceStore((state) => state.whatAmILookingAtOpen);
   const toggleWhatAmILookingAt = useInterfaceStore((state) => state.toggleWhatAmILookingAt);
   const requestViewReset = useInterfaceStore((state) => state.requestViewReset);
-  const activeScenario = useSimulationStore((state) => state.activeScenario);
-  const activeLinkCount = useSimulationStore(
-    (state) => state.simulationState.metrics?.activeLinks ?? 0,
-  );
-  const showSimulationStatus = pathname === "/simulation";
-
   const baseRoute =
     ROUTE_TITLES[pathname] ?? { title: "Workspace", shortTitle: "Workspace" };
   const route =
-    pathname === "/simulation" && workspaceMode === "infrastructure"
-      ? { title: "Infrastructure", shortTitle: "Infrastructure" }
-      : pathname === "/analytics" && workspaceMode === "optimization"
-        ? { title: "Optimization", shortTitle: "Optimization" }
-        : pathname === "/analytics"
-          ? { title: "Analysis", shortTitle: "Analysis" }
-          : baseRoute;
+    pathname === "/analytics" && workspaceMode === "optimization"
+      ? { title: "Engineering · Optimization Laboratory", shortTitle: "Optimization" }
+      : baseRoute;
 
   const statusLabel = clockState.running
     ? `Running · ${formatSpeedMultiplier(clockState.speedMultiplier)}`
@@ -71,20 +63,6 @@ export function Header() {
             <span className="hidden sm:inline">{route.title}</span>
           </h1>
         </div>
-        {showSimulationStatus ? (
-          <div
-            className="mx-auto hidden min-w-0 items-center gap-2 rounded-md border border-line/80 bg-void/40 px-2.5 py-1 text-[10px] text-ink-muted md:flex"
-            title={`${activeScenario.name} · ${activeLinkCount} active links`}
-            aria-label={`Scenario: ${activeScenario.name}. Active links: ${activeLinkCount}.`}
-          >
-            <span className="min-w-0 truncate font-medium">{activeScenario.name}</span>
-            <span aria-hidden="true" className="h-3 w-px shrink-0 bg-line" />
-            <span className="shrink-0">
-              Active links:{" "}
-              <span className="font-mono tabular-nums text-ink">{activeLinkCount}</span>
-            </span>
-          </div>
-        ) : null}
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
@@ -116,17 +94,15 @@ export function Header() {
           <CircleHelp aria-hidden="true" className="h-4 w-4" />
         </button>
 
-        {showSimulationStatus ? (
-          <button
-            type="button"
-            onClick={requestViewReset}
-            aria-label="Reset camera view"
-            title="Reset camera view"
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-line text-ink-muted transition-colors hover:bg-white/[0.04] hover:text-ink"
-          >
-            <RotateCcw aria-hidden="true" className="h-4 w-4" />
-          </button>
-        ) : null}
+        <button
+          type="button"
+          onClick={requestViewReset}
+          aria-label="Reset camera view"
+          title="Reset camera view"
+          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-line text-ink-muted transition-colors hover:bg-white/[0.04] hover:text-ink"
+        >
+          <RotateCcw aria-hidden="true" className="h-4 w-4" />
+        </button>
 
         <div
           data-explain-id="header-clock"

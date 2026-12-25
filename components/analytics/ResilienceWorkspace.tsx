@@ -71,7 +71,12 @@ const TABS: { id: AnalyticsTabId; label: string; icon: typeof ChartNoAxesCombine
   { id: "design", label: "My design", icon: Wrench, group: "optimization" },
 ];
 
-export function ResilienceWorkspace() {
+export function ResilienceWorkspace({
+  lockedGroup,
+}: {
+  /** Phase 15: lock the workspace to one environment tool group. Omit for legacy behavior. */
+  lockedGroup?: "analysis" | "optimization";
+} = {}) {
   const activeScenario = useSimulationStore((state) => state.activeScenario);
   const activeScenarioId = activeScenario.id;
   const tab = useAnalyticsStore((state) => state.activeTab);
@@ -155,7 +160,7 @@ export function ResilienceWorkspace() {
     setWorkspaceMode(next === "optimize" || next === "design" ? "optimization" : "analysis");
   };
 
-  const workspaceGroup = workspaceMode === "optimization" ? "optimization" : "analysis";
+  const workspaceGroup = lockedGroup ?? (workspaceMode === "optimization" ? "optimization" : "analysis");
   const visibleTabs = TABS.filter((entry) => entry.group === workspaceGroup);
   const displayedTab = visibleTabs.some((entry) => entry.id === tab)
     ? tab
@@ -235,42 +240,44 @@ export function ResilienceWorkspace() {
 
         <div className="sticky top-0 z-10 -mx-4 mt-4 border-b border-line bg-abyss/95 px-4 backdrop-blur sm:-mx-6 sm:px-6">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2">
-            <div
-              role="group"
-              aria-label="Workspace"
-              className="inline-flex shrink-0 rounded-md border border-line bg-void/40 p-0.5"
-            >
-              <button
-                type="button"
-                data-tutorial-id="workspace-switch-analysis"
-                aria-pressed={workspaceGroup === "analysis"}
-                onClick={() => selectWorkspace("analysis")}
-                className={cn(
-                  "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded px-2.5 text-[11px] font-medium transition-colors",
-                  workspaceGroup === "analysis"
-                    ? "bg-accent/15 text-accent-strong"
-                    : "text-ink-faint hover:text-ink",
-                )}
+            {lockedGroup === undefined ? (
+              <div
+                role="group"
+                aria-label="Workspace"
+                className="inline-flex shrink-0 rounded-md border border-line bg-void/40 p-0.5"
               >
-                <ChartNoAxesCombined aria-hidden="true" className="h-3.5 w-3.5" />
-                Analysis
-              </button>
-              <button
-                type="button"
-                data-tutorial-id="workspace-switch-optimization"
-                aria-pressed={workspaceGroup === "optimization"}
-                onClick={() => selectWorkspace("optimization")}
-                className={cn(
-                  "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded px-2.5 text-[11px] font-medium transition-colors",
-                  workspaceGroup === "optimization"
-                    ? "bg-accent/15 text-accent-strong"
-                    : "text-ink-faint hover:text-ink",
-                )}
-              >
-                <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5" />
-                Optimization
-              </button>
-            </div>
+                <button
+                  type="button"
+                  data-tutorial-id="workspace-switch-analysis"
+                  aria-pressed={workspaceGroup === "analysis"}
+                  onClick={() => selectWorkspace("analysis")}
+                  className={cn(
+                    "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded px-2.5 text-[11px] font-medium transition-colors",
+                    workspaceGroup === "analysis"
+                      ? "bg-accent/15 text-accent-strong"
+                      : "text-ink-faint hover:text-ink",
+                  )}
+                >
+                  <ChartNoAxesCombined aria-hidden="true" className="h-3.5 w-3.5" />
+                  Analysis
+                </button>
+                <button
+                  type="button"
+                  data-tutorial-id="workspace-switch-optimization"
+                  aria-pressed={workspaceGroup === "optimization"}
+                  onClick={() => selectWorkspace("optimization")}
+                  className={cn(
+                    "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded px-2.5 text-[11px] font-medium transition-colors",
+                    workspaceGroup === "optimization"
+                      ? "bg-accent/15 text-accent-strong"
+                      : "text-ink-faint hover:text-ink",
+                  )}
+                >
+                  <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5" />
+                  Optimization
+                </button>
+              </div>
+            ) : null}
 
             <div
               className="flex min-w-0 flex-wrap gap-1"

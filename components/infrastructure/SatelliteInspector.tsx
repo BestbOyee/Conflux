@@ -209,6 +209,7 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
       </div>
 
       <div className="space-y-3 px-3 py-3">
+        <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-ink-faint">Overview</div>
         <div className="grid grid-cols-2 gap-2">
           <MetricTile label="Altitude" value={formatKilometers(geodetic.altitudeMeters, 1)} explanationId="orbital-altitude" />
           <MetricTile label="Period" value={formatPeriod(periodSeconds)} explanationId="orbital-period" />
@@ -236,6 +237,9 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
           </p>
         ) : null}
 
+        <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+          Technical details
+        </div>
         <Collapsible
           title="Orbit, position & editing"
           description="Orbital elements, coordinates, and orbit changes"
@@ -323,6 +327,9 @@ export function SatelliteInspector({ satellite, onClear }: SatelliteInspectorPro
         </Collapsible>
 
         <div className="border-t border-line/70 pt-2.5">
+          <div className="mb-1.5 text-[9px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+            Actions
+          </div>
           <button
             type="button"
             data-tutorial-id="disable-selected-satellite"

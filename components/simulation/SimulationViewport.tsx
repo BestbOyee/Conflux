@@ -51,7 +51,11 @@ function ViewportLoading() {
   );
 }
 
-export function SimulationViewport() {
+export function SimulationViewport({
+  showLayerControls = true,
+}: {
+  showLayerControls?: boolean;
+}) {
   const analysisHighlight = useInterfaceStore((state) => state.analysisHighlight);
   const previewInfrastructure = useInterfaceStore((state) => state.previewInfrastructure);
   const clearAnalysisVisuals = useInterfaceStore((state) => state.clearAnalysisVisuals);
@@ -141,7 +145,7 @@ export function SimulationViewport() {
         </div>
 
         <div className="pointer-events-auto absolute right-3 top-3 flex flex-col items-end gap-1.5 sm:right-4 sm:top-4">
-          <LayerControls />
+          {showLayerControls ? <LayerControls /> : null}
           <details className="relative rounded border border-line/70 bg-void/75 px-2 py-1 text-[10px] leading-none text-ink-faint backdrop-blur-sm">
             <summary className="cursor-pointer list-none select-none py-0.5 text-[10px] font-medium text-ink-muted hover:text-ink">
               Legend & view info

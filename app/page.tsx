@@ -1,6 +1,12 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import { LandingPage } from "@/components/landing/LandingPage";
 
-/** The simulation workspace is the primary view; the root route forwards to it. */
+export const metadata: Metadata = {
+  title: "CONFLUX — Space Infrastructure Systems Lab",
+  description:
+    "CONFLUX is a deterministic simulation and engineering platform for satellite constellations, ground stations, communication networks, and orbital sustainability.",
+};
+
 export default function HomePage() {
-  redirect("/simulation");
+  return <LandingPage />;
 }

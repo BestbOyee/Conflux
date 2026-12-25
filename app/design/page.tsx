@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { DesignLaboratory } from "@/components/design/DesignLaboratory";
+import { EngineeringEnvironment } from "@/components/environments/EngineeringEnvironment";
 
 export const metadata: Metadata = {
-  title: "Engineering Design Laboratory",
+  title: "Engineering · Infrastructure Designer",
   description:
-    "Design custom satellite constellations and ground station infrastructure, set engineering objectives, constraints, and budgets, evaluate designs with the real simulation and disruption engines in isolation, run heuristic optimization, test resilience, complete design challenges, and compare saved reports.",
+    "Design custom satellite constellations and ground station infrastructure, set objectives, constraints, and budgets, evaluate designs with the real engines in isolation, optimize, test resilience, and compare saved reports.",
 };
 
 export default function DesignPage() {
-  return <DesignLaboratory />;
+  return <EngineeringEnvironment initialTool="designer" />;
 }

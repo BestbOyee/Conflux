@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { useSimulationClockDriver } from "@/hooks/useSimulationClock";
 import { pickDefaultEntitySelection } from "@/lib/simulation/selection/defaultEntity";
+import { environmentForPathname } from "@/lib/navigation/environments";
+import { recordRecentEnvironment } from "@/lib/storage/recentWorkStorage";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import { useSimulationStore } from "@/store/simulationStore";
 import { ExplanationDialog } from "@/components/education/ExplanationDialog";
@@ -24,8 +27,10 @@ import { Sidebar } from "./Sidebar";
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   useSimulationClockDriver();
+  const pathname = usePathname();
 
   const isSidebarOpen = useInterfaceStore((state) => state.isSidebarOpen);
+  const workspaceMode = useInterfaceStore((state) => state.workspaceMode);
   const setSidebarOpen = useInterfaceStore((state) => state.setSidebarOpen);
   const applySavedLayerPreferences = useInterfaceStore(
     (state) => state.applySavedLayerPreferences,
@@ -36,6 +41,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     applySavedLayerPreferences();
   }, [applySavedLayerPreferences]);
+
+  // Record the last canonical environment for the landing screen resume card.
+  useEffect(() => {
+    const environment = environmentForPathname(pathname, workspaceMode);
+    if (environment !== null) recordRecentEnvironment(environment);
+  }, [pathname, workspaceMode]);
 
   // Clean teardown on scenario change: old highlights and selections must not
   // leak into the new scenario. Pick a fresh default connected to the new state.

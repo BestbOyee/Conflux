@@ -85,6 +85,20 @@ function defaultViewExplanationId(pathname: string, workspaceMode: string): stri
   if (pathname.startsWith("/experiments")) return "experiments-catalog";
   if (pathname.startsWith("/academy")) return "academy-catalog";
   if (pathname.startsWith("/analytics")) return "analytics-workspace";
+  if (pathname.startsWith("/explore")) {
+    if (workspaceMode === "experiments") return "experiments-catalog";
+    if (workspaceMode === "sustainability") return "long-term-orbital-sustainability";
+    return "orbital-object-classification";
+  }
+  if (pathname.startsWith("/engineering") || pathname.startsWith("/design") || pathname.startsWith("/operations")) {
+    return workspaceMode === "optimization" ? "analytics-workspace" : "design-workspace";
+  }
+  if (pathname.startsWith("/intelligence")) {
+    return workspaceMode === "autonomy" ? "autonomy-levels" : "intelligence-workspace";
+  }
+  if (pathname.startsWith("/autonomy")) return "autonomy-levels";
+  if (pathname.startsWith("/real-world")) return "orbital-object-classification";
+  if (pathname.startsWith("/sustainability")) return "long-term-orbital-sustainability";
   if (pathname.startsWith("/simulation")) {
     if (workspaceMode === "infrastructure") return "context-tab-manage";
     return "viewport";

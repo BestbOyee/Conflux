@@ -49,6 +49,10 @@ export interface InterfaceStore {
   workspaceMode: WorkspaceMode;
   inspectorTab: InspectorTabId;
   selectedEntity: EntitySelection | null;
+  /** Selected autonomous agent inspected through the contextual inspector. Presentation only. */
+  selectedAgentId: string | null;
+  /** Selected infrastructure group key (orbital plane). Presentation only. */
+  selectedGroupKey: string | null;
   /** When true, the 3D scene highlights nodes in the latest event's impact set. */
   highlightAffected: boolean;
   /** Phase 5 analytical highlight shown in the 3D scene. */
@@ -77,6 +81,8 @@ export interface InterfaceStore {
   setWorkspaceMode(mode: WorkspaceMode): void;
   setInspectorTab(tab: InspectorTabId): void;
   selectEntity(selection: EntitySelection | null): void;
+  selectAgent(agentId: string | null): void;
+  selectGroup(groupKey: string | null): void;
   setHighlightAffected(highlight: boolean): void;
   setAnalysisHighlight(highlight: AnalysisHighlight | null): void;
   setPreviewInfrastructure(preview: ProposedInfrastructurePreview | null): void;
@@ -104,6 +110,8 @@ export const useInterfaceStore = create<InterfaceStore>()((set) => ({
   workspaceMode: "simulation",
   inspectorTab: "inspect",
   selectedEntity: { kind: "satellite", id: DEFAULT_PRESELECTED_SATELLITE_ID },
+  selectedAgentId: null,
+  selectedGroupKey: null,
   highlightAffected: true,
   analysisHighlight: null,
   previewInfrastructure: null,
@@ -134,7 +142,15 @@ export const useInterfaceStore = create<InterfaceStore>()((set) => ({
   },
 
   selectEntity(selection) {
-    set({ selectedEntity: selection });
+    set({ selectedEntity: selection, selectedAgentId: null, selectedGroupKey: null });
+  },
+
+  selectAgent(agentId) {
+    set({ selectedAgentId: agentId, selectedGroupKey: null });
+  },
+
+  selectGroup(groupKey) {
+    set({ selectedGroupKey: groupKey, selectedAgentId: null });
   },
 
   setHighlightAffected(highlight) {

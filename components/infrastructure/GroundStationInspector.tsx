@@ -139,6 +139,7 @@ export function GroundStationInspector({ station, onClear }: GroundStationInspec
       </div>
 
       <div className="space-y-3 px-3 py-3">
+        <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-ink-faint">Overview</div>
         <div className="grid grid-cols-2 gap-2">
           <MetricTile label="Latitude" value={formatLatitudeDeg(station.latitudeRad)} />
           <MetricTile label="Longitude" value={formatLongitudeDeg(station.longitudeRad)} />
@@ -152,6 +153,7 @@ export function GroundStationInspector({ station, onClear }: GroundStationInspec
           <ExplanationButton explanationId="communication-links" mode="chip" />
         </div>
 
+        <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-ink-faint">Actions</div>
         <button
           type="button"
           onClick={handleToggle}
@@ -176,6 +178,9 @@ export function GroundStationInspector({ station, onClear }: GroundStationInspec
           </p>
         ) : null}
 
+        <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
+          Technical details &amp; relationships
+        </div>
         <Collapsible
           title="Station details & links"
           description={`${stationLabel} · ${visibleSatellites.length} visible · ${activeLinks.length} active`}

@@ -533,22 +533,26 @@ export const TUTORIAL_MISSIONS: readonly TutorialMission[] = [
       {
         id: "m4-analysis",
         missionId: "measure-resilience",
-        title: "Open the Analysis workspace",
-        instruction: "Open Analysis from the sidebar and stay on the Overview tab.",
+        title: "Open System Analysis",
+        instruction:
+          "Open Intelligence from the navigation, choose Resilience and Risk, and stay on the Overview tab.",
         detail:
-          "Analysis measures availability, connectivity, capacity, and coverage separately, then combines them into a CONFLUX-defined resilience score.",
+          "System Analysis measures availability, connectivity, capacity, and coverage separately, then combines them into a CONFLUX-defined resilience score.",
         target: {
-          selectors: ["[data-tutorial-id='nav-analysis']"],
-          label: "Analysis navigation link",
+          selectors: [
+            "[data-tutorial-id='env-nav-intelligence']",
+            "[data-tutorial-id='nav-resilience']",
+            "[data-tutorial-id='analytics-tab-overview']",
+          ],
+          label: "Intelligence → Resilience and Risk",
         },
         completion: {
           type: "panel",
-          route: "/analytics",
           workspaceMode: "analysis",
           analyticsTab: "overview",
         },
-        completionMessage: "Analysis Overview open.",
-        hint: "Use the Analysis link in the sidebar. On a small screen, open the menu first.",
+        completionMessage: "System Analysis Overview open.",
+        hint: "Open Intelligence in the navigation, then choose Resilience and Risk. On a small screen, open the menu first.",
         allowSkip: false,
       },
       {
@@ -713,24 +717,26 @@ export const TUTORIAL_MISSIONS: readonly TutorialMission[] = [
         id: "m5-open-optimize",
         missionId: "engineer-system",
         title: "Open the Optimization workspace",
-        instruction: "Open Optimization from the sidebar, or select the Optimize tab.",
+        instruction:
+          "Open Optimization from Engineering, or use the Optimization switch above the panels, and keep the Optimize tab selected.",
         detail:
           "Optimization tests candidate changes in isolated copies of the simulation engine. The active simulation is not modified until you apply a configuration.",
         target: {
           selectors: [
+            "[data-tutorial-id='env-nav-engineering']",
             "[data-tutorial-id='nav-optimization']",
+            "[data-tutorial-id='workspace-switch-optimization']",
             "[data-tutorial-id='analytics-tab-optimize']",
           ],
-          label: "Optimization navigation",
+          label: "Optimization Laboratory or Optimization switch",
         },
         completion: {
           type: "panel",
-          route: "/analytics",
           workspaceMode: "optimization",
           analyticsTab: "optimize",
         },
         completionMessage: "Optimization workspace open.",
-        hint: "Use Optimization in the sidebar or the Optimize tab.",
+        hint: "Use Optimization in Engineering or the Optimization switch above the panels, then select the Optimize tab.",
         simulationRequirement: {
           scenarioId: RESILIENT_CONSTELLATION_EXPERIMENT_ID,
           description: "This mission uses Experiment D — Design a Resilient Constellation.",

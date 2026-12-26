@@ -89,6 +89,7 @@ export function CommunicationLink({
   onSelect,
 }: CommunicationLinkProps) {
   const meshRef = useRef<THREE.Mesh>(null);
+  const underlayRef = useRef<THREE.Mesh>(null);
   const hitRef = useRef<THREE.Mesh>(null);
   const [hovered, setHovered] = useState(false);
   useCursor(hovered);
@@ -162,6 +163,7 @@ export function CommunicationLink({
 
   useFrame(() => {
     const mesh = meshRef.current;
+    const underlay = underlayRef.current;
     const hit = hitRef.current;
     if (mesh === null) {
       return;
@@ -173,6 +175,7 @@ export function CommunicationLink({
     const length = direction.length();
     if (length <= 1e-9) {
       mesh.visible = false;
+      if (underlay !== null) underlay.visible = false;
       if (hit !== null) hit.visible = false;
       return;
     }
@@ -182,6 +185,12 @@ export function CommunicationLink({
     direction.normalize();
     mesh.quaternion.setFromUnitVectors(Y_AXIS, direction);
     mesh.scale.set(radius, length, radius);
+    if (underlay !== null) {
+      underlay.visible = true;
+      underlay.position.copy(midpoint);
+      underlay.quaternion.copy(mesh.quaternion);
+      underlay.scale.set(radius * 2.1, length, radius * 2.1);
+    }
     if (hit !== null) {
       hit.visible = true;
       hit.position.copy(midpoint);
@@ -192,6 +201,17 @@ export function CommunicationLink({
 
   return (
     <group name={`communication-link-${link.id}`}>
+      {/* Thin dark casing keeps coloured links readable over bright surface regions. */}
+      <mesh ref={underlayRef} renderOrder={8}>
+        <cylinderGeometry args={geometryArgs} />
+        <meshBasicMaterial
+          color="#020617"
+          transparent
+          opacity={dimmed ? 0.05 : 0.32}
+          depthWrite={false}
+          toneMapped={false}
+        />
+      </mesh>
       <mesh ref={meshRef} renderOrder={9}>
         <cylinderGeometry args={geometryArgs} />
         <meshBasicMaterial

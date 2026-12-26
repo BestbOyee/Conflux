@@ -7,6 +7,7 @@ import { useSimulationClockDriver } from "@/hooks/useSimulationClock";
 import { pickDefaultEntitySelection } from "@/lib/simulation/selection/defaultEntity";
 import { environmentForPathname } from "@/lib/navigation/environments";
 import { recordRecentEnvironment } from "@/lib/storage/recentWorkStorage";
+import { useEarthStore } from "@/store/earthStore";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import { useSimulationStore } from "@/store/simulationStore";
 import { ExplanationDialog } from "@/components/education/ExplanationDialog";
@@ -40,6 +41,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     applySavedLayerPreferences();
+    useEarthStore.getState().applySavedSettings();
   }, [applySavedLayerPreferences]);
 
   // Record the last canonical environment for the landing screen resume card.

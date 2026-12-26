@@ -518,7 +518,7 @@ function DesignSceneContent({
   return (
     <>
       <color attach="background" args={["#03060c"]} />
-      <SpaceEnvironment />
+      <SpaceEnvironment clockOverride={clockOverride} />
       <Suspense fallback={null}>
         <Earth clockOverride={clockOverride} />
       </Suspense>

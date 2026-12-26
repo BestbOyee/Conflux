@@ -172,3 +172,30 @@ export function eciToScene(
     z: -positionEciMeters.y * scale,
   };
 }
+
+/**
+ * Map an ECI direction vector to scene coordinates. Same axis mapping as
+ * `eciToScene`, without scaling or translation. Used for directional lighting
+ * and other infinite-distance vectors such as the Sun direction.
+ */
+export function eciToSceneDirection(directionEci: Vec3): Vec3 {
+  assertValidVec3(directionEci, "directionEci");
+  return {
+    x: directionEci.x,
+    y: directionEci.z,
+    z: -directionEci.y,
+  };
+}
+
+/**
+ * Map a scene-space direction (Y-up) back to ECI. Inverse of
+ * `eciToSceneDirection`: (x, y, z)_scene -> (x, -z, y)_ECI.
+ */
+export function sceneToEciDirection(directionScene: Vec3): Vec3 {
+  assertValidVec3(directionScene, "directionScene");
+  return {
+    x: directionScene.x,
+    y: -directionScene.z,
+    z: directionScene.y,
+  };
+}

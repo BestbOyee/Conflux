@@ -28,6 +28,12 @@ export type InspectorTabId = "inspect" | "manage" | "network";
 export type VisualizationLayerId =
   | "earthSurface"
   | "atmosphere"
+  | "clouds"
+  | "terrain"
+  | "nightLights"
+  | "geographicBoundaries"
+  | "latitudeLongitudeGrid"
+  | "geographicLabels"
   | "orbitalTrajectories"
   | "satelliteMarkers"
   | "groundStationMarkers"
@@ -51,6 +57,12 @@ export type LayerVisibility = Record<VisualizationLayerId, boolean>;
 export const DEFAULT_LAYER_VISIBILITY: Readonly<LayerVisibility> = Object.freeze({
   earthSurface: true,
   atmosphere: true,
+  clouds: true,
+  terrain: true,
+  nightLights: true,
+  geographicBoundaries: true,
+  latitudeLongitudeGrid: false,
+  geographicLabels: true,
   orbitalTrajectories: true,
   satelliteMarkers: true,
   groundStationMarkers: true,
@@ -79,13 +91,49 @@ export const LAYER_METADATA: readonly {
   {
     id: "earthSurface",
     label: "Earth surface",
-    description: "Day texture, relief, clouds, and night lights.",
+    description: "High-resolution surface imagery with day/night illumination.",
     group: "environment",
   },
   {
     id: "atmosphere",
     label: "Atmosphere",
-    description: "Outer atmospheric limb glow.",
+    description: "Blue atmospheric limb glow and sunlit scattering.",
+    group: "environment",
+  },
+  {
+    id: "clouds",
+    label: "Clouds",
+    description: "Separate global cloud layer that drifts with simulated time.",
+    group: "environment",
+  },
+  {
+    id: "terrain",
+    label: "Terrain",
+    description: "Elevation displacement and relief shading at the surface.",
+    group: "environment",
+  },
+  {
+    id: "nightLights",
+    label: "Night lights",
+    description: "City illumination on the dark side of the terminator.",
+    group: "environment",
+  },
+  {
+    id: "geographicBoundaries",
+    label: "Geographic boundaries",
+    description: "Country borders and coastlines from Natural Earth.",
+    group: "environment",
+  },
+  {
+    id: "latitudeLongitudeGrid",
+    label: "Latitude/longitude grid",
+    description: "Subtle reference graticule every 30 degrees.",
+    group: "environment",
+  },
+  {
+    id: "geographicLabels",
+    label: "Geographic labels",
+    description: "Selected country and major-city labels at close camera distance.",
     group: "environment",
   },
   {

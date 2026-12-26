@@ -88,6 +88,12 @@ export function GroundStationMarker({
 
   return (
     <group ref={groupRef} name={`ground-station-${station.id}`}>
+      {/* Dark contrast backing keeps the diamond readable over bright surface detail. */}
+      <mesh renderOrder={9}>
+        <octahedronGeometry args={[0.03, 0]} />
+        <meshBasicMaterial color="#020617" transparent opacity={0.55} depthWrite={false} toneMapped={false} />
+      </mesh>
+
       {/* Diamond marker: distinct from the spherical satellite markers. */}
       <mesh scale={scale} renderOrder={12}>
         <octahedronGeometry args={[0.021, 0]} />

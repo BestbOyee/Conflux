@@ -2,24 +2,26 @@
  * Visual constants for the 3D Earth scene.
  *
  * These values affect rendering only. Simulation quantities (positions,
- * velocities, links) come from lib/simulation via ECI -> scene transforms.
+ * velocities, links) come from lib/simulation via ECI → scene transforms.
+ * Texture URLs and quality tiers live in lib/rendering/textureManager.ts.
  */
 
 import { Vector3 } from "three";
 
-/** Texture URLs served from /public. All are local; nothing is fetched from a CDN. */
-export const EARTH_TEXTURES = {
-  day: "/assets/earth/earth-day-2048.jpg",
-  night: "/assets/earth/earth-lights-2048.png",
-  clouds: "/assets/earth/earth-clouds-1024.png",
-  normal: "/assets/earth/earth-normal-2048.jpg",
-  specular: "/assets/earth/earth-specular-2048.jpg",
-} as const;
+/**
+ * Shared clock override for presentation surfaces (design preview, real-world
+ * playback, sustainability playback) that reuse the Earth at a fixed epoch.
+ */
+export interface EarthClockOverride {
+  epochUnixSeconds: number;
+  timeSeconds: number;
+}
 
 /**
- * Illustrative direction TO the sun in scene space, used for the directional
- * light and the night-side city-lights mask. This is a fixed scene light, not
- * an ephemeris model; the Earth's orientation is still computed from GMST.
+ * Fallback direction TO the sun in scene space used before the first animated
+ * frame. The actual sun direction is time-dependent and computed from the
+ * simulation clock in lib/geography/solarPosition.ts, then shared by the
+ * directional light, atmosphere, clouds, and surface shader.
  */
 export const SCENE_SUN_DIRECTION = new Vector3(0.42, 0.32, -0.85).normalize();
 
@@ -31,11 +33,22 @@ export const SCENE_SUN_DIRECTION = new Vector3(0.42, 0.32, -0.85).normalize();
  */
 export const SCENE_CAMERA_POSITION: [number, number, number] = [-2.25, 1.2, -3.8];
 
-/** Earth cloud layer radius, slightly above the surface to avoid z-fighting. */
-export const CLOUD_LAYER_RADIUS = 1.004;
+/** Earth surface radius in scene units. */
+export const EARTH_SURFACE_RADIUS = 1;
 
-/** Night-lights layer radius, slightly above the surface. */
-export const NIGHT_LIGHTS_RADIUS = 1.0015;
+/**
+ * Cloud layer radius, slightly above the maximum terrain displacement
+ * (1 + 0.0045) to avoid z-fighting while keeping clouds close to the surface.
+ */
+export const CLOUD_LAYER_RADIUS = 1.012;
 
 /** Outer atmosphere shell radius (back-side additive glow). */
-export const ATMOSPHERE_RADIUS = 1.06;
+export const ATMOSPHERE_RADIUS = 1.055;
+
+/**
+ * Slow visual cloud drift relative to the rotating Earth, driven by simulated
+ * time (radians per simulated second). One full relative rotation takes about
+ * ten simulated days. The cloud texture is a static visual approximation, not
+ * live weather; see docs/GEOGRAPHIC_DATA_SOURCES.md.
+ */
+export const CLOUD_DRIFT_RAD_PER_SIM_SECOND = (2 * Math.PI) / (10 * 86_400);

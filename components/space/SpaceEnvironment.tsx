@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { solarDirectionScene } from "@/lib/geography/solarPosition";
 import { createSeededRandom } from "@/lib/simulation/shared/random";
-import { SCENE_SUN_DIRECTION } from "./sceneConstants";
+import { useSimulationStore } from "@/store/simulationStore";
+import { SCENE_SUN_DIRECTION, type EarthClockOverride } from "./sceneConstants";
 
 /** Random points on a spherical shell, in scene units. */
 function createStarGeometry(count: number, seed: number, minRadius: number, maxRadius: number): THREE.BufferGeometry {
@@ -32,12 +35,23 @@ interface StarLayer {
   material: THREE.PointsMaterial;
 }
 
+interface SpaceEnvironmentProps {
+  /**
+   * Presentation surfaces that reuse the Earth at a fixed epoch pass the same
+   * override here so the directional light matches the Earth's Sun direction.
+   */
+  clockOverride?: EarthClockOverride | null;
+}
+
 /**
- * Scene lighting and a procedural starfield. The sun direction is illustrative
- * (fixed in scene space), not an ephemeris calculation; see
- * docs/SIMULATION_MODELS.md.
+ * Scene lighting and a procedural starfield. The directional light direction
+ * comes from the same time-dependent solar presentation model as the Earth
+ * shader (lib/geography/solarPosition.ts), so lit surfaces agree with the
+ * day/night terminator. It remains illustrative for physics: orbital and link
+ * calculations do not use it.
  */
-export function SpaceEnvironment() {
+export function SpaceEnvironment({ clockOverride = null }: SpaceEnvironmentProps = {}) {
+  const lightRef = useRef<THREE.DirectionalLight>(null);
   const starLayers = useMemo<StarLayer[]>(
     () => [
       {
@@ -79,7 +93,16 @@ export function SpaceEnvironment() {
     };
   }, [starLayers]);
 
-  const sunPosition: [number, number, number] = [
+  useFrame(() => {
+    const light = lightRef.current;
+    if (light === null) return;
+    const clock = clockOverride ?? useSimulationStore.getState().clock;
+    const unixSeconds = clock.epochUnixSeconds + clock.timeSeconds;
+    const direction = solarDirectionScene(unixSeconds);
+    light.position.set(direction.x * 12, direction.y * 12, direction.z * 12);
+  });
+
+  const initialSunPosition: [number, number, number] = [
     SCENE_SUN_DIRECTION.x * 12,
     SCENE_SUN_DIRECTION.y * 12,
     SCENE_SUN_DIRECTION.z * 12,
@@ -87,8 +110,13 @@ export function SpaceEnvironment() {
 
   return (
     <>
-      <ambientLight intensity={0.07} color="#8fb4e6" />
-      <directionalLight position={sunPosition} intensity={2.55} color="#fff8ec" />
+      <ambientLight intensity={0.08} color="#8fb4e6" />
+      <directionalLight
+        ref={lightRef}
+        position={initialSunPosition}
+        intensity={2.55}
+        color="#fff8ec"
+      />
 
       {starLayers.map((layer) => (
         <points

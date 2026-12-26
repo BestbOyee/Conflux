@@ -6,6 +6,7 @@
  * the user interactions recorded since the current step started.
  */
 
+import { DEFAULT_LAYER_VISIBILITY } from "@/types/interface";
 import type { SimulationEventType } from "@/types/simulation";
 import type {
   TutorialCondition,
@@ -48,27 +49,7 @@ export const EMPTY_TUTORIAL_OBSERVATION: TutorialObservation = {
   baselineMetrics: null,
   eventHistory: [],
   optimizer: null,
-  layerVisibility: {
-    earthSurface: true,
-    atmosphere: true,
-    orbitalTrajectories: true,
-    satelliteMarkers: true,
-    groundStationMarkers: true,
-    activeLinks: true,
-    networkConnectivity: false,
-    geographicCoverage: false,
-    failedInfrastructure: true,
-    analyticalHighlights: true,
-    environmentalEffects: true,
-    disconnectedComponents: false,
-    degradedCoverageAreas: false,
-    congestedOrbitalRegions: false,
-    criticalInfrastructure: false,
-    vulnerableInfrastructure: false,
-    dependencyConnections: false,
-    capacityBottlenecks: false,
-    coverageWeaknesses: false,
-  },
+  layerVisibility: { ...DEFAULT_LAYER_VISIBILITY },
 };
 
 export function createInitialTutorialProgress(): TutorialProgress {

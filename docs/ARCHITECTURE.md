@@ -1433,6 +1433,87 @@ compatibility rules.
   exactly four entries, and `tests/tutorialComponents.test.tsx` onboarding
   assertions for the three new entry points plus Start Building.
 
+## 6.11 Phase 16 — high-fidelity Earth rendering and geography
+
+Phase 16 replaces the basic textured sphere with a layered planetary renderer
+and geographic inspection system. It does not rewrite orbital mechanics,
+simulation time, coordinate transforms, ground-station placement, link
+calculations, or coverage models. The full audit and architecture are in
+`docs/EARTH_RENDERING_ARCHITECTURE.md`; datasets in
+`docs/GEOGRAPHIC_DATA_SOURCES.md`; performance in `docs/RENDERING_PERFORMANCE.md`.
+
+### Boundary and data flow
+
+```text
+simulationStore (clock) ──► Earth group rotation by GMST
+simulationState ──► Satellite/Station/Link/Coverage layers (unchanged)
+clock ──► lib/geography/solarPosition (presentation-only)
+               └─► SpaceEnvironment light + EarthLighting shared uSunDirection
+               └─► surface shader, clouds shader, atmosphere shader
+
+interfaceStore.layerVisibility ──► EarthLayerManager / geography layers
+earthStore (quality, opacity, mode, geo selection, focus requests)
+               └─► texture tier, LOD, shader uniforms, camera controller
+
+EarthTextureManager (manifest per tier) ──► hooks/useEarthTextures (load/swap/dispose)
+Natural Earth JSON (110m bundled, 50m lazy at High) ──► boundaries/grid/labels/lookup
+elevation texture/grid ──► visual terrain shader + inspection only
+```
+
+Key boundaries:
+
+- `lib/simulation/**` is unchanged except two pure direction helpers
+  (`eciToSceneDirection`, `sceneToEciDirection`) in `coordinateTransforms.ts`;
+  it never imports `lib/geography/**`, `lib/rendering/**`, Three.js, React, or
+  Zustand.
+- `lib/geography/coordinateTransforms.ts` wraps the existing simulation
+  transforms (geodetic ↔ ECEF ↔ ECI ↔ scene, Earth-local frame, GMST).
+- `lib/geography/solarPosition.ts` is a documented low-precision presentation
+  model; physics never reads it.
+- Rendering components may read stores/simulation snapshots and write shader
+  uniforms; they never mutate simulation state. Terrain, clouds, atmosphere,
+  elevation, and textures never feed physics.
+- Existing infrastructure layer geometry is unchanged; only contrast backing
+  meshes were added to satellites/stations and dark underlays to links.
+- `store/earthStore.ts` handles quality (`conflux:earth-settings:v1`), cloud
+  opacity (0–1, default 0.56), atmosphere intensity (0–1.5, default 0.62),
+  visualization mode, independent geographic selection, and camera focus
+  requests with a nonce. `AppShell` applies saved settings after mount to avoid
+  hydration mismatches.
+- Five Earth view modes (`natural`, `infrastructure`, `coverage`, `terrain`,
+  `sustainability`) apply full layer presets via `interfaceStore.applyLayerVisibility`;
+  Geographic coverage mode continues to render the existing simulation coverage
+  results, and Sustainability mode remains grounded in existing orbital layers.
+- `EarthCameraController` provides smooth focus/reset animation (560 ms), pan
+  target clamping, and animation cancellation on pointer input. `EarthScene`
+  retains the shared `OrbitControls` and `onPointerMissed` selection behavior,
+  adding independent geographic selection and quality-dependent DPR.
+- Layer preferences remain backward-compatible: older saved payloads missing
+  new layer IDs receive `DEFAULT_LAYER_VISIBILITY` defaults.
+
+### Tests (Phase 16)
+
+- `tests/phase16Earth.test.ts` (31 tests) — coordinate chain alignment
+  (geodetic → Earth-local × GMST = geodetic → ECI → scene), ground-station
+  alignment, click inversion, ECI/scene direction mapping, great-circle
+  distance, solar declination/subsolar/terminator/time advancement, country
+  lookup, search/coordinate parsing, boundary/grid buffer alignment and
+  antimeridian safety, lazy 50m dataset validation, elevation grid values,
+  terrain limits, quality detection/caps/memory estimates, manifest asset
+  existence, LOD/hysteresis/labels, view-mode presets and simulation isolation,
+  settings persistence/validation, and geographic/entity selection independence.
+- `tests/phase16Components.test.tsx` (6 tests) — LayerControls modes, quality
+  and effect controls, environment layer toggles, simulation-state isolation,
+  older saved layer compatibility, GeographicInspector details/focus/close,
+  and GeographicSearch coordinate/place/station/satellite flows.
+- Existing 541 tests remain unchanged and passing; Phase 16 adds 37 tests for
+  a total of 60 files / 578 tests. A headless Chrome (SwiftShader) production
+  check rendered the scene on desktop 1440×900 (Auto → High, High textures +
+  lazy 50m boundaries) and emulated touch 390×844 DPR 2 (Auto → Medium, Medium
+  textures only, canvas 585×683 backing) with no runtime exceptions or failed
+  requests. No physical device, FPS, GPU-memory, or leak measurements were
+  performed; see `docs/RENDERING_PERFORMANCE.md`.
+
 ## 7. Performance strategy
 
 - High-frequency clock reads happen inside the R3F render loop without React
@@ -1443,8 +1524,15 @@ compatibility rules.
   on explicit user actions in isolated engines.
 - Narrow Zustand selectors prevent unrelated components from re-rendering (for
   example, the infrastructure panel does not subscribe to `clockState`).
-- The Earth scene uses a dynamic import, a single 128×128 sphere for the surface,
-  local textures, and a device-pixel-ratio cap of 2.
+- The Earth scene uses a dynamic import, quality-dependent local texture tiers
+  (1024/2048/4096; 512/1024/2048 for auxiliary maps), distance-based surface
+  geometry LOD with 250 ms hysteresis checks, anisotropy caps (2/4/8), DPR
+  ranges ([1,1], [1,1.5], [1,2]), progressive texture swap/disposal, and no
+  additional post-processing. See `docs/RENDERING_PERFORMANCE.md`. Devices
+  with coarse pointer, small viewport, low memory/cores, or data-saver get
+  Medium/Low defaults; users can override quality and disable clouds,
+  atmosphere, terrain, labels, or other layers. No measured FPS or mobile
+  performance data is claimed.
 - Data structures are flat arrays for objects; `CommunicationGraph` uses maps
   of nodes, edges, and per-node incident edge-id sets for O(1) lookup.
 - Network rebuilds run per simulated interval (default 1 s), not per display
@@ -1471,7 +1559,7 @@ compatibility rules.
   `resolve.tsconfigPaths` (no extra path plugin). Config: `vitest.config.mts`.
 - React Testing Library covers navigation, layer controls, contextual panel,
   status badges, dialogs, and toast components in addition to pure-module tests.
-- Suites (36 files, 374 tests):
+- Suites (60 files, 578 tests; earlier phase counts below are historical):
   - `tests/simulationClock.test.ts` — construction, validation, accumulation,
     clamping, backlog, stepping, reset, deterministic slicing, snapshots.
   - `tests/coordinateTransforms.test.ts` — units, geodetic/ECEF/ECI round trips,
@@ -1568,6 +1656,13 @@ compatibility rules.
     integration, challenges, saved-design isolation and tutorial compatibility
     (scheduler, assets, resources, missions, decision support, challenges,
     integration).
+  - `tests/phase16Earth.test.ts` — Phase 16 coordinate consistency, solar
+    presentation model, Natural Earth lookup/search/boundaries, elevation grid,
+    terrain limits, quality/LOD/texture manifest, view modes, persistence, and
+    selection independence.
+  - `tests/phase16Components.test.tsx` — Phase 16 LayerControls Earth modes,
+    quality/effect controls, environment layers, older layer preference
+    compatibility, GeographicInspector, and GeographicSearch flows.
 
 ## 9. Application shell and routes
 

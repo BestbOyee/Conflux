@@ -505,7 +505,7 @@ function SceneContents({
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   return (
     <>
-      <SpaceEnvironment />
+      <SpaceEnvironment clockOverride={{ epochUnixSeconds: 0, timeSeconds: unixSeconds }} />
       <Suspense fallback={null}>
         <Earth clockOverride={{ epochUnixSeconds: 0, timeSeconds: unixSeconds }} />
       </Suspense>

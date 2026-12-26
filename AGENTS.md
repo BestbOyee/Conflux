@@ -82,6 +82,12 @@ types/sustainability.ts    Phase 13 orbital object, environment, conjunction, ma
                            scenario, challenge, analytics, and experiment contracts
 lib/tutorial/              pure Academy tutorial engine, missions, operations mission,
                            observation projection, explanation registry, tutorial storage adapter
+lib/geography/             Phase 16 geographic data and transforms (no React/Zustand):
+                           coordinateTransforms wrappers, presentation-only solarPosition,
+                           Natural Earth datasets, geographicLookup, elevationData, terrainConfig
+lib/rendering/             Phase 16 Earth rendering config/materials (Three allowed, no stores):
+                           earthShaders, earthMaterials, textureManager, renderingQuality,
+                           levelOfDetail, earthViewModes
 workers/                   Web Worker entry for optimization
 lib/format/                display-only time and geographic formatting
 ```
@@ -129,6 +135,48 @@ Rules for future work:
   versioned `conflux.recent-work.v1` key and safe fallback validation.
 - See `docs/WORKSPACE_CONSOLIDATION.md` for the full feature mapping and
   compatibility rules.
+
+## Phase 16 architecture — high-fidelity Earth rendering and geography
+
+Rendering and geographic data are presentation/inspection systems only. Never
+feed terrain, clouds, atmosphere, solar direction, texture coordinates, or
+geographic overlays into orbital mechanics, visibility, link, power, or
+coverage calculations. The globe consumes simulation data; it must not become
+the source of physical calculations.
+
+Rules for future work:
+
+- Preserve coordinate conventions. `lib/geography/coordinateTransforms.ts` wraps
+the existing simulation transforms; do not create a second ECI/ECEF/geodetic
+convention. Earth-fixed overlays build local positions with
+`geodeticDegreesToEarthLocal` and stay inside the GMST-rotated Earth group.
+Surface clicks must use raycast points and `scenePointToGeodeticAtTime`, never
+approximate screen-space coordinates.
+- `lib/simulation/**` must not import `lib/geography/**`, `lib/rendering/**`,
+Three.js, React, or Zustand. Elevation inspection is the explicit
+`sampleElevationMeters` service and is not geometry or physics input.
+- Keep quality tiers, LOD, texture loading/disposal, shader materials, and
+the presentation-only solar model in `lib/rendering/**`,
+`lib/geography/solarPosition.ts`, and `hooks/useEarthTextures.ts`. Any new
+sun/lighting behavior must reuse `solarDirectionScene` so surface, clouds,
+atmosphere, and directional light agree.
+- `store/earthStore.ts` owns presentation settings (`conflux:earth-settings:v1`),
+geographic selection, and camera focus requests. It must not mutate simulation
+state. Earth view modes apply layer presets only; geographic selection and
+entity selection remain independent.
+- Clouds are a static visual approximation driven by simulated time, not live
+weather. Do not imply live weather or let clouds affect communications.
+Always keep cloud/atmosphere/terrain/night lights/boundaries/grid/labels
+independently toggleable and quality-dependent. Do not load 4096 px imagery on
+Low/Medium.
+- Preserve layer preference compatibility: new layer IDs use
+`DEFAULT_LAYER_VISIBILITY` fallback when loading older saved payloads. Keep
+`tests/phase16Earth.test.ts` and `tests/phase16Components.test.tsx` passing and
+update docs when changing assets or datasets.
+- See `docs/EARTH_RENDERING_ARCHITECTURE.md`,
+  `docs/GEOGRAPHIC_DATA_SOURCES.md`, and `docs/RENDERING_PERFORMANCE.md`.
+  Do not claim measured performance, mobile FPS, or visual verification unless
+  it was actually observed.
 
 ## Important directories and files
 
@@ -221,9 +269,13 @@ Rules for future work:
 | `lib/tutorial/observation.ts` | Pure `buildTutorialObservation(input)` projection from real simulation/interface/analytics state; shared by the provider and tests |
 | `lib/tutorial/explanationRegistry.ts` | Centralized 17-concept registry (all 15 required concepts plus cascading failures and baseline-relative performance) and interface/entity registry with lookup/search helpers |
 | `lib/tutorial/tutorialStorage.ts` | Versioned tutorial progress envelope on shared `StorageAdapter`, key `conflux:tutorial-progress:v1` |
-| `store/` | `simulationStore` (clock + orchestrator + scenario/working-scenario loading with build options + satellite/station/event actions + `syncFromEngine`), `operationsStore` (ensure run, schedule/cancel events, policy/demand edits, missions, isolated intervention tests and explicit apply), `interfaceStore` (workspace mode including `intelligence` and `operations`, inspector tab, selection, 19 layers/preferences, onboarding, explanation/help state, mobile panel state, congestion threshold overrides), `feedbackStore` (bounded toasts), `scenarioStore`, `analyticsStore` (workspace UI state preserved across navigation), `tutorialStore` (Academy progress + persisted session recorder), `designStore`, `realWorldStore` (catalog/cache/freshness, search/filter/sort, playback, observer/passes, comparison, isolated Digital Twin manager, experiment activity, intro persistence) |
+| `components/space/earth/`, `components/space/geography/` | Phase 16 presentation layers: high-fidelity Earth surface/terrain/clouds/atmosphere/lighting/camera/quality controls; Natural Earth boundaries/grid/labels/selection marker/inspector/search. No physics; coordinates via `lib/geography/coordinateTransforms.ts` |
+| `lib/geography/` | Phase 16 pure geography helpers/data: coordinate wrappers, presentation-only solar position, Natural Earth country/city parsing and lookup, coarse elevation grid, terrain visual config. No React/Zustand; no simulation imports outward |
+| `lib/rendering/` | Phase 16 rendering config: GLSL shaders, Three material factories, texture manifest/loader/memory estimate, quality detection, LOD/hysteresis/labels, Earth view mode presets and surface effects. Never imports stores or simulation engine state |
+| `public/assets/earth/`, `public/geography/` | Local quality-tiered Earth textures and attribution; lazy 1:50m Natural Earth countries for High quality boundaries |
+| `store/` | `simulationStore` (clock + orchestrator + scenario/working-scenario loading with build options + satellite/station/event actions + `syncFromEngine`), `operationsStore` (ensure run, schedule/cancel events, policy/demand edits, missions, isolated intervention tests and explicit apply), `interfaceStore` (workspace mode including `intelligence` and `operations`, inspector tab, selection, 25 layers/preferences, onboarding, explanation/help state, mobile panel state, congestion threshold overrides), `earthStore` (presentation-only quality/effects/mode/geographic selection/camera focus, persisted `conflux:earth-settings:v1`), `feedbackStore` (bounded toasts), `scenarioStore`, `analyticsStore` (workspace UI state preserved across navigation), `tutorialStore` (Academy progress + persisted session recorder), `designStore`, `realWorldStore` (catalog/cache/freshness, search/filter/sort, playback, observer/passes, comparison, isolated Digital Twin manager, experiment activity, intro persistence) |
 | `types/` | Domain models: space, network, simulation, scenarios, analysis, `intelligence` (dependency/criticality/vulnerability/stress/propagation/topology/recommendation contracts), `operations` (scheduled events, run state, demand/allocation, missions, warnings/interventions, telemetry, analytics, challenges), `realWorld` (records, source metadata, provenance, freshness, propagation states, look angles/passes, analytics, comparison, Digital Twin assumptions/config/snapshots, experiment activity), design, interface (layers/modes/toasts), tutorial (missions, steps, conditions, observation, explanations, progress) |
-| `tests/` | Vitest suites for clock, coordinates, orbital mechanics, ground stations, visibility, graph, network integration, engine, orchestrator, scenarios, config, storage, Phase 5 analytics/optimization/Experiment D, Phase 6 satellite CRUD/layers/guided experiments/working scenario/component tests, Academy engine/persistence/workflow/component tests, Phase 7 environmental effects/advanced scenarios/scenario UI tests, Phase 8 intelligence engine/component tests, Phase 9 design engine/store/challenge/workspace tests, Phase 11 operations scheduler/assets/resources/missions/decision-support/challenges/integration tests, Phase 12 ingestion/provenance/freshness/cache/fallback, SGP4 reference vectors/transforms, tracking/pass prediction, comparison/analytics, and Digital Twin isolation/experiment tests, and Phase 13 `sustainabilityEnvironment`, `sustainabilityConjunctionManeuver`, `sustainabilityDebrisModel`, and `sustainabilityIntegration` tests |
+| `tests/` | Vitest suites for clock, coordinates, orbital mechanics, ground stations, visibility, graph, network integration, engine, orchestrator, scenarios, config, storage, Phase 5 analytics/optimization/Experiment D, Phase 6 satellite CRUD/layers/guided experiments/working scenario/component tests, Academy engine/persistence/workflow/component tests, Phase 7 environmental effects/advanced scenarios/scenario UI tests, Phase 8 intelligence engine/component tests, Phase 9 design engine/store/challenge/workspace tests, Phase 11 operations scheduler/assets/resources/missions/decision-support/challenges/integration tests, Phase 12 ingestion/provenance/freshness/cache/fallback, SGP4 reference vectors/transforms, tracking/pass prediction, comparison/analytics, and Digital Twin isolation/experiment tests, Phase 13 `sustainabilityEnvironment`, `sustainabilityConjunctionManeuver`, `sustainabilityDebrisModel`, and `sustainabilityIntegration` tests, and Phase 16 `phase16Earth`/`phase16Components` coordinate, solar, geography, elevation, quality/LOD, asset, mode, persistence, inspector, and search tests |
 | `docs/` | Architecture, models, roadmap, decisions, scenario reference (`SCENARIOS.md`), operations reference (`OPERATIONS.md`), real-world reference (`REAL_WORLD_SPACE.md`), space sustainability reference (`SPACE_SUSTAINABILITY.md`), UX audit |
 | `public/assets/earth/` | Local Earth textures + attribution |
 
@@ -748,7 +800,7 @@ npm run test:watch   # Vitest watch mode
 
 Run this check set before finishing any change:
 `npm run typecheck && npm run lint && npm test && npm run build`. Current test
-suite: **38 files, 390 tests**.
+suite: **60 files, 578 tests**.
 The app requires no backend, authentication, or external API keys. Node.js 24.15
 or later is recommended (Vitest 5 / jsdom 31 requirement).
 
@@ -756,11 +808,10 @@ or later is recommended (Vitest 5 / jsdom 31 requirement).
 
 1. Inspect existing code and docs first. Do not overwrite working work.
 2. Follow the phase order in `docs/DEVELOPMENT_ROADMAP.md`. Do not jump ahead to
-   visual features while the underlying engine is missing. Phases 1–9 are
-   complete; the next implementation priorities are deterministic history/replay
-   reconstruction, time-dependent stress/cascade modeling, elliptical orbit and
-   routing refinements, instanced rendering for very large constellations, and
-   wider deployment/accessibility checks.
+   visual features while the underlying engine is missing. Phases 1–16 are
+   complete; the next implementation priorities are measured browser/mobile
+   rendering profiling, optional compressed texture pipeline, terrain-aware
+   mask-angle service if required, and broader accessibility/device checks.
 3. For every new model, add: pure functions in `lib/simulation/**`, unit tests in
    `tests/`, documentation in `docs/SIMULATION_MODELS.md`, and an entry in
    `docs/DECISIONS.md` when a significant choice is made.

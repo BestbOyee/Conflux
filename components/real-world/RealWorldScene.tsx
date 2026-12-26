@@ -244,7 +244,7 @@ function SceneContents({
 
   return (
     <>
-      <SpaceEnvironment />
+      <SpaceEnvironment clockOverride={{ epochUnixSeconds: 0, timeSeconds: unixSeconds }} />
       <Suspense fallback={null}>
         <Earth clockOverride={{ epochUnixSeconds: 0, timeSeconds: unixSeconds }} />
       </Suspense>

@@ -1,6 +1,6 @@
 # CONFLUX Development Roadmap
 
-Last updated: 2026-12-25 (Phase 15 complete).
+Last updated: 2026-12-25 (Phase 16 complete).
 
 The roadmap follows the phase order defined for the project. A phase is complete
 only when its behavior is implemented, tested, documented, and runnable.
@@ -24,6 +24,7 @@ only when its behavior is implemented, tested, documented, and runnable.
 | 13 | Space sustainability, orbital debris, conjunction analysis, avoidance lab, long-term modeling | **Complete** |
 | 14 | Autonomous space systems, multi-agent coordination, intelligent mission control, decision policies, human oversight | **Complete** |
 | 15 | Unified platform architecture and workspace consolidation: four environments, landing screen, contextual inspectors, cross-environment transitions | **Complete** |
+| 16 | High-fidelity Earth rendering, geographic detail, and advanced planetary visualization: quality-tiered textures, terrain, atmosphere, clouds, day/night, Natural Earth geography, visualization modes, camera/search, infrastructure readability | **Complete** |
 
 ## Phase 1 — Architecture and foundation (complete)
 
@@ -904,6 +905,102 @@ Completed:
 - [x] **Tests and documentation:** added `tests/phase15Architecture.test.tsx` (14 tests) covering environment model/legacy resolution, wrapper tool switching, legacy page wrappers, landing content/resume/recommended experiment, state-preserving Simulation jump and selection helpers, Agent/Group inspectors, contextual panel integration, saved-scenario conversion, and recent-work validation/isolation. Updated `tests/phase6Components.test.tsx` navigation and `tests/tutorialComponents.test.tsx` onboarding assertions; total 58 test files, 541 tests passing. Added `docs/WORKSPACE_CONSOLIDATION.md`; updated `README.md`, `AGENTS.md`, `docs/ARCHITECTURE.md` §6.10/§9, and this roadmap.
 - [x] **Final validation/build:** `npm run typecheck && npm run lint && npm test && npm run build` passed — 0 TypeScript errors, 0 ESLint errors/warnings, 58 test files / 541 tests passing, production build succeeded with `/`, `/simulation`, `/engineering`, `/intelligence`, `/explore`, and legacy routes compiled. Live CelesTrak network access was not verified in this environment. No browser/visual screenshot or manual desktop/tablet/mobile interaction check was run in this pass.
 - Known Phase 15 limits: saved scenarios use the existing initial-definition schema (demand, inter-satellite link setting, and budget are not persisted in `SavedScenario` and use defaults on load); Digital Twin → Simulation copies definitions into a working scenario but not isolated twin event history/clock position; AgentInspector requires an initialized autonomy runtime (offers explicit initialization) and does not auto-start background agents; legacy `/analytics` remains a direct workspace route for tutorial/deep-link compatibility; UI responsiveness and visual polish were not browser-verified in this environment.
+
+## Phase 16 — High-Fidelity Earth Rendering, Geographic Detail, and Advanced Planetary Visualization (complete)
+
+Goal: evolve the Earth globe into a detailed, interactive planetary environment
+suitable for aerospace engineering visualization while preserving simulation
+accuracy, coordinate consistency, and the existing infrastructure systems.
+
+- [x] **Audit and architecture:** documented the original Earth geometry,
+textures, lighting, coordinate chains, camera, infrastructure translation, and
+mobile limits in `docs/EARTH_RENDERING_ARCHITECTURE.md`. Verified the pre-Phase
+16 baseline (58 files, 541 tests) and kept the simulation engine, orbital
+propagation, ground stations, visibility, links, coverage, scenarios, tutorials,
+and saved data intact except two pure direction helpers.
+- [x] **High-resolution surface textures:** quality-tiered local NASA-derived
+day/night/cloud/elevation/water maps — Low 1024/512, Medium 2048/1024, High
+4096/2048 day; mipmapping, anisotropy caps 2/4/8, sRGB/linear color spaces,
+progressive swap, disposal, lazy 50m boundaries at High, and no unnecessary 4K
+loads on Low/Medium. Details and sizes in `docs/GEOGRAPHIC_DATA_SOURCES.md`.
+- [x] **Terrain and elevation:** custom shader displacement (max 0.0045 scene
+units, ~3× true scale at close range, LOD-scaled) plus elevation-derived
+relief normals and restrained hypsometric Terrain mode; ocean mask/sea-level
+threshold avoids a spherical spike/ocean bump artifact; coarse 360×180, 50 m
+step inspection grid for approximate clicked-point elevation only. Terrain
+never feeds physics or line-of-sight.
+- [x] **Atmosphere, clouds, and day/night:** separate additive back-side atmosphere shell with adjustable intensity; independent cloud sphere with
+simulated-time drift (10-day relative rotation), adjustable opacity, and
+toggleable layer (static visual approximation, not live weather); single custom
+surface shader with day texture, Black Marble/DMSP city lights on the dark
+side, oceanic specular, and a presentation-only solar direction shared by
+surface, clouds, atmosphere, and directional light. Solar model assumptions and
+accuracy are documented.
+- [x] **Geography and interaction:** Natural Earth 1:110m countries and major
+cities bundled, 1:50m lazy High-quality boundaries; antimeridian-safe boundary
+segments; 30° graticule; distance/screen-space-limited labels; selection marker;
+actual raycast click → `scenePointToGeodeticAtTime` inspection (lat/lon, country,
+region, nearest city, approximate elevation, nearby stations/satellites);
+search for countries, cities, coordinate formats, ground stations, and
+satellites with smooth camera focus; independent geographic and entity
+selection; right-drag pan with target clamp; smooth focus/reset animation.
+- [x] **Visualization modes and layer controls:** five unified Earth view modes
+(Natural Earth, Infrastructure, Coverage, Terrain, Sustainability) applying full
+layer presets without touching simulation; compact Layers panel adds mode
+selector, Auto/Low/Medium/High quality, cloud opacity, atmosphere intensity, and
+25 total layer toggles in eight environment/geography + infrastructure/network/
+analysis groups; backward-compatible with older saved layer preferences.
+- [x] **Infrastructure readability:** unchanged geometry and simulation
+placement; added dark contrast backing meshes for satellite/station markers and
+thin dark underlays for communication links; reduced surface exposure and
+cloud/boundary clutter in infrastructure-focused modes; selection and status
+styling preserved.
+- [x] **Quality, LOD, and asset strategy:** device detection for coarse pointer,
+small viewport, low memory/cores, data-saver, and optional max texture size;
+DPR ranges; throttled LOD with hysteresis; merged line geometry; independent
+toggleable layers; documented resource ownership/disposal and conservative
+estimated GPU texture memory (7.3/29.3/85.3 MiB). Mobile optimizations are
+implemented but were not measured on a physical device or mobile browser.
+- [x] **Tests and documentation:** added `tests/phase16Earth.test.ts` (31 tests)
+and `tests/phase16Components.test.tsx` (6 tests) covering coordinate alignment,
+ground station consistency, click inversion, solar/terminator, geography
+lookup/search/boundaries, elevation, terrain limits, quality/LOD/asset
+manifest, modes, persistence, selection independence, inspector, and search.
+Existing 541 tests remain unchanged. Added
+`docs/EARTH_RENDERING_ARCHITECTURE.md`, `docs/GEOGRAPHIC_DATA_SOURCES.md`, and
+`docs/RENDERING_PERFORMANCE.md`; updated `README.md`, `AGENTS.md`,
+`docs/ARCHITECTURE.md` §6.11/§7/§8, `public/assets/earth/ATTRIBUTION.md`, and
+this roadmap.
+- [x] **Validation/build:** `npm run typecheck && npm run lint && npm test && npm run build`
+passed — 0 TypeScript errors, 0 ESLint errors/warnings, 60 test files / 578 tests
+passing, production build succeeded for all routes. Baseline before Phase 16
+was 58 files / 541 tests. A production `next start` was also checked in headless
+Chrome (SwiftShader software WebGL): desktop 1440×900 Auto selected High and
+loaded the High-tier maps plus lazy 50m boundaries, rendered the Earth with
+day/night/city lights/clouds/atmosphere/boundaries/infrastructure, and switched
+to Terrain mode with no exceptions/errors; emulated touch mobile 390×844 DPR 2
+Auto selected Medium, loaded only Medium maps (no 4096 map or 50m fetch),
+rendered at 585×683 canvas backing, and showed the mobile layout with no
+exceptions/errors.
+- Known Phase 16 limits: the browser check used headless software WebGL, not a
+physical GPU or phone; desktop/mobile FPS, GPU memory, thermals, and heap/leak
+profiling were not measured; the Low tier was not browser-exercised; GPU-
+compressed textures (KTX2/Basis) are not implemented; cloud imagery is a static
+visual approximation and not live weather; elevation is coarse derived relief
+with no bathymetry; Natural Earth boundaries are simplified and not
+authoritative; solar direction is a low-precision visual model; maximum texture
+size and some device hints are not consistently available across browsers.
+
+## Next development phase (recommended)
+
+Phase 17: run measured desktop and physical-mobile browser/WebGL profiling
+(FPS, GPU memory, texture load/disposal, thermal behavior) and address any
+observed issues; add an optional GPU-compressed texture tier (KTX2/Basis); if
+engineering requirements call for it, introduce an explicit terrain-aware
+geographic service for mask angles/elevation with documented assumptions rather
+than reading render geometry; evaluate higher-resolution elevation/bathymetry
+and physically based atmospheric scattering or optional live weather/cloud data
+with clear provenance; and complete wider accessibility/responsive verification.
 
 ## Working agreements
 

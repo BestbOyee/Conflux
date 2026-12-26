@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Layers, RotateCcw, Save } from "lucide-react";
 import { LAYER_METADATA, type VisualizationLayerId } from "@/types/interface";
+import { EarthQualitySettings, EarthViewModeSelector } from "@/components/space/earth/EarthQualitySettings";
 import { useFeedbackStore } from "@/store/feedbackStore";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import { cn } from "@/lib/utils/cn";
@@ -70,6 +71,9 @@ export function LayerControls({ embedded = false, idPrefix = "layer" }: LayerCon
       </div>
 
       <div className="mt-2.5 space-y-2.5">
+        <EarthViewModeSelector />
+        <EarthQualitySettings />
+
         {groups.map((group) => (
           <fieldset key={group}>
             <legend className="cf-section-label mb-1">{GROUP_LABELS[group]}</legend>

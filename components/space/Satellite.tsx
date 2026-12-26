@@ -92,6 +92,12 @@ export function Satellite({
 
   return (
     <group ref={groupRef} name={`satellite-${satellite.id}`}>
+      {/* Dark contrast backing keeps the marker readable over bright terrain and clouds. */}
+      <mesh renderOrder={9}>
+        <sphereGeometry args={[0.021, 12, 12]} />
+        <meshBasicMaterial color="#020617" transparent opacity={0.55} depthWrite={false} toneMapped={false} />
+      </mesh>
+
       {/* Core marker. Disabled satellites stay visible in failure red. */}
       <mesh scale={coreScale} renderOrder={12}>
         <sphereGeometry args={[0.014, 16, 16]} />

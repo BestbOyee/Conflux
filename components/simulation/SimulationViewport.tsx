@@ -25,6 +25,8 @@ import {
   TEMPORARY_UNAVAILABLE_LINK_COLOR,
 } from "@/components/space/networkVisuals";
 import { SATELLITE_CATEGORY_COLORS } from "@/components/space/satelliteVisuals";
+import { GeographicInspector } from "@/components/space/geography/GeographicInspector";
+import { GeographicSearch } from "@/components/space/geography/GeographicSearch";
 import { useInterfaceStore } from "@/store/interfaceStore";
 import { useTutorialStore } from "@/store/tutorialStore";
 import { LayerControls } from "./LayerControls";
@@ -145,7 +147,10 @@ export function SimulationViewport({
         </div>
 
         <div className="pointer-events-auto absolute right-3 top-3 flex flex-col items-end gap-1.5 sm:right-4 sm:top-4">
-          {showLayerControls ? <LayerControls /> : null}
+          <div className="flex items-center gap-1.5">
+            <GeographicSearch />
+            {showLayerControls ? <LayerControls /> : null}
+          </div>
           <details className="relative rounded border border-line/70 bg-void/75 px-2 py-1 text-[10px] leading-none text-ink-faint backdrop-blur-sm">
             <summary className="cursor-pointer list-none select-none py-0.5 text-[10px] font-medium text-ink-muted hover:text-ink">
               Legend & view info
@@ -361,10 +366,11 @@ export function SimulationViewport({
               </span>
             </div>
             <span className="rounded border border-line/70 bg-void/65 px-2.5 py-1.5 text-[10px] text-ink-faint backdrop-blur-sm">
-              <span className="sm:hidden">Drag to orbit · Pinch to zoom · Tap to select</span>
-              <span className="hidden sm:inline">Drag to orbit · Scroll to zoom · Click a node, link, or orbit path to inspect</span>
+              <span className="sm:hidden">Drag to orbit · Pinch to zoom · Tap to select or inspect a location</span>
+              <span className="hidden sm:inline">Drag to orbit · Right-drag to pan · Scroll to zoom · Click a node, link, orbit path, or the globe to inspect</span>
             </span>
           </div>
+          <GeographicInspector />
         </div>
       </div>
     </div>

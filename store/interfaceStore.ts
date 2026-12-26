@@ -88,6 +88,7 @@ export interface InterfaceStore {
   setPreviewInfrastructure(preview: ProposedInfrastructurePreview | null): void;
   clearAnalysisVisuals(): void;
   setLayerVisible(layer: VisualizationLayerId, visible: boolean): void;
+  applyLayerVisibility(partial: Partial<LayerVisibility>): void;
   toggleLayer(layer: VisualizationLayerId): void;
   saveLayerPreferences(): boolean;
   resetLayerPreferences(): void;
@@ -171,6 +172,10 @@ export const useInterfaceStore = create<InterfaceStore>()((set) => ({
 
   setLayerVisible(layer, visible) {
     set((state) => ({ layerVisibility: { ...state.layerVisibility, [layer]: visible } }));
+  },
+
+  applyLayerVisibility(partial) {
+    set((state) => ({ layerVisibility: { ...state.layerVisibility, ...partial } }));
   },
 
   toggleLayer(layer) {

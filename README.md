@@ -12,7 +12,7 @@ failures, coverage, and resilience.
 The platform is built as a real simulation application, not an animated mockup.
 Every value shown to a user must come from a documented computational model.
 
-## Current status — Phase 15 (Unified Platform Architecture and Workspace Consolidation)
+## Current status — Phase 16 (High-Fidelity Earth Rendering, Geographic Detail, and Advanced Planetary Visualization)
 
 Phases 1–9 are complete: architecture/clock/Earth view, orbital mechanics,
 ground stations/visibility/dynamic network, typed disruptions/cascades with
@@ -103,7 +103,37 @@ wrappers, and existing saved designs, saved scenarios, layer preferences,
 onboarding state, and tutorial progress are preserved without migration. See
 [`docs/WORKSPACE_CONSOLIDATION.md`](docs/WORKSPACE_CONSOLIDATION.md).
 
+Phase 16 upgrades the Earth into a high-fidelity planetary environment without
+changing orbital mechanics, simulation time, satellite/station positions, link
+calculations, or coverage models. It adds quality-tiered surface imagery
+(1024–4096 px), shader-based day/night illumination with NASA night lights,
+elevation-driven terrain displacement and relief, a separate atmosphere shell,
+independent sim-time-driven clouds with adjustable opacity, Natural Earth
+country boundaries (1:110m plus lazy 1:50m at High quality), a 30° graticule,
+selective country/city labels, and a coarse approximate elevation inspection
+grid. Five Earth view modes (Natural Earth, Infrastructure, Coverage, Terrain,
+Sustainability) and Low/Medium/High/Auto quality settings are available in the
+compact Layers panel. Users can right-drag to pan, click the globe to inspect
+geographic coordinates/country/region/nearest city/nearby infrastructure, and
+search countries, cities, coordinates, stations, or satellites to focus the
+camera smoothly. Infrastructure markers and links gained contrast backing for
+readability over the detailed surface. See
+[`docs/EARTH_RENDERING_ARCHITECTURE.md`](docs/EARTH_RENDERING_ARCHITECTURE.md),
+[`docs/GEOGRAPHIC_DATA_SOURCES.md`](docs/GEOGRAPHIC_DATA_SOURCES.md), and
+[`docs/RENDERING_PERFORMANCE.md`](docs/RENDERING_PERFORMANCE.md).
+
 ### Working now
+
+- **High-fidelity Earth and geographic inspection (`/simulation`)**: custom
+  day/night surface shader with NASA night lights, elevation-driven terrain
+  displacement/relief and hypsometric Terrain mode, separate solar-aware
+  atmosphere shell, independent cloud sphere with simulated-time drift and
+  opacity control, Natural Earth boundaries/grid/selective labels, five Earth
+  view modes, Auto/Low/Medium/High quality tiers, smooth camera focus/reset
+  with right-drag panning, geographic click inspector, and search/focus for
+  countries, cities, coordinates, ground stations, and satellites. Quality
+  tiers load only their own local textures (1024/2048/4096) and dispose old
+  resources; simulation state and coordinates are unchanged.
 
 - **Four-environment navigation and landing (`/`, `/simulation`, `/engineering`,
   `/intelligence`, `/explore`)**: exactly four primary sidebar entries with
@@ -209,17 +239,19 @@ onboarding state, and tutorial progress are preserved without migration. See
   metrics, selectable nodes/inspector handoff). Analysis is pure TypeScript,
   cached and throttled, and stress/recommendation tests run in isolated copies
   without changing the active simulation.
-- **Independent 3D visualization layers**: nineteen layers — Earth surface,
-  atmosphere, orbital trajectories, satellite markers, ground-station markers,
-  active communication links, network connectivity highlighting, geographic
-  coverage sampling grid, failed infrastructure, analytical highlights,
-  environmental effects, disconnected components, degraded coverage areas,
-  congested orbital regions, critical infrastructure, vulnerable infrastructure,
-  dependency connections, capacity bottlenecks, and coverage weaknesses. The
-  Layers popover supports Save and Reset preferences in browser storage; toggles
-  change presentation only and never alter simulation state. Default visibility
-  avoids clutter; analytical/advanced layers default off except environmental
-  effects and core layers.
+- **Independent 3D visualization layers**: 25 layers — Earth surface,
+  atmosphere, clouds, terrain, night lights, geographic boundaries,
+  latitude/longitude grid, geographic labels, orbital trajectories, satellite
+  markers, ground-station markers, active communication links, network
+  connectivity highlighting, geographic coverage sampling grid, failed
+  infrastructure, analytical highlights, environmental effects, disconnected
+  components, degraded coverage areas, congested orbital regions, critical
+  infrastructure, vulnerable infrastructure, dependency connections, capacity
+  bottlenecks, and coverage weaknesses. The Layers popover supports Earth view
+  modes, Earth quality/effect controls, and Save/Reset preferences in browser
+  storage; toggles change presentation only and never alter simulation state.
+  Default visibility avoids clutter; the graticule and analytical/advanced
+  layers default off except environmental effects and core layers.
 - **Advanced multi-stage scenarios:** five scenarios — the four Phase 7 scenarios plus Phase 8 **The Hidden Bottleneck** (`advanced-hidden-bottleneck`, hidden gateway, stress-test investigation, pre-disruption intervention, real T+90 s Tokyo outage, verifiable objectives) — with simulated-time
   schedules, event dependencies, deterministic behavior, objective evaluation
   with plain-language criteria, completion results summaries, and separate
@@ -286,8 +318,12 @@ onboarding state, and tutorial progress are preserved without migration. See
   clock per frame without React updates, and the app was exercised with a
   16-satellite / 8-station configuration.
 - **Interactive 3D Earth and constellation** (React Three Fiber): drag to orbit,
-  scroll or pinch to zoom. Local day, night-lights, cloud, normal, and specular
-  textures; a soft atmosphere shell; seeded star field.
+  right-drag to pan, scroll or pinch to zoom, smooth reset/focus animation.
+  Quality-tiered local NASA-derived day, night-lights, cloud, elevation, and
+  water-mask textures; custom day/night/elevation shader; separate atmosphere
+  and cloud layers; Natural Earth boundaries/grid/labels; geographic click
+  inspector and search; seeded star field. Shadow/lighting direction advances
+  with simulated UTC using a documented presentation-only solar model.
 - **Two-body circular orbital mechanics**: analytic ECI position and velocity
   from Keplerian elements (`eccentricity === 0`), with period and circular speed
   formulas. Elliptical orbits are rejected with a clear error until a Kepler
@@ -540,10 +576,14 @@ Open <http://localhost:3000>. The root route is the unified CONFLUX landing scre
    bottom-left of the scene. Use the header **What am I
    looking at?** button at any time for contextual explanations and inspect mode.
    Open `/academy` to start, resume, replay, or reset the five guided missions.
-2. Open **Layers** in the viewport to toggle the fourteen visualization layers.
-   Try **Geographic coverage**, **Network connectivity**, or **Congested orbital
-   regions**, then **Save** or **Reset** preferences. These toggles change
-   presentation only.
+2. Open **Layers** in the viewport to choose an Earth view mode (Natural Earth,
+   Infrastructure, Coverage, Terrain, or Sustainability), set Earth quality and
+   cloud opacity/atmosphere intensity, and toggle any of the 25 visualization
+   layers. Try **Geographic coverage**, **Network connectivity**, or
+   **Congested orbital regions**, then **Save** or **Reset** preferences. These
+   toggles change presentation only. Use **Find** to focus a country, city,
+   coordinate pair, ground station, or satellite, and click the globe to open
+   the geographic inspector (right-drag pans; drag still rotates).
 3. Click a pink ground-station marker or select a station in **Context panel →
    Manage → Ground stations**. The **Inspect** tab shows coordinates, elevation,
    region, operational status, capacity, visible satellites, and active links.
@@ -636,12 +676,17 @@ components/
   tutorial/                   TutorialProvider, TutorialOverlay, AcademyCatalog,
                               useAcademyLauncher
   simulation/                 Workspace, Viewport, LayerControls, Controls, Timeline, Status
-  space/                      EarthScene, Earth, SpaceEnvironment, SatelliteLayer,
+  space/                      EarthScene, Earth (re-export), SpaceEnvironment, SatelliteLayer,
                               Satellite, OrbitalPath, GroundStationLayer,
                               GroundStationMarker, CommunicationLinkLayer,
                               CommunicationLink, CoverageLayer, PreviewInfrastructureLayer,
                               IntelligenceOverlayLayer, AgentOverlayLayer,
                               satelliteVisuals, networkVisuals, sceneConstants
+    earth/                    Earth, EarthTerrain, EarthClouds, EarthAtmosphere,
+                              EarthLighting, EarthLayerManager, EarthCameraController,
+                              EarthQualitySettings
+    geography/                GeographicBoundaries, GeographicGrid, GeographicLabels,
+                              GeographicSelectionMarker, GeographicInspector, GeographicSearch
   infrastructure/             InfrastructurePanel, SatelliteManager, SatelliteForm,
                               SatelliteInspector, OrbitEditor, GroundStationInspector,
                               GroundStationManager, GroundStationForm, NetworkInspector,
@@ -719,6 +764,12 @@ lib/
   tutorial/                   tutorialEngine, tutorialMissions, operationsTutorialMission,
                               allTutorialMissions, observation, explanationRegistry,
                               tutorialStorage
+  geography/                  coordinateTransforms (wraps simulation transforms),
+                              solarPosition (presentation-only), geographicData,
+                              geographicLookup, elevationData, terrainConfig,
+                              data/countries.json, data/cities.json, data/elevationGrid.ts
+  rendering/                  earthShaders, earthMaterials, textureManager,
+                              renderingQuality, levelOfDetail, earthViewModes
   format/                     time.ts, geo.ts (display-only formatting)
   storage/                    StorageAdapter implementations, scenarioStorage, designStorage
   utils/cn.ts                 Conditional class-name helper
@@ -727,16 +778,18 @@ workers/                      optimization.worker.ts, designEvaluation.worker.ts
 store/                        simulationStore (clock + orchestrator + scenario),
                               interfaceStore, scenarioStore, analyticsStore,
                               feedbackStore, tutorialStore, designStore,
-                              operationsStore, realWorldStore, autonomyStore
+                              operationsStore, realWorldStore, autonomyStore,
+                              earthStore (quality/effects/mode/geographic selection/focus)
 hooks/                        useSimulationClock, useSimulation, useSelectedEntity,
                               useIntelligenceReport, useDesignEvaluation,
-                              useDesignOptimization, useClientReady
+                              useDesignOptimization, useClientReady, useEarthTextures
 types/                        space, network, simulation, scenarios, analysis,
                               intelligence, design, operations, realWorld, agents, interface
 tests/                        Vitest suites
 docs/                         Architecture, models, roadmap, decisions, UX audit,
                               autonomous systems, operations, real world, sustainability
-public/assets/earth/          Local Earth textures + ATTRIBUTION.md
+public/assets/earth/          Local Earth texture tiers + ATTRIBUTION.md
+public/geography/             countries-50m.json (lazy High-quality boundaries)
 ```
 
 ## Architecture summary
@@ -953,7 +1006,7 @@ npm test
   agent's capability or approval rules. See
   [`docs/AUTONOMOUS_SYSTEMS.md`](docs/AUTONOMOUS_SYSTEMS.md).
 
-Current result: **57 files, 526 tests, all passing.**
+Current result: **60 files, 578 tests, all passing.**
 
 ## Documentation
 
@@ -966,6 +1019,16 @@ Current result: **57 files, 526 tests, all passing.**
   audit, four-environment architecture, complete feature migration mapping,
   shared state, contextual inspectors, legacy route compatibility, and data
   migration/compatibility decisions.
+- [`docs/EARTH_RENDERING_ARCHITECTURE.md`](docs/EARTH_RENDERING_ARCHITECTURE.md) —
+  Phase 16 audit of the original Earth, coordinate transforms, surface/day-night
+  shader, terrain, atmosphere, clouds, geographic layers, camera/search,
+  infrastructure readability, verification, and limitations.
+- [`docs/GEOGRAPHIC_DATA_SOURCES.md`](docs/GEOGRAPHIC_DATA_SOURCES.md) —
+  Natural Earth country/city datasets, elevation data, texture resolutions and
+  sizes, NASA/three.js attribution, licensing, and accuracy/cloud caveats.
+- [`docs/RENDERING_PERFORMANCE.md`](docs/RENDERING_PERFORMANCE.md) — Phase 16
+  quality tiers, texture/LOD strategy, estimated GPU memory, disposal, mobile
+  optimizations, and what was and was not measured.
 - [`docs/SIMULATION_MODELS.md`](docs/SIMULATION_MODELS.md) — math, frames,
   units, assumptions, limitations, and planned models.
 - [`docs/OPERATIONS.md`](docs/OPERATIONS.md) — Phase 11 Operations Control
@@ -995,9 +1058,12 @@ Current result: **57 files, 526 tests, all passing.**
 
 ## Assets and attribution
 
-Earth textures are local copies of the Earth maps from the MIT-licensed
-three.js examples (`examples/textures/planets`), derived from public-domain NASA
-Earth imagery. See [`public/assets/earth/ATTRIBUTION.md`](public/assets/earth/ATTRIBUTION.md).
+Earth textures are local public-domain NASA-derived imagery and MIT-licensed
+three.js example maps; countries and cities are public-domain Natural Earth
+vectors. See [`public/assets/earth/ATTRIBUTION.md`](public/assets/earth/ATTRIBUTION.md)
+and [`docs/GEOGRAPHIC_DATA_SOURCES.md`](docs/GEOGRAPHIC_DATA_SOURCES.md) for
+resolutions, sizes, sources, licenses, and limitations (clouds are a static
+visual approximation, not live weather).
 
 ## Deployment
 
@@ -1011,12 +1077,12 @@ prefix. No paid API or external runtime asset host is required.
 
 ## Next development phase
 
-With Phase 15 complete, suggested next priorities (Phase 16) are a manual
-desktop/tablet/mobile visual and accessibility pass across the consolidated
-environments, persisted mission-autonomy scenarios and shareable policy presets
-with provenance, Web Worker offloading for larger agent populations and route
-searches, deeper human-in-the-loop operations handoffs with explicit approval
-queues, optional schema upgrade for saved-scenario network/demand settings with
-backward-compatible migration, and further live-network verification when
-external connectivity is available. See
+With Phase 16 complete, suggested next priorities (Phase 17) are: a measured
+browser/WebGL profiling pass on desktop and physical mobile devices (FPS, GPU
+memory, texture load and disposal); optional GPU-compressed texture pipeline
+(KTX2/Basis) for further mobile memory savings; a higher-resolution elevation
+or bathymetry dataset through an explicit geographic/terrain service if
+engineering users need terrain-aware mask angles; physical atmospheric
+scattering and optional live weather/cloud data with clear provenance; and
+continued accessibility/responsive verification across all environments. See
 [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).

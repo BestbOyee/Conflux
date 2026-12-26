@@ -75,7 +75,7 @@ export default function DigitalTwinScene({ snapshot }: { snapshot: DigitalTwinSn
         gl.toneMappingExposure = 1.02;
       }}
     >
-      <SpaceEnvironment />
+      <SpaceEnvironment clockOverride={{ epochUnixSeconds: 0, timeSeconds: unixSeconds }} />
       <Suspense fallback={null}>
         <Earth clockOverride={{ epochUnixSeconds: 0, timeSeconds: unixSeconds }} />
       </Suspense>
